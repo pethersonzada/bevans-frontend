@@ -216,3 +216,13 @@ O repositório `pethersonzada/bevans-agente` continua como referência da metodo
 **Limites:** o modo gratuito cobre dúvidas documentadas e não deve inventar políticas. O modelo opcional só poderá ser declarado homologado após configuração de credencial, limite de gastos e teste real com perguntas fictícias. Não compartilhe senha, CPF, localização, tokens ou dados de menores.
 
 O chat em `/assistente` usa o endpoint local `POST /api/assistente`. A publicação Streamlit documentada pelo agente oferece uma interface de usuário. Para conectar o serviço Python ao chat, falta um contrato HTTP publicado com autenticação de servidor e limites de tempo e uso. A busca no FAQ funciona sem chave de IA.
+
+## Revisão manual antes de entregar
+
+- Execute `npm ci`, `npm test`, `npm run lint` e `npm run build` antes de publicar; use `npm run dev` para revisão local.
+- Verifique login existente, recuperação de senha pelo Firebase (incluindo template de e-mail), logout, estados vazios e de erro, navegação do painel e dados retornados pela API. Use contas de teste autorizadas; não repita automaticamente uma escrita cujo resultado seja incerto.
+- Confira cabeçalho, FAQ, marca oficial, modalidades, login e painel em desktop e celular (aproximadamente 390 px), nos temas claro e escuro. Verifique foco, contraste, extravasamento e erros no console/Network, inclusive CORS.
+- O cadastro público permanece fechado. A autorização precisa ser aplicada pelo Firebase/backend; esconder a interface não substitui controles de acesso.
+- O aplicativo Android e o webapp não têm paridade integral. Consulte a seção de limitações e [o runbook de release](docs/runbook-release-web.md) para o escopo vigente e a homologação.
+
+As instruções de overlays ZIP e seus resultados históricos foram removidos da documentação corrente. Consulte o histórico Git quando necessário; a versão atual é instalada a partir do clone e do lockfile.
