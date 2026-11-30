@@ -26,17 +26,31 @@ Aplicativo mobile do ecossistema **BeVans**, voltado à organização do transpo
 
 ### Passageiros
 
-- Cadastro/autenticação, ingresso em turmas por código e acompanhamento do pedido de aprovação.
-- Confirmação de presença para viagens de ida e/ou volta e escolha de endereços.
-- Visualização de informações autorizadas da turma e acompanhamento da van durante viagens ativas.
-- Acesso a notificações e preferências relacionadas ao uso do aplicativo.
+- Cadastro, login, recuperação de senha por e-mail e restauração de sessão Firebase sem armazenar senhas.
+- Entrada em turmas por código, acompanhamento da aprovação e confirmação de presença (ida, volta, ambos ou ausência).
+- Escolha de endereços de ida e volta e pontos de embarque conforme a modalidade da turma.
+- Acompanhamento autorizado da van em viagem ativa e confirmação do próprio embarque/desembarque.
+- Catálogo de rotas públicas, solicitações de embarque, favoritos e fluxos de excursões/convites.
 
 ### Motoristas
 
-- Criação e manutenção de turmas e gestão dos pedidos de ingresso.
-- Consulta de confirmações de passageiros e planejamento da viagem.
-- Início/encerramento de viagens e interação com o fluxo de navegação e localização.
-- Fluxos de excursões e convites documentados e desenvolvidos incrementalmente no projeto.
+- Cadastro e edição guiada de turmas, com revisão do trajeto e salvamento final.
+- Gestão de vínculos, vagas, solicitações e confirmações de presença por sentido.
+- Coleta privada porta a porta ou por pontos definidos; planejamento de rotas públicas fixas e flexíveis.
+- Início da viagem, consumo do roteiro operacional oficial, mapa Mapbox com navegação por manobras, seta orientada, GPS, velocímetro, zoom, recentralização, distância e chegada estimada.
+- Recálculo da geometria ao sair da rota, preservando os pontos pendentes e a sequência oficial.
+- Confirmação de embarque e desembarque, detalhes por parada, acesso ao controle de passageiros e encerramento auditado. Na ida privada, o encerramento coletivo exige confirmação; na volta, o desembarque é individual.
+- Organização de excursões, convites, inscrições, roteiros e execuções.
+
+### Experiência compartilhada
+
+- Tema claro, escuro e automático conforme o sistema, com mapas e controles adaptados à aparência.
+- Campos de senha com mostrar/ocultar, ajuste ao teclado e navegação entre campos.
+- Central de notificações com avisos e solicitações, contador de não lidas, leitura individual/coletiva, atualização silenciosa e confirmação de limpeza do histórico.
+- Push operacional com registro/revogação de dispositivos e preferências; tocar em aviso abre a central, sem redirecionar automaticamente para controle de viagem.
+- Tratamento de falhas de rede, estados de carregamento/erro, retomada de sessão e sincronização autorizada.
+
+**Compatibilidade:** a limpeza de avisos requer a versão do backend com `DELETE /notificacoes` e migração 025, aplicada na VM em 30/11/2026 e ainda pendente de sincronização no repositório do backend. A leitura coletiva usa o contrato já versionado.
 
 A disponibilidade de cada fluxo depende da versão do app, dos contratos do backend e da configuração do ambiente. Consulte `docs/` para escopo, validações e limitações das entregas.
 
@@ -119,6 +133,31 @@ Antes de abrir um PR, rode:
 npm run check
 ```
 
+## APK de homologação
+
+Use um ambiente de homologação separado, com API, PostgreSQL e projeto Firebase próprios, e confira os valores de ambiente antes de gerar o build. Veja [ambientes mobile](docs/ambientes-mobile.md).
+
+```bash
+npm ci
+npm run check
+npm run bundle:android
+npx eas-cli@latest build --platform android --profile preview
+```
+
+O perfil preview distribui internamente o build Android; o bundle JavaScript do CI não equivale a um APK instalado. Teste em aparelhos reais com o development build ou APK de homologação, não no Expo Go.
+
+Checklist mínimo:
+
+- Login, recuperação, cadastro, reabertura do app e logout; trocar de conta sem restaurar dados da anterior.
+- Criar turma, aprovar passageiro, confirmar presença e completar ida/volta nas modalidades privadas.
+- Verificar posição simultaneamente no celular do motorista e do passageiro, recálculo, GPS desligado, perda e retorno da rede.
+- Confirmar embarques/desembarques, encerramento coletivo, cancelamento e histórico.
+- Conferir contador, leitura coletiva, limpeza e recebimento de push em primeiro e segundo plano.
+- Trocar o tema durante uma viagem, validar teclado, legibilidade dos mapas e controles em telas pequenas.
+- Validar rotas públicas e excursões separadamente antes de disponibilizá-las.
+
+O GitHub Actions executa arquitetura, TypeScript, testes e exportação Android sem credenciais. A aprovação da CI não substitui a homologação em dispositivos reais.
+
 ## Organização relevante
 
 ```text
@@ -147,8 +186,10 @@ package.json
 
 ## Documentação relacionada
 
+- [Aparência mobile](docs/aparencia-mobile.md), [roteiro operacional](docs/roteiro-operacional-mapa.md) e [conclusão de paradas](docs/conclusao-paradas-motorista.md)
+- [CI e validação](docs/ci-frontend.md), [validação frontend](docs/validacao-frontend.md) e [MVP de excursões](docs/validacao-mvp-excursoes.md)
 - [Documentação existente do frontend](https://github.com/pethersonzada/bevans-frontend/tree/main/docs)
 - [API e contratos do backend](https://github.com/pethersonzada/bevans-backend/tree/main/docs)
 
-**Estado da documentação:** elaborado a partir dos arquivos `package.json`, `app.config.js`, `src/config/api.ts` e README do repositório. Recursos em evolução devem ser validados na versão efetivamente implantada.
+**Estado da documentação:** revisada em 30/11/2026 conforme o código versionado. Os fluxos descritos não representam certificação de produção. Capturas do aplicativo serão adicionadas após disponibilização dos arquivos.
 

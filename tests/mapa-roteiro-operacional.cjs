@@ -115,7 +115,7 @@ test('resposta de recálculo atrasada não ressuscita ponto visitado durante a c
     assert.equal(typeof concluir, 'function');
     await h.concluir(dados[1]); concluir(); await flush();
     const tree = h.render();
-    const textos = nodes(tree).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')); for (const esperado of ['2 passageiros','Pessoa 11','Pessoa 33']) assert.ok(textos.includes(esperado), esperado);
+    const textos = nodes(h.detalhes()).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')); for (const esperado of ['2 passageiros','Pessoa 11','Pessoa 33']) assert.ok(textos.includes(esperado), esperado);
     h.unmount();
 });
 
