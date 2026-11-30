@@ -1699,10 +1699,10 @@ export default function Mapa() {
                     setConclusaoManual({ viagemId: execucao.viagemId, distanciaMetros: situacao.distanciaMetros });
                     return;
                 }
-                Alert.alert('Encerrar Viagem',
-                    situacao.naVan > 0 ? 'Você está próximo da faculdade. Confirma que todos os passageiros embarcados já saíram da van? Os desembarques e o encerramento serão registrados juntos.'
-                        : 'Você está próximo da faculdade e não há passageiros embarcados. Confirma o encerramento?',
-                    [{ text: 'Voltar', style: 'cancel' }, { text: 'Sim, encerrar', style: 'destructive', onPress: () => efetivarEncerramento(execucao) }]);
+                // O botão explicita o desembarque coletivo. Na chegada validada pelo
+                // servidor, esse único toque confirma a saída dos embarcados e encerra.
+                // O POST valida novamente GPS, pendências e identidade da execução.
+                await efetivarEncerramento(execucao);
             } catch (error) {
                 if (montadoRef.current && focadaRef.current) Alert.alert('Não foi possível verificar a chegada', errorMessage(error));
             } finally {
@@ -1816,7 +1816,8 @@ export default function Mapa() {
                             <Text style={styles.conclusaoTexto}>Ver passageiros</Text>
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Encerrar viagem sem navegação" disabled={finalizando} style={styles.conclusaoBotao} onPress={handleEncerrarViagem}>
-                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Consultando…' : 'Encerrar viagem'}</Text>
+                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Encerrando…' : execucaoRef.current?.privadaConfirmada && execucaoRef.current.sentido === 'IDA'
+                                ? 'Encerrar e confirmar desembarques' : 'Encerrar viagem'}</Text>
                         </TouchableOpacity>
                     </View>
                 )}
@@ -1930,7 +1931,7 @@ export default function Mapa() {
                                 {!proximoPonto.passageiros.length && <Text style={styles.paradaSecundario}>
                                     {proximoPonto.tipo === 'DESTINO' ? 'Último ponto do itinerário' : 'Sem passageiros neste ponto'}
                                 </Text>}
-                                {destinoIda && !impedimento && <Text style={styles.paradaSecundario}>Ao chegar, encerre a viagem para confirmar todos os desembarques.</Text>}
+                                {destinoIda && !impedimento && <Text style={styles.paradaSecundario}>Quando todos tiverem saído da van na faculdade, toque em Encerrar viagem para confirmar os desembarques de uma vez.</Text>}
                                 {!!impedimento && (!privada || !proximoPonto.passageiros.length || !painelOperacional) &&
                                     <Text style={styles.paradaAviso}>{impedimento}</Text>}
 
@@ -2089,6 +2090,8 @@ export default function Mapa() {
                 viagemAtiva={viagemAtiva}
                 onIniciarViagem={() => { }}
                 onEncerrarViagem={handleEncerrarViagem}
+                encerrando={finalizando}
+                desembarqueColetivo={idaPrivada}
                 onCentralizar={centralizarNaVan}
             />
         </View>
