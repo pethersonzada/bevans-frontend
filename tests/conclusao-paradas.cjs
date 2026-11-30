@@ -335,9 +335,9 @@ test('câmera segue a orientação e a posição animada nas curvas, com recentr
         assert.deepEqual(Array.from(camera.centerCoordinate), Array.from(quadro.geometry.coordinates));
         return camera.heading;
     };
-    h.tick({latitude: -8.6, longitude: -35.4}); h.frame(1900);
+    h.tick({latitude: -8.6, longitude: -35.5999}, { speed: 6, heading: 90 }); h.frame(320);
     const antes = conferir();
-    h.tick({latitude: -8.4, longitude: -35.2}); h.frame(1900);
+    h.tick({latitude: -8.5999, longitude: -35.5999}, { speed: 6, heading: 0 }); h.frame(320);
     const depois = conferir();
     const comandos = h.cameras.length;
     nodes(h.render()).find(n => n.type === 'Controls').props.onCentralizar();
@@ -369,11 +369,11 @@ test('zoom manual retorna sozinho e pelo botão com uma transição longa sem in
     const h = await start({ dados });
     const map = () => nodes(h.render()).find(n => n.type === 'Map');
     const gesto = active => map().props.onCameraChanged({gestures:{isGestureActive:active},properties:{zoom:12}});
-    h.tick({latitude: -8.5, longitude: -35.5}); h.frame(1900);
+    h.tick({latitude: -8.5999, longitude: -35.5999}, {speed: 6, heading: 45}); h.frame(320);
     const antes = h.cameras.length;
     const marcadorAntes = nodes(h.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.find(f => f.properties.tipo === 'van').geometry.coordinates;
     gesto(true);
-    h.tick({latitude: -8.4, longitude: -35.4}); h.frame(1900);
+    h.tick({latitude: -8.5998, longitude: -35.5998}, {speed: 6, heading: 45}); h.frame(320);
     h.advance(5000);
     assert.equal(h.cameras.length, antes, 'Não interrompe gesto em andamento');
     gesto(false);
@@ -386,7 +386,7 @@ test('zoom manual retorna sozinho e pelo botão com uma transição longa sem in
     assert.equal(retorno.zoomLevel, 13, 'Retorno preserva o zoom manual dentro dos limites');
     assert.equal(retorno.animationMode, 'easeTo');
     assert.equal(retorno.animationDuration, 2400);
-    h.tick({latitude: -8.3, longitude: -35.3}, {advance:300}); h.frame(1000);
+    h.tick({latitude: -8.5997, longitude: -35.5997}, {advance:300, speed: 6, heading: 45}); h.frame(1000);
     map().props.onDidFinishLoadingMap();
     assert.equal(h.cameras.length, antes+1, 'GPS e carregamento não interrompem a transição');
     const marcadorDepois = nodes(h.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.find(f => f.properties.tipo === 'van').geometry.coordinates;
@@ -397,9 +397,10 @@ test('zoom manual retorna sozinho e pelo botão com uma transição longa sem in
     assert.equal(h.cameras.at(-1).animationDuration,2400);
     h.advance(1200);
     assert.equal(h.cameras.length, antes+2, 'O botão cancela o retorno automático agendado');
-    h.tick({latitude: -8.25, longitude: -35.25}, {advance:100}); h.frame(500);
+    h.tick({latitude: -8.5996, longitude: -35.5996}, {advance:100, speed: 6, heading: 45}); h.frame(500);
     assert.equal(h.cameras.length, antes+2, 'Atualizações rápidas não cortam a animação manual');
     h.frame(1400);
+    h.tick({latitude: -8.5995, longitude: -35.5995}, {advance:700, speed:6, heading:45}); h.frame(320);
     assert.ok(h.cameras.length > antes+2, 'Acompanhamento retomado após a transição');
     h.unmount();
 });

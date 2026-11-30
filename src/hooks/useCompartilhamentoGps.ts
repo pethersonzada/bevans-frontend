@@ -1,0 +1,93 @@
+import NetInfo from '@react-native-community/netinfo';
+import * as Location from 'expo-location';
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
+import { errorMessage } from '../config/api';
+import { useAuth } from '../contexts/AuthContext';
+import { criarMotorNavegacao } from '../services/motorNavegacao';
+import { publicarGps } from '../services/rastreamento';
+import { createPositionSender } from '../services/telemetria';
+
+export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean, informar: (mensagem: string) => void) {
+    const conta = useAuth().user?.id;
+    const contaAtual = useRef(conta);
+    contaAtual.current = conta;
+
+    useEffect(() => {
+        if (!ativo || !conta) return;
+        let montado = true;
+        let online = false;
+        let emPrimeiroPlano = AppState.currentState === 'active' || AppState.currentState == null;
+        let sessao = 0;
+        let assinatura: Location.LocationSubscription | null = null;
+        const motor = criarMotorNavegacao();
+        const sender = createPositionSender(conta, () => ({
+            userId: contaAtual.current, viagemId: Number(id), online, active: emPrimeiroPlano, mounted: montado,
+        }), async (execucao, latitude, longitude, signal, amostra) => {
+            if (!amostra) return;
+            await publicarGps(tipo, String(execucao), {
+                latitude, longitude, ...amostra, amostraId: `gps-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            }, signal);
+        });
+
+        function pausar() {
+            ++sessao;
+            assinatura?.remove();
+            assinatura = null;
+            motor.perderSinal();
+            sender.cancel();
+        }
+
+        async function iniciar() {
+            const atual = ++sessao;
+            const vigente = () => montado && contaAtual.current === conta && emPrimeiroPlano && online && atual === sessao;
+            try {
+                const permissao = await Location.getForegroundPermissionsAsync();
+                if (!vigente()) return;
+                if (!permissao.granted) throw new Error('Permissão de localização revogada.');
+                if (!await Location.hasServicesEnabledAsync()) throw new Error('GPS desligado.');
+                if (!vigente()) return;
+                const observacao = await Location.watchPositionAsync({
+                    accuracy: Location.Accuracy.High,
+                    timeInterval: 2500,
+                    distanceInterval: 0,
+                }, loc => {
+                    if (!vigente()) return;
+                    const fix = motor.processar(loc, Date.now(), null);
+                    if (typeof fix === 'string' || fix.amostra.precisao > 35) return;
+                    const { ponto, precisao, instante, velocidade } = fix.amostra;
+                    void sender.send({ ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
+                        velocidade: velocidade ?? undefined }).then(enviado => {
+                        if (vigente() && enviado) informar('');
+                    }).catch(e => { if (vigente()) informar(errorMessage(e)); });
+                }, () => { if (vigente()) informar('GPS indisponível. Verifique a localização do aparelho.'); });
+                if (vigente()) assinatura = observacao;
+                else observacao.remove();
+            } catch (e) {
+                if (vigente()) informar(errorMessage(e));
+            }
+        }
+
+        const rede = NetInfo.addEventListener(estado => {
+            const conectada = estado.isConnected !== false && estado.isInternetReachable !== false;
+            if (conectada === online) return;
+            online = conectada;
+            if (online && emPrimeiroPlano) void iniciar();
+            else pausar();
+        });
+        const app = AppState.addEventListener('change', estado => {
+            if (estado === 'inactive') return;
+            const visivel = estado === 'active';
+            if (visivel === emPrimeiroPlano) return;
+            emPrimeiroPlano = visivel;
+            if (emPrimeiroPlano && online) void iniciar();
+            else pausar();
+        });
+        return () => {
+            montado = false;
+            pausar();
+            rede();
+            app.remove();
+        };
+    }, [ativo, conta, id, informar, tipo]);
+}
