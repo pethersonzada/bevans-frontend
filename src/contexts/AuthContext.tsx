@@ -73,7 +73,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser;
             setUser(EMPTY_USER);
             definirSessaoPush(null);
-            if (initializing) setIsLoading(true);
+            const restaurandoSessao = initializing;
+
+            if (restaurandoSessao) setIsLoading(true);
+
             initializing = false;
             setSessionError(null);
             try {
@@ -85,9 +88,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (!active()) return;
                 // Restore identity from the server, never from a cached numeric ID.
                 // A new registration/login establishes its profile explicitly.
-                if (!entries.userId || (entries.firebaseUid && entries.firebaseUid !== firebaseUser.uid)) return;
-                const restored = await fetchSessionUser(firebaseUser.uid);
-                if (active()) { await prepararSessaoPush(restored.id!); if(active())setUser(restored); }
+                if (entries.firebaseUid &&
+                    entries.firebaseUid !== firebaseUser.uid) return;
+
+                if (!restaurandoSessao) return;
+
+                const restored = await fetchSessionUser(
+                    firebaseUser.uid
+                );
+
+                if (!active()) return;
+
+                await prepararSessaoPush(restored.id!);
+
+                if (!active()) return;
+
+                await persist(async () => {
+                    if (!active()) return;
+
+                    await AsyncStorage.multiSet([
+                        ['userId', restored.id!],
+                        ['userName', restored.nome],
+                        ['userTipo', restored.tipo],
+                        ['userEndereco', restored.endereco],
+                        ['firebaseUid', firebaseUser.uid],
+                    ]);
+                });
+
+                if (active()) {
+                    setUser(restored);
+                }
             } catch (error) {
                 if (active()) setSessionError(errorMessage(error, 'Não foi possível restaurar sua sessão.'));
             } finally {

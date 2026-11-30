@@ -13,7 +13,7 @@ if (token) MapboxGL.setAccessToken(token);
 
 type PontoMapa=PontoPublico&{tipo?:string};
 export default function MapaPreviaPublica({ pontos,onEditarPonto }: { pontos:PontoMapa[];onEditarPonto?:(ponto:PontoMapa,index:number)=>void }) {
-    useThemeRevision();
+    const mapaEscuro = useThemeRevision() === 'dark';
     const camera=useRef<MapboxGL.Camera>(null);
     const [estado,setEstado]=useState<'carregando'|'pronto'|'erro'>('carregando');
     const [tentativa,setTentativa]=useState(0);
@@ -39,7 +39,7 @@ export default function MapaPreviaPublica({ pontos,onEditarPonto }: { pontos:Pon
     },[estado,tentativa]);
     return <View style={{gap:8}}>
         <View accessibilityLabel="Mapa da ordem das paradas" style={{height:260,backgroundColor:theme.colors.map.background}}>
-            {token?<MapboxGL.MapView key={tentativa} testID="mapa-previa-nativo" style={{flex:1}} styleURL={MapboxGL.StyleURL.Dark}
+            {token?<MapboxGL.MapView key={tentativa} testID="mapa-previa-nativo" style={{flex:1}} styleURL={mapaEscuro ? MapboxGL.StyleURL.Dark : MapboxGL.StyleURL.Light}
                 onDidFinishLoadingMap={()=>{carregou.current=true;setEstado('pronto');enquadrar();}}
                 onDidFinishRenderingMapFully={()=>setEstado('pronto')}
                 onMapLoadingError={()=>setEstado('erro')}>

@@ -86,7 +86,7 @@ export async function listarNotificacoes(
     return { ...resultado, itens: [...new Map(itens.map(n => [n.id, n])).values()] };
 }
 
-export async function localizarNotificacao(
+export async function localizarNotificacaoComPagina(
     id: string,
     signal?: AbortSignal
 ) {
@@ -100,7 +100,7 @@ export async function localizarNotificacao(
         const aviso = r.itens.find(n => String(n.id) === id);
 
         if (aviso) {
-            return aviso;
+            return { aviso, pagina };
         }
 
         if (pagina + 1 >= r.totalPaginas) {
@@ -113,6 +113,22 @@ export async function localizarNotificacao(
     throw new Error(
         'O aviso não está disponível no histórico recente da sua conta.'
     );
+}
+
+export async function localizarNotificacao(id: string, signal?: AbortSignal) {
+    return (await localizarNotificacaoComPagina(id, signal)).aviso;
+}
+
+export async function marcarTodasComoLidas() {
+    const r = await apiFetch('/notificacoes/leitura', { method: 'PUT' });
+    if (!r.ok) throw await readApiError(r);
+    avisarNotificacoesChanged();
+}
+
+export async function limparNotificacoes() {
+    const r = await apiFetch('/notificacoes', { method: 'DELETE' });
+    if (!r.ok) throw await readApiError(r);
+    avisarNotificacoesChanged();
 }
 
 export async function contarNaoLidas(signal?: AbortSignal) {

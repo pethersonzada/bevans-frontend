@@ -368,6 +368,18 @@ test('startup restores backend identity for Firebase UID instead of cached userI
     assert.equal(h.profileCalls, 1);
 });
 
+test('startup restores a valid Firebase session without cached profile', async () => {
+    const h = sessionHarness();
+
+    await h.emit({ uid: 'firebase-ana' });
+
+    assert.equal(h.render().user.id, '25');
+    assert.equal(h.render().isLoading, false);
+    assert.equal(h.profileCalls, 1);
+    assert.equal(h.storage.get('userId'), '25');
+    assert.equal(h.storage.get('firebaseUid'), 'firebase-ana');
+});
+
 test('cached profile from another Firebase account is not restored', async () => {
     const h = sessionHarness({ userId: '1', firebaseUid: 'another-account' });
     await h.emit({ uid: 'firebase-ana' });

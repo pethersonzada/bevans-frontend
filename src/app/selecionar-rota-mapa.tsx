@@ -30,7 +30,7 @@ import { AsyncState } from '../components/AsyncState';
 import { theme } from '../styles/theme';
 
 export default function SelecionarRotaMapa() {
-    useThemeRevision();
+    const mapaEscuro = useThemeRevision() === 'dark';
     const Alert = useAppAlert();
   const router = useRouter();
   const { user, isLoading } = useAuth();
@@ -128,7 +128,7 @@ export default function SelecionarRotaMapa() {
   return (
     <View style={styles.tela}>
       <StatusBar
-        barStyle="light-content"
+        barStyle={mapaEscuro ? "light-content" : "dark-content"}
         backgroundColor="transparent"
         translucent
       />

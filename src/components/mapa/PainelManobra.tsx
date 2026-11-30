@@ -1,20 +1,20 @@
 import { themedStyles } from '../../styles/themedStyles';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
+import { theme } from '../../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { theme } from '../../styles/theme';
-
-const { width: LARGURA_TELA } = Dimensions.get('window');
-const ESCALA = Math.min(LARGURA_TELA / 390, 1.25);
 
 type Manobra = { instrucao: string; tipo: string };
 
 type PainelManobraProps = {
     manobraAtual: Manobra | null;
-    velocidadeAtual: number;
+    velocidadeAtual?: number;
+    onBack?: () => void;
+    online?: boolean;
+    direcaoAtual?: string;
+    horarioAtual?: string;
     children?: ReactNode;
 };
 
@@ -22,103 +22,62 @@ function iconePorManobra(tipo: string): keyof typeof Ionicons.glyphMap {
     if (tipo.includes('left')) return 'arrow-back';
     if (tipo.includes('right')) return 'arrow-forward';
     if (tipo.includes('roundabout')) return 'sync';
-    if (tipo.includes('arrive')) return 'flag';
+    if (tipo.includes('arrive')) return 'flag-outline';
     return 'arrow-up';
 }
 
-export function PainelManobra({ manobraAtual, velocidadeAtual, children }: PainelManobraProps) {
+export function PainelManobra({
+    manobraAtual, onBack, online = true, direcaoAtual, children,
+}: PainelManobraProps) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
+    const sentido = direcaoAtual?.toLowerCase() === 'volta' ? 'Viagem de volta' : 'Viagem de ida';
 
     return (
-        <View style={[styles.container, { top: insets.top + 66 }]}>
-            <View style={styles.linhaManobra}>
-                <View style={styles.iconeContainer}>
-                    <Ionicons
-                        name={manobraAtual ? iconePorManobra(manobraAtual.tipo) : 'navigate-outline'}
-                        size={22}
-                        color="#0F172A"
-                    />
-                </View>
-                <View style={styles.textoContainer}>
-                    <Text style={styles.rotuloManobra}>Próxima manobra</Text>
-                    <Text style={styles.instrucaoManobra} numberOfLines={2}>
-                        {manobraAtual?.instrucao || 'Calculando rota...'}
-                    </Text>
-                </View>
-                <View style={styles.velocidadeContainer}>
-                    <Text style={styles.valorVelocidade}>{velocidadeAtual}</Text>
-                    <Text style={styles.unidadeVelocidade}>KM/H</Text>
+        <View style={[styles.painel, { top: insets.top + 8 }]}>
+            <View style={styles.cabecalho}>
+                {onBack && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar ao início"
+                        onPress={onBack} activeOpacity={0.75} style={styles.voltar}>
+                        <Ionicons name="arrow-back" size={22} color={theme.colors.map.text} />
+                    </TouchableOpacity>
+                )}
+                <Text style={styles.sentido} numberOfLines={1}>{sentido}</Text>
+                <View style={styles.status} accessibilityLabel={online ? 'Conectado' : 'Sem conexão'}>
+                    <View style={[styles.ponto, { backgroundColor: online ? theme.colors.map.success : theme.colors.map.dangerText }]} />
+                    {!online && <Text style={styles.offline}>Sem conexão</Text>}
                 </View>
             </View>
-            {children ? <View style={styles.secaoParada}>{children}</View> : null}
+            <View style={styles.manobra}>
+                <View style={styles.icone}>
+                    <Ionicons name={manobraAtual ? iconePorManobra(manobraAtual.tipo) : 'navigate-outline'}
+                        size={30} color={theme.colors.map.text} />
+                </View>
+                <Text style={styles.instrucao} numberOfLines={3}>
+                    {manobraAtual?.instrucao || 'Calculando rota...'}
+                </Text>
+            </View>
+            {children ? <View style={styles.detalhes}>{children}</View> : null}
         </View>
     );
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    container: {
-        position: 'absolute',
-        left: theme.spacing.md,
-        right: theme.spacing.md,
-        zIndex: 30,
-        backgroundColor: '#1E293B',
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: '#334155',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.4,
-        shadowRadius: 8,
-        elevation: 15,
+    painel: {
+        position: 'absolute', left: 12, right: 12, zIndex: 30,
+        backgroundColor: theme.colors.map.surface, borderRadius: 18,
+        paddingHorizontal: 12, paddingTop: 0, paddingBottom: 6,
+        elevation: 2, shadowColor: '#000000', shadowOpacity: 0.12,
     },
-    linhaManobra: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    secaoParada: {
-        marginTop: 6,
-        paddingTop: 6,
-        borderTopWidth: 1,
-        borderTopColor: '#334155',
-    },
-    iconeContainer: {
-        backgroundColor: '#00D2FF',
-        padding: 10,
-        borderRadius: theme.borderRadius.sm + 2,
-        marginRight: theme.spacing.sm,
-    },
-    textoContainer: {
-        flex: 1,
-    },
-    rotuloManobra: {
-        color: '#94A3B8',
-        fontSize: 10,
-        fontWeight: '800',
-        textTransform: 'uppercase',
-        letterSpacing: 1,
-    },
-    instrucaoManobra: {
-        color: '#FFFFFF',
-        fontSize: 14 * ESCALA,
-        fontWeight: '700',
-        marginTop: 2,
-        lineHeight: 19,
-    },
-    velocidadeContainer: {
-        alignItems: 'flex-end',
-        marginLeft: theme.spacing.sm,
-    },
-    valorVelocidade: {
-        color: '#00D2FF',
-        fontSize: 18 * ESCALA,
-        fontWeight: '900',
-    },
-    unidadeVelocidade: {
-        color: '#64748B',
-        fontSize: 9,
-        fontWeight: '700',
-    },
+    cabecalho: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 5 },
+    voltar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
+    sentido: { color: theme.colors.map.textLight, fontSize: 13, fontWeight: '500', flex: 1 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    ponto: { width: 7, height: 7, borderRadius: 4 },
+    hora: { color: theme.colors.map.textLight, fontSize: 12 },
+    offline: { color: theme.colors.map.dangerText, fontSize: 12, fontWeight: '600' },
+    manobra: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3, minHeight: 48 },
+    icone: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    instrucao: { color: theme.colors.map.text, fontSize: 18, lineHeight: 23, fontWeight: '600', flex: 1 },
+    detalhes: { marginTop: 2, paddingTop: 3, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.map.border },
 }));
