@@ -282,17 +282,14 @@ test('mapa privado confirma embarque diretamente e finaliza IDA em uma única a�
     assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Concluir parada'), false);
     assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Configurações de passageiros'), true);
     const encerrar = () => nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem();
-    await encerrar();
-    assert.equal(h.alerts.at(-1)[0], 'Resolva os passageiros pendentes');
-    assert.equal(h.conclusoes.length, 0);
-    h.setDistanciaConclusao(150); // Dentro de 200 m, sem exigir duas leituras ou parada do veículo.
+    // Sem GPS confirmado, o toque ainda encerra a ida e registra todos os embarcados.
     const alertasAntes = h.alerts.length;
     assert.equal(nodes(h.render()).find(n => n.type === 'Controls').props.desembarqueColetivo, true);
     await encerrar();
     await flush();
     assert.equal(h.alerts.length, alertasAntes);
     assert.equal(h.conclusoes.length, 1);
-    assert.equal(h.conclusoes[0].motivo, undefined);
+    assert.equal(h.conclusoes[0].coletivo, true);
     assert.equal(h.official.registros[0].estado, 'DESEMBARCADO');
     h.unmount();
 });
@@ -416,21 +413,18 @@ test('novo gesto ou saída da tela cancela retorno automático pendente', async 
     h.unmount();
 });
 
-test('encerramento manual fora da faculdade exige todos resolvidos e motivo explícito', async () => {
-    const dados = fixture('PORTA_A_PORTA','IDA');
-    const h=await start({dados,estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'}});
+test('encerramento fora do raio não abre modal nem controle de viagem', async () => {
+    const h=await start({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'EMBARCADO'},statusCampos:{modalidade:'PRIVADA'}});
     h.setDistanciaConclusao(350);
+    const antes=h.alerts.length;
     await nodes(h.render()).find(n=>n.type==='Controls').props.onEncerrarViagem();
-    let tela=nodes(h.render());
-    assert.ok(tela.some(n=>n.type==='Modal'));
-    assert.equal(tela.find(n=>n.props.accessibilityLabel==='Confirmar encerramento manual').props.disabled,true);
-    tela.find(n=>n.props.accessibilityLabel==='Motivo do encerramento').props.onChangeText('Entrada lateral da faculdade');
-    tela=nodes(h.render());
-    const confirmar=tela.find(n=>n.props.accessibilityLabel==='Confirmar encerramento manual');
-    assert.equal(confirmar.props.disabled,false);
-    confirmar.props.onPress();await flush();
+    await flush();
     assert.equal(h.conclusoes.length,1);
-    assert.equal(h.conclusoes[0].motivo,'Entrada lateral da faculdade');
+    assert.equal(h.conclusoes[0].coletivo,true);
+    assert.equal(h.official.registros[0].estado,'DESEMBARCADO');
+    assert.equal(h.alerts.length,antes);
+    assert.equal(nodes(h.render()).some(n=>n.type==='Modal'),false);
+    assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });
 
@@ -454,13 +448,15 @@ test('encerramento com um toque confirma todos os embarcados e preserva ausentes
     assert.deepEqual(regs.map(r => r.estado), antes.map(s => s === 'EMBARCADO' ? 'DESEMBARCADO' : s));
     h.unmount();
 });
-test('encerramento coletivo não registra desembarques com passageiro aguardando', async () => {
+test('encerramento coletivo resolve aguardando como não embarcou sem abrir controle', async () => {
     const h = await start({ dados: fixture('PRIVADA_PARADAS', 'IDA'), statusCampos: { modalidade: 'PRIVADA' }, estados: {11:'EMBARCADO'} });
-    h.setDistanciaConclusao(100);
-    const antes = h.official.registros.map(r => r.estado);
+    const antes = h.alerts.length;
     await nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem();
-    assert.equal(h.conclusoes.length, 0);
-    assert.deepEqual(h.official.registros.map(r => r.estado), antes);
-    assert.equal(h.alerts.at(-1)[0], 'Resolva os passageiros pendentes');
+    await flush();
+    assert.equal(h.conclusoes.length, 1);
+    assert.equal(h.official.registros.find(r=>r.alunoId===11).estado,'DESEMBARCADO');
+    assert.equal(h.official.registros.find(r=>r.alunoId===33).estado,'NAO_EMBARCOU');
+    assert.equal(h.alerts.length, antes);
+    assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });

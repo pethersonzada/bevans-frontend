@@ -13,7 +13,6 @@ import {
     StatusBar,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -22,7 +21,6 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 
 import { AsyncState } from '../components/AsyncState';
-import { AppModal } from '../components/AppModal';
 import { apiFetch, apiRequest, errorMessage, readApiJson } from '../config/api';
 import { API_URL } from '../config/config';
 import { useAuth } from '../contexts/AuthContext';
@@ -35,7 +33,7 @@ import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '.
 import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, dividirPontosParaDirecoes, LIMITE_WAYPOINTS_MAPBOX, pontosParaDirecoes, validarRespostaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
-import { concluirIdaConferida, encerrarViagemConferida } from '../services/viagens';
+import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
 
 import { CabecalhoMapa } from '../components/mapa/CabecalhoMapa';
@@ -422,9 +420,6 @@ export default function Mapa() {
     const viagemAtivaRef = useRef(false);
     const onlineRef = useRef(true);
     const encerrandoRef = useRef(false);
-    const consultandoConclusaoRef = useRef(false);
-    const [conclusaoManual, setConclusaoManual] = useState<{ viagemId: number; distanciaMetros: number | null } | null>(null);
-    const [motivoConclusao, setMotivoConclusao] = useState('');
     const [finalizando, setFinalizando] = useState(false);
     const usuarioAtualRef = useRef(user?.id);
     usuarioAtualRef.current = user?.id;
@@ -1193,7 +1188,7 @@ export default function Mapa() {
             setParadasRestantes(0);
             execucaoRef.current = null;
             chegadaRef.current = null; setChegada(null);
-            setPainelOperacional(null); setFeedbackParada(''); setConclusaoManual(null);
+            setPainelOperacional(null); setFeedbackParada('');
             setErroNavegacao(null);
             let direcaoDefinitiva: Sentido =
                 (sentido as Sentido) || 'ida';
@@ -1624,7 +1619,7 @@ export default function Mapa() {
         }
     }
 
-    async function efetivarEncerramento(execucao: ExecucaoRoteiro, motivo?: string) {
+    async function efetivarEncerramento(execucao: ExecucaoRoteiro) {
         if (encerrandoRef.current || confirmandoParadaRef.current || !onlineRef.current ||
             !montadoRef.current || !focadaRef.current || execucao !== execucaoRef.current) return;
         const turmaIdParam = turmaIdRef.current, motoristaIdParam = user?.id;
@@ -1643,7 +1638,7 @@ export default function Mapa() {
                 }
             }
             if (execucao.privadaConfirmada && execucao.sentido === 'IDA') {
-                await concluirIdaConferida(turmaIdParam, execucao.viagemId, motivo);
+                await concluirIdaColetivaConferida(turmaIdParam, execucao.viagemId);
             } else {
                 await encerrarViagemConferida(turmaIdParam, execucao.viagemId);
             }
@@ -1651,13 +1646,11 @@ export default function Mapa() {
             viagemAtivaRef.current = false;
             if (montadoRef.current) {
                 setViagemAtiva(false);
-                setConclusaoManual(null);
             }
             await AsyncStorage.multiRemove(['@vanbora:viagem_ativa', '@vanbora:viagem_ativa_' + motoristaIdParam]).catch(() => {});
             if (montadoRef.current && focadaRef.current) router.replace('/(tabs)/home');
         } catch (error) {
             if (montadoRef.current && focadaRef.current) {
-                setConclusaoManual(null);
                 Alert.alert('Encerramento não confirmado', errorMessage(error, 'Atualize e tente novamente.'));
             }
         } finally {
@@ -1669,57 +1662,16 @@ export default function Mapa() {
     async function handleEncerrarViagem() {
         if (!onlineRef.current) return Alert.alert('Conexão necessária', 'Conecte-se à internet para sincronizar o encerramento.');
         const execucao = execucaoRef.current;
-        if (!execucao || consultandoConclusaoRef.current || encerrandoRef.current || confirmandoParadaRef.current ||
+        if (!execucao || encerrandoRef.current || confirmandoParadaRef.current ||
             !montadoRef.current || !focadaRef.current) return;
         if (execucao.privadaConfirmada && execucao.sentido === 'IDA') {
-            consultandoConclusaoRef.current = true;
-            setFinalizando(true);
-            try {
-                // A distância é calculada pelo servidor a partir da última amostra GPS,
-                // nunca da seta interpolada ou da conclusão visual da parada.
-                const situacao = await apiRequest<{ perto: boolean; distanciaMetros: number | null; aguardando: number; naVan: number }>(
-                    `/operacoes/VIAGEM/${execucao.viagemId}/concluir-ida`);
-                if (!montadoRef.current || !focadaRef.current || execucao !== execucaoRef.current) return;
-                if (!situacao || typeof situacao.perto !== 'boolean' ||
-                    !Number.isSafeInteger(situacao.aguardando) || situacao.aguardando < 0 ||
-                    !Number.isSafeInteger(situacao.naVan) || situacao.naVan < 0 ||
-                    (situacao.distanciaMetros !== null && (!Number.isFinite(situacao.distanciaMetros) || situacao.distanciaMetros < 0)) ||
-                    situacao.perto !== (situacao.distanciaMetros !== null && situacao.distanciaMetros <= 200))
-                    throw new Error('Não foi possível verificar a chegada. Atualize e tente novamente.');
-                if (situacao.aguardando > 0 || (!situacao.perto && situacao.naVan > 0)) {
-                    return Alert.alert('Resolva os passageiros pendentes',
-                        situacao.aguardando > 0 ? 'Existem passageiros aguardando. Registre o que aconteceu com cada um antes de encerrar.'
-                            : 'Você está fora da área de chegada ou o GPS está indisponível. Confirme os desembarques reais antes de encerrar manualmente.',
-                        [{ text: 'Voltar', style: 'cancel' }, { text: 'Ver passageiros', onPress: () => {
-                            if (execucaoRef.current === execucao && focadaRef.current) abrirConfiguracoesPassageiros();
-                        } }]);
-                }
-                if (!situacao.perto) {
-                    setMotivoConclusao('');
-                    setConclusaoManual({ viagemId: execucao.viagemId, distanciaMetros: situacao.distanciaMetros });
-                    return;
-                }
-                // O botão explicita o desembarque coletivo. Na chegada validada pelo
-                // servidor, esse único toque confirma a saída dos embarcados e encerra.
-                // O POST valida novamente GPS, pendências e identidade da execução.
-                await efetivarEncerramento(execucao);
-            } catch (error) {
-                if (montadoRef.current && focadaRef.current) Alert.alert('Não foi possível verificar a chegada', errorMessage(error));
-            } finally {
-                consultandoConclusaoRef.current = false;
-                if (montadoRef.current) setFinalizando(false);
-            }
+            // Um único comando oficial, independente da navegação ou da qualidade do GPS.
+            // O botão informa que embarcados desembarcam e pendentes não embarcaram.
+            await efetivarEncerramento(execucao);
             return;
         }
         Alert.alert('Encerrar Viagem', 'Você tem certeza de que deseja encerrar a rota atual?',
             [{ text: 'Voltar', style: 'cancel' }, { text: 'Sim, encerrar', style: 'destructive', onPress: () => efetivarEncerramento(execucao) }]);
-    }
-
-    function confirmarConclusaoManual() {
-        const execucao = execucaoRef.current;
-        const motivo = motivoConclusao.trim();
-        if (!conclusaoManual || !execucao || execucao.viagemId !== conclusaoManual.viagemId || !motivo || motivo.length > 500) return;
-        void efetivarEncerramento(execucao, motivo);
     }
 
     const pontosOperacionaisGeoJSON = useMemo(
@@ -1770,27 +1722,6 @@ export default function Mapa() {
         return { type: 'FeatureCollection' as const, features: [...linha.features, ...van] };
     }, [coordenadasRota, limiteVisual, quadroVisual, localizacao]);
 
-    const modalEncerramento = conclusaoManual && <AppModal visible transparent animationType="fade" onRequestClose={() => { if (!finalizando) setConclusaoManual(null); }}>
-                <View style={styles.conclusaoOverlay}>
-                    <View style={styles.conclusaoCard}>
-                        <Text style={styles.conclusaoTitulo}>Encerrar fora da área de chegada</Text>
-                        <Text style={styles.conclusaoTexto}>{conclusaoManual.distanciaMetros === null
-                            ? 'O GPS não conseguiu confirmar sua proximidade com a faculdade.'
-                            : `Você está a aproximadamente ${Math.round(conclusaoManual.distanciaMetros)} m da faculdade, fora do raio de 200 m.`}</Text>
-                        <Text style={styles.conclusaoTexto}>Todos os passageiros já foram resolvidos. Informe onde ou por que a viagem terminou. O motivo e a localização disponível ficarão registrados.</Text>
-                        <TextInput style={styles.conclusaoInput} accessibilityLabel="Motivo do encerramento" placeholder="Ex.: desembarque na entrada lateral"
-                            placeholderTextColor="#94A3B8" multiline maxLength={500} value={motivoConclusao} onChangeText={setMotivoConclusao} editable={!finalizando} />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirmar encerramento manual" disabled={finalizando || !motivoConclusao.trim()}
-                            style={[styles.conclusaoBotao, (finalizando || !motivoConclusao.trim()) && styles.paradaDesabilitado]} onPress={confirmarConclusaoManual}>
-                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Encerrando…' : 'Encerrar viagem'}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" disabled={finalizando} onPress={() => setConclusaoManual(null)} style={styles.conclusaoVoltar}>
-                            <Text style={styles.conclusaoTexto}>Voltar</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </AppModal>;
-
     if (loading) {
         return (
             <View style={styles.loadingContainer}>
@@ -1811,7 +1742,9 @@ export default function Mapa() {
                 {viagemAtiva && execucaoRef.current && (
                     <View style={styles.conclusaoCard}>
                         <Text style={styles.conclusaoTitulo}>Controle da viagem</Text>
-                        <Text style={styles.conclusaoTexto}>A navegação está indisponível, mas você pode conferir os passageiros e encerrar pela API.</Text>
+                        <Text style={styles.conclusaoTexto}>{execucaoRef.current.privadaConfirmada && execucaoRef.current.sentido === 'IDA'
+                            ? 'Quando todos tiverem desembarcado, encerre aqui. Passageiros aguardando serão registrados como não embarcaram.'
+                            : 'A navegação está indisponível, mas você pode conferir os passageiros e encerrar pela API.'}</Text>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver passageiros" style={styles.conclusaoVoltar} onPress={abrirConfiguracoesPassageiros}>
                             <Text style={styles.conclusaoTexto}>Ver passageiros</Text>
                         </TouchableOpacity>
@@ -1821,7 +1754,6 @@ export default function Mapa() {
                         </TouchableOpacity>
                     </View>
                 )}
-                {modalEncerramento}
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar ao início" style={{ minHeight: 48, justifyContent: 'center' }}
                     onPress={() => router.replace('/(tabs)/home')}>
                     <Text style={{ color: theme.colors.map.text }}>Voltar ao início</Text>
@@ -1841,11 +1773,7 @@ export default function Mapa() {
     const rotuloRegistro = (registro?: PainelParadas['registros'][number]) => registro
         ? privada && !idaPrivada && registro.estado === 'AGUARDANDO' ? 'Desembarque pendente' : rotulosEstado[registro.estado]
         : 'Estado indisponível';
-    const impedimento = destinoIda
-        ? (!painelOperacional ? 'Atualize o estado operacional.' :
-            painelOperacional.registros.some(r => r.estado === 'AGUARDANDO')
-                ? 'Resolva passageiros aguardando antes de encerrar.'
-                : null)
+    const impedimento = destinoIda ? null
         : proximoPonto ? impedimentoConclusao(proximoPonto, painelOperacional,
             privada ? execucaoRef.current?.sentido : undefined) : null;
     const podeConcluir = !!proximoPonto && chegadaAtual(chegada, proximoPonto.chave, Date.now()) && !impedimento && online;
@@ -1931,7 +1859,7 @@ export default function Mapa() {
                                 {!proximoPonto.passageiros.length && <Text style={styles.paradaSecundario}>
                                     {proximoPonto.tipo === 'DESTINO' ? 'Último ponto do itinerário' : 'Sem passageiros neste ponto'}
                                 </Text>}
-                                {destinoIda && !impedimento && <Text style={styles.paradaSecundario}>Quando todos tiverem saído da van na faculdade, toque em Encerrar viagem para confirmar os desembarques de uma vez.</Text>}
+                                {destinoIda && !impedimento && <Text style={styles.paradaSecundario}>Ao encerrar, confirme que todos os embarcados saíram da van. Passageiros ainda aguardando serão marcados como não embarcaram.</Text>}
                                 {!!impedimento && (!privada || !proximoPonto.passageiros.length || !painelOperacional) &&
                                     <Text style={styles.paradaAviso}>{impedimento}</Text>}
 
@@ -2082,8 +2010,6 @@ export default function Mapa() {
                     }} />
                 </MapboxGL.ShapeSource>
             </MapboxGL.MapView>
-
-            {modalEncerramento}
             <ControlesViagem
                 distanciaRestante={distanciaRestante}
                 etaMinutos={etaMinutos}

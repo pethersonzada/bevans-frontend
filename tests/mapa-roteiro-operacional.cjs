@@ -122,10 +122,8 @@ test('GPS indisponível não impede consultar a viagem e abrir encerramento manu
     assert.equal(h.direcoes.length,0);
     assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
     await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
-    const modal=nodes(h.render());
-    assert.ok(modal.some(n=>n.type==='Modal'));
-    modal.find(n=>n.props.accessibilityLabel==='Motivo do encerramento').props.onChangeText('GPS desligado');
-    nodes(h.render()).find(n=>n.props.accessibilityLabel==='Confirmar encerramento manual').props.onPress();
-    await flush();assert.equal(h.conclusoes.length,1);assert.equal(h.conclusoes[0].motivo,'GPS desligado');
+    await flush();assert.equal(h.conclusoes.length,1);assert.equal(h.conclusoes[0].coletivo,true);
+    assert.equal(nodes(h.render()).some(n=>n.type==='Modal'),false);
+    assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });
