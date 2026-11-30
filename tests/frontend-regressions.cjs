@@ -1058,9 +1058,9 @@ function presenceHarness({ onRegistrar = async () => true, alert = () => {} } = 
     });
     return {
         state,
-        render(confirmacao) {
+        render(confirmacao, bloqueio) {
             cursor = 0; effects = [];
-            const tree = SeletorPresenca({ confirmacao, enderecos: [], onRegistrar });
+            const tree = SeletorPresenca({ confirmacao, enderecos: [], onRegistrar, bloqueio });
             effects.forEach(effect => effect());
             return tree;
         },
@@ -1398,4 +1398,22 @@ test('remoção de passageiro usa somente turma e vínculo válidos e aceita 204
  let calls=0,status=204,lastPath;const api={apiFetch:async path=>{calls++;lastPath=path;return new Response(null,{status});},readApiError:async()=>Object.assign(Error('Sem permissão'),{status:403})};
  const service=load('src/services/motoristaHome.ts',{'../config/api':api,'./turmas':{},'./catalogo':load('src/services/catalogo.ts',{'../config/api':{}})});
  await assert.rejects(service.removerPassageiroTurma(0,7));await assert.rejects(service.removerPassageiroTurma(7,-1));assert.equal(calls,0);await service.removerPassageiroTurma(7,8);assert.equal(lastPath,'/turmas/7/alunos/8');status=403;await assert.rejects(service.removerPassageiroTurma(7,8),e=>e.status===403);
+});
+
+test('presença em viagem ativa mantém resumo, fecha rascunho e bloqueia confirmação de limpeza antiga', async () => {
+    let dialog, calls=0;
+    const h=presenceHarness({alert:(...args)=>{dialog=args;},onRegistrar:async()=>{calls++;return true;}});
+    const saved={status:'IDA',enderecoIda:{id:10,apelido:'Ponto confirmado'},enderecoVolta:null};
+    h.render(saved);
+    buttons(h.render(saved)).find(b=>b.props.accessibilityLabel==='Limpar confirmação de hoje').props.onPress();
+    const confirmar=dialog[2].find(b=>b.text==='Limpar').onPress;
+    buttons(h.render(saved))[0].props.onPress();
+    h.render(saved);
+    const bloqueada=h.render(saved,'A viagem está em andamento.');
+    assert.equal(buttons(bloqueada).length,0);
+    assert.ok(elements(bloqueada).some(n=>n.props?.children==='Ponto confirmado'));
+    assert.ok(elements(bloqueada).some(n=>n.props?.children==='A viagem está em andamento.'));
+    await confirmar();assert.equal(calls,0);
+    assert.equal(buttons(h.render(null,'Aguardando estado oficial.')).length,0);
+    assert.ok(buttons(h.render(saved)).length>0);
 });

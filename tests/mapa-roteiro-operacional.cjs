@@ -114,3 +114,18 @@ test('resposta de recálculo atrasada não ressuscita ponto visitado durante a c
     const textos = nodes(tree).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')); for (const esperado of ['2 passageiros','Pessoa 11','Pessoa 33']) assert.ok(textos.includes(esperado), esperado);
     h.unmount();
 });
+
+test('GPS indisponível não impede consultar a viagem e abrir encerramento manual',async()=>{
+    const h=harness({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'},gpsBloqueado:true});
+    h.render();await flush();
+    const tree=h.render();
+    assert.equal(h.direcoes.length,0);
+    assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
+    await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
+    const modal=nodes(h.render());
+    assert.ok(modal.some(n=>n.type==='Modal'));
+    modal.find(n=>n.props.accessibilityLabel==='Motivo do encerramento').props.onChangeText('GPS desligado');
+    nodes(h.render()).find(n=>n.props.accessibilityLabel==='Confirmar encerramento manual').props.onPress();
+    await flush();assert.equal(h.conclusoes.length,1);assert.equal(h.conclusoes[0].motivo,'GPS desligado');
+    h.unmount();
+});

@@ -4,7 +4,7 @@ const r = load('src/services/roteiroNavegacao.ts');
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {} } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     let raf = null;
     const camera = { setCamera: options => cameras.push(options) };
@@ -84,7 +84,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/AppModal': { AppModal: 'Modal' },
         '../services/asyncOperation': { withDeadline: fn => fn() },
         '../services/location': { validCoordinates: (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) },
-        '../services/navigationLocation': { ensureNavigationLocation: async () => true, NavigationLocationError: class extends Error {} },
+        '../services/navigationLocation': { ensureNavigationLocation: async () => { if(gpsBloqueado)throw Error('GPS indisponível');return true; }, NavigationLocationError: class extends Error {} },
         '../services/viagens': { ...load('src/services/viagens.ts', { '../config/api': api }), encerrarViagemConferida: async () => {} },
         '../services/roteiroNavegacao': r, '../services/roteiroOperacional': service,
         '../services/conclusaoParada': conclusao, '../services/operacoes': operacoes,
