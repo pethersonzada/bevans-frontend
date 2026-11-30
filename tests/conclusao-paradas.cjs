@@ -286,10 +286,11 @@ test('mapa privado confirma embarque diretamente e finaliza IDA em uma única a�
     assert.equal(h.alerts.at(-1)[0], 'Resolva os passageiros pendentes');
     assert.equal(h.conclusoes.length, 0);
     h.setDistanciaConclusao(150); // Dentro de 200 m, sem exigir duas leituras ou parada do veículo.
+    const alertasAntes = h.alerts.length;
+    assert.equal(nodes(h.render()).find(n => n.type === 'Controls').props.desembarqueColetivo, true);
     await encerrar();
-    assert.equal(h.alerts.at(-1)[0], 'Encerrar Viagem');
-    await h.alerts.at(-1)[2].find(b => b.style === 'destructive').onPress();
     await flush();
+    assert.equal(h.alerts.length, alertasAntes);
     assert.equal(h.conclusoes.length, 1);
     assert.equal(h.conclusoes[0].motivo, undefined);
     assert.equal(h.official.registros[0].estado, 'DESEMBARCADO');
@@ -430,5 +431,34 @@ test('encerramento manual fora da faculdade exige todos resolvidos e motivo expl
     confirmar.props.onPress();await flush();
     assert.equal(h.conclusoes.length,1);
     assert.equal(h.conclusoes[0].motivo,'Entrada lateral da faculdade');
+    h.unmount();
+});
+
+test('encerramento com um toque confirma todos os embarcados e preserva ausentes', async () => {
+    const dados = fixture('PRIVADA_PARADAS', 'IDA');
+    const h = await start({ dados, statusCampos: { modalidade: 'PRIVADA' } });
+    const regs = h.official.registros;
+    assert.ok(regs.length >= 2);
+    for (const r of regs) h.setEstado(r.alunoId, 'EMBARCADO');
+    // Os registros de ausência não podem virar desembarque.
+    if (regs.length > 2) h.setEstado(regs.at(-1).alunoId, 'NAO_EMBARCOU');
+    const antes = regs.map(r => r.estado);
+    await h.refresh();
+    h.setDistanciaConclusao(100);
+    const encerrar = nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem;
+    await Promise.all([encerrar(), encerrar()]);
+    await flush();
+    assert.equal(h.conclusoes.length, 1);
+    assert.deepEqual(regs.map(r => r.estado), antes.map(s => s === 'EMBARCADO' ? 'DESEMBARCADO' : s));
+    h.unmount();
+});
+test('encerramento coletivo não registra desembarques com passageiro aguardando', async () => {
+    const h = await start({ dados: fixture('PRIVADA_PARADAS', 'IDA'), statusCampos: { modalidade: 'PRIVADA' }, estados: {11:'EMBARCADO'} });
+    h.setDistanciaConclusao(100);
+    const antes = h.official.registros.map(r => r.estado);
+    await nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem();
+    assert.equal(h.conclusoes.length, 0);
+    assert.deepEqual(h.official.registros.map(r => r.estado), antes);
+    assert.equal(h.alerts.at(-1)[0], 'Resolva os passageiros pendentes');
     h.unmount();
 });
