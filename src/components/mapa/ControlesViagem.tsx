@@ -1,10 +1,15 @@
 import { themedStyles } from '../../styles/themedStyles';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
+import { theme } from '../../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { theme } from '../../styles/theme';
+type AcaoPrincipal = {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+};
 
 type ControlesViagemProps = {
     distanciaRestante: number | null;
@@ -15,56 +20,108 @@ type ControlesViagemProps = {
     encerrando?: boolean;
     desembarqueColetivo?: boolean;
     onCentralizar?: () => void;
+    onZoomIn?: () => void;
+    onZoomOut?: () => void;
+    velocidadeAtual?: number;
+    acaoPrincipal?: AcaoPrincipal;
+    onConfigurarParada?: () => void;
 };
 
 export function ControlesViagem({
-    distanciaRestante,
-    etaMinutos,
-    viagemAtiva,
-    onIniciarViagem,
-    onEncerrarViagem,
-    encerrando = false,
-    desembarqueColetivo = false,
-    onCentralizar,
+    distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
+    encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
+    velocidadeAtual, acaoPrincipal, onConfigurarParada,
 }: ControlesViagemProps) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
+    const etaValida = etaMinutos !== null && Number.isFinite(etaMinutos) && etaMinutos >= 0;
+    const minutos = etaValida ? Math.round(etaMinutos!) : null;
+    const chegada = minutos !== null ? new Date(Date.now() + minutos * 60000) : null;
+    const horario = chegada ? `${String(chegada.getHours()).padStart(2, '0')}:${String(chegada.getMinutes()).padStart(2, '0')}` : '—';
+    const distancia = distanciaRestante !== null && Number.isFinite(distanciaRestante)
+        ? `${(Math.max(0, distanciaRestante) / 1000).toFixed(1).replace('.', ',')} km restantes` : 'Distância indisponível';
+    const acaoParada = viagemAtiva ? acaoPrincipal : undefined;
+    const labelEncerrar = encerrando ? 'Encerrando…' : 'Encerrar viagem';
+    const dicaEncerrar = desembarqueColetivo ? 'Confirme que todos desembarcaram. Quem ainda aguarda será registrado como não embarcou.' : undefined;
 
     return (
-        <View pointerEvents="box-none" style={[styles.rodape, { bottom: insets.bottom + 16 }]}>
-            {onCentralizar && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Centralizar na van" onPress={onCentralizar} activeOpacity={0.8} style={styles.localizacao}>
-                <Ionicons name="locate" size={22} color="#00D2FF" />
-            </TouchableOpacity>}
-            {distanciaRestante !== null && (
-                <View style={styles.cardMetricas}>
-                    <View>
-                        <Text style={styles.rotuloMetrica}>DISTÂNCIA RESTANTE</Text>
-                        <Text style={styles.valorMetrica}>{(distanciaRestante / 1000).toFixed(1)} km</Text>
+        <View pointerEvents="box-none" style={styles.rodape}>
+            <View pointerEvents="box-none" style={styles.controlesFlutuantes}>
+                {typeof velocidadeAtual === 'number' && Number.isFinite(velocidadeAtual) && (
+                    <View style={styles.velocidade} accessibilityLabel={`${Math.max(0, Math.round(velocidadeAtual))} quilômetros por hora`}>
+                        <Text style={styles.valorVelocidade}>{Math.max(0, Math.round(velocidadeAtual))}</Text>
+                        <Text style={styles.unidade}>km/h</Text>
                     </View>
-                    <View style={styles.metricaDireita}>
-                        <Text style={styles.rotuloMetrica}>CHEGADA ESTIMADA</Text>
-                        <Text style={styles.valorEta}>{etaMinutos} min</Text>
-                    </View>
+                )}
+                <View style={styles.espaco} pointerEvents="none" />
+                <View pointerEvents="box-none" style={styles.colunaMapa}>
+                    {(onZoomIn || onZoomOut) && (
+                        <View style={styles.zoom}>
+                            {onZoomIn && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Aumentar zoom"
+                                onPress={onZoomIn} activeOpacity={0.75} style={styles.botaoMapa}>
+                                <Ionicons name="add" size={25} color={theme.colors.map.text} />
+                            </TouchableOpacity>}
+                            {onZoomIn && onZoomOut && <View style={styles.divisor} />}
+                            {onZoomOut && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Diminuir zoom"
+                                onPress={onZoomOut} activeOpacity={0.75} style={styles.botaoMapa}>
+                                <Ionicons name="remove" size={25} color={theme.colors.map.text} />
+                            </TouchableOpacity>}
+                        </View>
+                    )}
+                    {onCentralizar && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Centralizar na van"
+                        onPress={onCentralizar} activeOpacity={0.75} style={[styles.botaoMapa, styles.gps]}>
+                        <Ionicons name="locate" size={23} color={theme.colors.map.text} />
+                    </TouchableOpacity>}
                 </View>
-            )}
+            </View>
+            <View style={[styles.painel, { paddingBottom: insets.bottom + 6 }]}>
+                <View style={styles.metricas}>
+                    <View style={styles.espaco}>
+                        <Text style={styles.tempo}>{minutos !== null ? `${minutos} min` : '—'}</Text>
+                        <Text style={styles.secundario}>{distancia}</Text>
+                    </View>
+                    <View style={styles.chegada}>
+                        <Text style={styles.hora}>{horario}</Text>
+                        <Text style={styles.secundario}>Chegada estimada</Text>
+                    </View>
+                    {onConfigurarParada && (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Configurações da parada"
+                            onPress={onConfigurarParada}
+                            disabled={encerrando}
+                            style={styles.configurarParada}
+                        >
+                            <Ionicons
+                                name="settings-outline"
+                                size={22}
+                                color={theme.colors.map.text}
+                            />
+                        </TouchableOpacity>
+                    )}
+                </View>
 
-            <View style={styles.containerAcao}>
                 {!viagemAtiva ? (
-                    <TouchableOpacity style={styles.botaoIniciar} onPress={onIniciarViagem} activeOpacity={0.8}>
-                        <Ionicons name="play" size={20} color="#0F172A" style={styles.iconeBotao} />
-                        <Text style={styles.textoBotaoIniciar}>INICIAR ROTA DE TRANSPORTE</Text>
+                    <TouchableOpacity accessibilityRole="button" onPress={onIniciarViagem}
+                        activeOpacity={0.8} style={styles.primario}>
+                        <Text style={styles.textoPrimario}>Iniciar viagem</Text>
                     </TouchableOpacity>
                 ) : (
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={desembarqueColetivo ? 'Encerrar viagem e confirmar desembarques' : 'Encerrar viagem'}
-                        accessibilityHint={desembarqueColetivo ? 'Confirme que os embarcados saíram da van. Quem ainda aguarda será registrado como não embarcou.' : undefined}
-                        accessibilityState={{ disabled: encerrando, busy: encerrando }} disabled={encerrando}
-                        style={[styles.botaoEncerrar, encerrando && { opacity: 0.55 }]} onPress={onEncerrarViagem} activeOpacity={0.8}>
-                        <Ionicons name="stop" size={20} color="#FFFFFF" style={styles.iconeBotao} />
-                        <View style={styles.textosEncerrar}>
-                            <Text style={styles.textoBotaoEncerrar}>{encerrando ? 'ENCERRANDO…' : 'ENCERRAR VIAGEM'}</Text>
-                            {desembarqueColetivo && !encerrando && <Text style={styles.textoDesembarques}>Desembarca todos • Pendentes: não embarcaram</Text>}
-                        </View>
-                    </TouchableOpacity>
+                    <View style={styles.acoesRodape}>
+                        {acaoParada && <TouchableOpacity accessibilityRole="button" accessibilityLabel={acaoParada.label}
+                            accessibilityState={{ disabled: !!acaoParada.disabled || encerrando }}
+                            disabled={!!acaoParada.disabled || encerrando} onPress={acaoParada.onPress}
+                            activeOpacity={0.8} style={[styles.primario, styles.acaoFlex, (acaoParada.disabled || encerrando) && styles.desabilitado]}>
+                            <Text style={styles.textoPrimario}>{acaoParada.label}</Text>
+                        </TouchableOpacity>}
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Encerrar viagem"
+                            accessibilityHint={dicaEncerrar} accessibilityState={{ disabled: encerrando, busy: encerrando }}
+                            disabled={encerrando} onPress={onEncerrarViagem} activeOpacity={0.8}
+                            style={[styles.encerrar, acaoParada ? styles.encerrarCompacto : styles.encerrarPrincipal, encerrando && styles.desabilitado]}>
+                            <Ionicons name="stop" size={16} color={theme.colors.map.dangerText} />
+                            <Text style={styles.textoEncerrar}>{acaoParada && !encerrando ? 'Encerrar' : labelEncerrar}</Text>
+                        </TouchableOpacity>
+                    </View>
                 )}
             </View>
         </View>
@@ -72,93 +129,51 @@ export function ControlesViagem({
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    rodape: {
-        position: 'absolute', left: theme.spacing.md, right: theme.spacing.md,
-        zIndex: 20, gap: 12,
-    },
-    localizacao: {
-        alignSelf: 'flex-end', width: 48, height: 48, borderRadius: 24,
-        backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#334155',
-        justifyContent: 'center', alignItems: 'center', elevation: 7,
-    },
-    cardMetricas: {
-        backgroundColor: '#1E293B',
-        borderRadius: theme.borderRadius.md,
-        borderWidth: 1,
-        borderColor: '#334155',
-        padding: theme.spacing.md,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 6,
-        elevation: 6,
-    },
-    rotuloMetrica: {
-        color: '#94A3B8',
-        fontSize: 10,
-        fontWeight: '700',
-        letterSpacing: 0.5,
-    },
-    valorMetrica: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '900',
-        marginTop: 2,
-    },
-    metricaDireita: {
-        alignItems: 'flex-end',
-    },
-    valorEta: {
-        color: '#00D2FF',
-        fontSize: 16,
-        fontWeight: '900',
-        marginTop: 2,
-    },
-    containerAcao: { width: '100%' },
-    botaoIniciar: {
-        flexDirection: 'row',
+    rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, gap: 10 },
+    controlesFlutuantes: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 14, gap: 10 },
+    espaco: { flex: 1 },
+    colunaMapa: { gap: 8 },
+    zoom: { backgroundColor: theme.colors.map.surface, borderRadius: 15, overflow: 'hidden', elevation: 3 },
+    divisor: { height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.map.border, marginHorizontal: 10 },
+    botaoMapa: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
+    gps: { borderRadius: 24, backgroundColor: theme.colors.map.surface, elevation: 3 },
+    velocidade: { width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.map.surface, justifyContent: 'center', alignItems: 'center', elevation: 3 },
+    valorVelocidade: { color: theme.colors.map.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    unidade: { color: theme.colors.map.textLight, fontSize: 10 },
+    painel: { backgroundColor: theme.colors.map.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingHorizontal: 12, gap: 6, elevation: 4 },
+    configurarParada: {
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        backgroundColor: theme.colors.map.input,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#00D2FF',
-        borderRadius: theme.borderRadius.md,
-        height: 54,
-        shadowColor: '#00D2FF',
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 6,
     },
-    botaoEncerrar: {
+
+    metricas: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    tempo: { color: theme.colors.map.text, fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    chegada: { alignItems: 'flex-end' },
+    hora: { color: theme.colors.map.text, fontSize: 19, fontWeight: '600', fontVariant: ['tabular-nums'] },
+    secundario: { color: theme.colors.map.textLight, fontSize: 12, marginTop: 2 },
+    primario: { minHeight: 48, backgroundColor: theme.colors.map.action, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
+    textoPrimario: { color: theme.colors.map.actionText, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+    encerrar: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderRadius: 12 },
+    acoesRodape: {
         flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#EF4444',
-        borderRadius: theme.borderRadius.md,
-        minHeight: 64,
-        paddingHorizontal: 10,
-        paddingVertical: 10,
-        shadowColor: '#EF4444',
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 6,
+        alignItems: 'stretch',
+        gap: 8,
     },
-    iconeBotao: {
-        marginRight: theme.spacing.xs,
+    acaoFlex: {
+        flex: 1,
     },
-    textoBotaoIniciar: {
-        color: '#0F172A',
-        fontWeight: '900',
-        fontSize: 15,
-        letterSpacing: 0.5,
+    encerrarCompacto: {
+        paddingHorizontal: 12,
+        backgroundColor: theme.colors.map.dangerSurface,
     },
-    textosEncerrar: { flexShrink: 1, alignItems: 'center' },
-    textoDesembarques: { color: '#FFFFFF', fontSize: 12, textAlign: 'center', marginTop: 2 },
-    textoBotaoEncerrar: {
-        textAlign: 'center',
-        color: '#FFFFFF',
-        fontWeight: '900',
-        fontSize: 16,
-        letterSpacing: 0.5,
+    encerrarPrincipal: {
+        flex: 1,
+        backgroundColor: theme.colors.map.dangerSurface,
     },
+    textoEncerrar: { color: theme.colors.map.dangerText, fontSize: 14, fontWeight: '600' },
+    desabilitado: { opacity: 0.45 },
 }));

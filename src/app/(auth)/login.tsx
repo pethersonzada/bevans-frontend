@@ -8,7 +8,6 @@ import {
     
     Image,
     KeyboardAvoidingView,
-    Platform,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -106,7 +105,7 @@ export default function Login() {
     return (
         <KeyboardAvoidingView 
             style={globalStyles.container} 
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior="padding"
         >
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
             
@@ -114,6 +113,8 @@ export default function Login() {
                 contentContainerStyle={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]} 
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                style={{ flex: 1 }}
                 bounces={false}
             >
                 <View style={styles.headerArea}>

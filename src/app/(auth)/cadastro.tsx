@@ -3,13 +3,12 @@ import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { useAppAlert } from '../../contexts/AppAlertContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification } from 'firebase/auth';
+import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, signOut as firebaseSignOut } from 'firebase/auth';
 import { useRef, useState } from 'react';
 import {
     ActivityIndicator,
     
     KeyboardAvoidingView,
-    Platform,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -114,6 +113,8 @@ export default function Signup() {
                     "Seu cadastro foi concluído, mas não foi possível enviar o e-mail de confirmação. Solicite um novo envio na tela de login."
                 );
             }
+            await firebaseSignOut(auth);
+
             router.replace('/(auth)/login');
         } catch (error: any) {
             let mensagemErro = error?.message || "Não foi possível concluir o cadastro.";
@@ -138,6 +139,19 @@ export default function Signup() {
             }
             setErroFormulario(mensagemErro);
         } finally {
+            if (
+                usuarioFirebaseCriado &&
+                auth.currentUser === usuarioFirebaseCriado
+            ) {
+                try {
+                    await firebaseSignOut(auth);
+                } catch {
+                    setErroFormulario(
+                        'Nao foi possivel finalizar a sessao de cadastro. Tente novamente.'
+                    );
+                }
+            }
+
             enviando.current = false;
             setLoading(false);
         }
@@ -146,7 +160,7 @@ export default function Signup() {
     return (
         <View style={globalStyles.container}>
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flexOne}>
+            <KeyboardAvoidingView behavior="padding" style={styles.flexOne}>
                 <ScrollView
                     contentContainerStyle={[
                         styles.content,
@@ -154,6 +168,8 @@ export default function Signup() {
                     ]}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    style={{ flex: 1 }}
                 >
                     <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.7}>
                         <Ionicons name="arrow-back" size={26} color={theme.colors.text} />
@@ -256,6 +272,8 @@ export default function Signup() {
                             placeholder="Senha"
                             placeholderTextColor={theme.colors.textLight}
                             secureTextEntry={!showSenha}
+                            autoCapitalize="none"
+                            autoCorrect={false}
                             onChangeText={setSenha}
                             onFocus={() => setFocado('senha')}
                             onBlur={() => setFocado(null)}
@@ -282,6 +300,9 @@ export default function Signup() {
                             placeholder="Confirmar Senha"
                             placeholderTextColor={theme.colors.textLight}
                             secureTextEntry={!showConfirmaSenha}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            returnKeyType="done"
                             onChangeText={setConfirmaSenha}
                             onFocus={() => setFocado('confirmaSenha')}
                             onBlur={() => setFocado(null)}

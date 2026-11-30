@@ -1,7 +1,7 @@
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { theme } from '../styles/theme';
 
@@ -20,6 +20,7 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
     useThemeRevision();
     const [focado, setFocado] = useState<'email' | 'senha' | null>(null);
     const [mostrarSenha, setMostrarSenha] = useState(false);
+    const senhaRef = useRef<TextInput>(null);
 
     const isFocado = (campo: 'email' | 'senha') => focado === campo;
 
@@ -33,6 +34,9 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
                     placeholder="seu@email.com"
                     placeholderTextColor={theme.colors.textLight}
                     keyboardType="email-address"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => senhaRef.current?.focus()}
                     autoCapitalize="none"
                     autoComplete="email"
                     textContentType="emailAddress"
@@ -50,6 +54,14 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
                 <View style={styles.passwordContainer}>
                     <TextInput
                         accessibilityLabel="Senha"
+                        ref={senhaRef}
+                        returnKeyType="go"
+                        submitBehavior="blurAndSubmit"
+                        onSubmitEditing={() => {
+                            if (!loading && !carregandoSenha) {
+                                onLogin();
+                            }
+                        }}
                         autoCapitalize="none"
                         autoCorrect={false}
                         autoComplete="current-password"

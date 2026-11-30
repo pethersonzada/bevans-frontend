@@ -1,3 +1,4 @@
+import { getThemeMode } from '../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -34,8 +35,8 @@ import {
 } from '../services/motoristaHome';
 
 import {
-    consultarEstadoViagem,
     cancelarViagemConferida,
+    consultarEstadoViagem,
     iniciarViagem,
     type EstadoViagem,
 } from '../services/viagens';
@@ -869,53 +870,102 @@ export default function HomeMotorista() {
                 ) : (
                     <>
                         <View style={styles.turmaBar}>
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`Trocar turma. Atual: ${nomeTurma(turmaSelecionada)}`}
-                                disabled={iniciando}
-                                onPress={() => {
-                                    setPesquisa('');
-                                    setModalTurmas(true);
-                                }}
-                                style={styles.turmaSeletor}
-                            >
+                            <View style={styles.turmaCabecalho}>
                                 <View style={styles.flex}>
                                     <Text style={styles.label}>
                                         TURMA ATUAL
                                     </Text>
 
-                                    <Text style={styles.turmaNome}>
+                                    <Text style={styles.turmaNomeAtual}>
                                         {nomeTurma(turmaSelecionada)}
+                                    </Text>
+
+                                    <Text style={styles.turmaTurno}>
+                                        {turmaSelecionada.turno || 'Turno geral'}
                                     </Text>
                                 </View>
 
-                                <Ionicons
-                                    name="chevron-down"
-                                    size={20}
-                                    color={theme.colors.primary}
-                                />
-                            </Pressable>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Atualizar informações"
+                                    onPress={refresh}
+                                    disabled={refreshing}
+                                    style={styles.iconButton}
+                                >
+                                    {refreshing ? (
+                                        <ActivityIndicator
+                                            color={theme.colors.primary}
+                                        />
+                                    ) : (
+                                        <Ionicons
+                                            name="refresh-outline"
+                                            size={22}
+                                            color={theme.colors.primary}
+                                        />
+                                    )}
+                                </Pressable>
+                            </View>
 
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel="Atualizar informações"
-                                onPress={refresh}
-                                disabled={refreshing}
-                                style={styles.iconButton}
-                            >
-                                {refreshing ? (
-                                    <ActivityIndicator
-                                        color={theme.colors.primary}
-                                    />
-                                ) : (
+                            <View style={styles.turmaAcoes}>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    disabled={iniciando}
+                                    style={styles.turmaTrocar}
+                                    onPress={() => {
+                                        setPesquisa('');
+                                        setModalTurmas(true);
+                                    }}
+                                >
+                                    <Text style={styles.turmaTrocarTexto}>
+                                        Trocar turma
+                                    </Text>
+
                                     <Ionicons
-                                        name="refresh-outline"
-                                        size={23}
+                                        name="chevron-down"
+                                        size={17}
+                                        color={theme.colors.background}
+                                    />
+                                </Pressable>
+
+                                <Pressable
+                                    accessibilityRole="button"
+                                    disabled={iniciando}
+                                    style={styles.turmaCriar}
+                                    onPress={() => router.push('/cadastro-turma')}
+                                >
+                                    <Ionicons
+                                        name="add"
+                                        size={21}
                                         color={theme.colors.primary}
                                     />
-                                )}
-                            </Pressable>
+
+                                    <Text style={styles.turmaCriarTexto}>
+                                        Nova turma
+                                    </Text>
+                                </Pressable>
+                            </View>
                         </View>
+
+                        <PainelTurmaSelecionada
+                            turma={turmaSelecionada}
+                            onAtualizarTurma={t => {
+                                if (
+                                    turmaSelecionadaRef.current?.id !==
+                                    t.id
+                                ) return;
+
+                                turmaSelecionadaRef.current = t;
+                                setTurmaSelecionada(t);
+
+                                setTurmas(lista =>
+                                    lista.map(item =>
+                                        item.id === t.id
+                                            ? t
+                                            : item
+                                    )
+                                );
+                            }}
+                        />
 
                         <View style={styles.dayHeading}>
                             <Text
@@ -1117,7 +1167,7 @@ export default function HomeMotorista() {
                                                         name="arrow-forward"
                                                         size={16}
                                                         color={
-                                                            theme.colors.surface
+                                                            getThemeMode() === 'dark' ? theme.colors.text : theme.colors.surface
                                                         }
                                                     />
                                                 </Pressable>
@@ -1347,27 +1397,6 @@ export default function HomeMotorista() {
 
                         {gestaoAberta && (
                             <>
-                                <PainelTurmaSelecionada
-                                    turma={turmaSelecionada}
-                                    onAtualizarTurma={t => {
-                                        if (
-                                            turmaSelecionadaRef.current?.id !==
-                                            t.id
-                                        ) return;
-
-                                        turmaSelecionadaRef.current = t;
-                                        setTurmaSelecionada(t);
-
-                                        setTurmas(lista =>
-                                            lista.map(item =>
-                                                item.id === t.id
-                                                    ? t
-                                                    : item
-                                            )
-                                        );
-                                    }}
-                                />
-
                                 <View style={styles.card}>
                                     <Pressable
                                         accessibilityRole="button"
@@ -1444,40 +1473,6 @@ export default function HomeMotorista() {
                                         />
                                     </Pressable>
 
-                                    <View style={styles.divider} />
-
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        onPress={() =>
-                                            router.push(
-                                                '/cadastro-turma'
-                                            )
-                                        }
-                                        style={styles.menuRow}
-                                    >
-                                        <Ionicons
-                                            name="add-circle-outline"
-                                            size={24}
-                                            color={theme.colors.primary}
-                                        />
-
-                                        <Text
-                                            style={[
-                                                styles.menuTitle,
-                                                styles.flex,
-                                            ]}
-                                        >
-                                            Criar nova turma
-                                        </Text>
-
-                                        <Ionicons
-                                            name="chevron-forward"
-                                            size={20}
-                                            color={
-                                                theme.colors.textLight
-                                            }
-                                        />
-                                    </Pressable>
                                 </View>
                             </>
                         )}
@@ -1507,7 +1502,7 @@ export default function HomeMotorista() {
                                     styles.flex,
                                 ]}
                             >
-                                Escolher turma
+                                Trocar turma
                             </Text>
 
                             <Pressable
@@ -1526,7 +1521,7 @@ export default function HomeMotorista() {
                             </Pressable>
                         </View>
 
-                        {turmas.length > 4 && (
+                        {turmas.length > 1 && (
                             <TextInput
                                 value={pesquisa}
                                 onChangeText={setPesquisa}
@@ -1552,7 +1547,11 @@ export default function HomeMotorista() {
                                                 t.id ===
                                                 turmaSelecionada?.id,
                                         }}
-                                        style={styles.menuRow}
+                                        style={[
+                                            styles.turmaOpcao,
+                                            t.id === turmaSelecionada?.id &&
+                                                styles.turmaOpcaoAtiva
+                                        ]}
                                         onPress={() =>
                                             selecionarTurma(t)
                                         }
@@ -1592,25 +1591,7 @@ export default function HomeMotorista() {
                             )}
                         </ScrollView>
 
-                        <Pressable
-                            accessibilityRole="button"
-                            style={styles.secondaryButton}
-                            onPress={() => {
-                                setModalTurmas(false);
 
-                                router.push('/cadastro-turma');
-                            }}
-                        >
-                            <Ionicons
-                                name="add"
-                                size={24}
-                                color={theme.colors.primary}
-                            />
-
-                            <Text style={styles.secondaryTitle}>
-                                Nova turma
-                            </Text>
-                        </Pressable>
                     </View>
                 </View>
             </Modal>
@@ -2152,22 +2133,84 @@ const styles = themedStyles(() =>
         },
 
         turmaBar: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
+            gap: 14,
+            paddingVertical: 4,
             paddingBottom: 12,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: theme.colors.border,
         },
 
-        turmaSeletor: {
-            flex: 1,
-            minHeight: 54,
+        turmaCabecalho: {
             flexDirection: 'row',
             alignItems: 'center',
+            gap: 8,
+        },
+
+        turmaNomeAtual: {
+            fontSize: 23,
+            fontWeight: '700',
+            color: theme.colors.text,
+            marginTop: 5,
+        },
+
+        turmaTurno: {
+            fontSize: 14,
+            color: theme.colors.textLight,
+            marginTop: 3,
+        },
+
+        turmaAcoes: {
+            flexDirection: 'row',
             gap: 10,
         },
 
+        turmaTrocar: {
+            flex: 1,
+            minHeight: 46,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            borderRadius: 12,
+            backgroundColor: theme.colors.primary,
+        },
+
+        turmaTrocarTexto: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: theme.colors.background,
+        },
+
+        turmaCriar: {
+            flex: 1,
+            minHeight: 46,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface,
+        },
+
+        turmaCriarTexto: {
+            fontSize: 14,
+            fontWeight: '600',
+            color: theme.colors.primary,
+        },
+
+        turmaOpcao: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 68,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            gap: 12,
+            borderRadius: 10,
+        },
+
+        turmaOpcaoAtiva: {
+            backgroundColor: theme.colors.subtle,
+        },
         label: {
             color: theme.colors.textLight,
             fontSize: 11,
@@ -2214,6 +2257,8 @@ const styles = themedStyles(() =>
             flexBasis: 138,
             minWidth: 0,
             backgroundColor: theme.colors.surface,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
             borderRadius: 18,
             padding: 14,
             gap: 6,
@@ -2269,7 +2314,7 @@ const styles = themedStyles(() =>
         },
 
         countText: {
-            color: theme.colors.primary,
+            color: theme.colors.textLight,
             fontSize: 13,
             fontWeight: '600',
         },
@@ -2283,7 +2328,9 @@ const styles = themedStyles(() =>
             alignItems: 'center',
             gap: 4,
             borderRadius: 10,
-            backgroundColor: theme.colors.primary,
+            backgroundColor: getThemeMode() === 'dark' ? '#292929' : theme.colors.primary,
+            borderWidth: 1,
+            borderColor: getThemeMode() === 'dark' ? '#454545' : theme.colors.primary,
         },
 
         startText: {
@@ -2291,7 +2338,7 @@ const styles = themedStyles(() =>
             textAlign: 'center',
             fontSize: 14,
             fontWeight: '700',
-            color: theme.colors.surface,
+            color: getThemeMode() === 'dark' ? theme.colors.text : theme.colors.surface,
         },
 
         responseRow: {
