@@ -20,7 +20,7 @@ for (const modalidade of ['PORTA_A_PORTA', 'PRIVADA_PARADAS', 'FIXA', 'FLEXIVEL'
         const features = nodes(tree).find(n => n.type === 'Shape' && n.props.id === 'pontosOperacionaisSource').props.shape.features;
         assert.equal(features.length, dados.length - 1);
         assert.deepEqual(Array.from(features, p => p.properties.paradaId), dados.slice(1).map(p => p.paradaId));
-        assert.equal(nodes(tree).find(n => n.type === 'Header').props.direcaoAtual, sentido.toLowerCase());
+        assert.equal(nodes(tree).find(n => n.type === 'Maneuver').props.direcaoAtual, sentido.toLowerCase());
         assert.equal(h.requests.some(url => /otimizar|rotas-publicas|coleta/.test(url)), false);
         h.unmount();
     });
@@ -33,7 +33,7 @@ test('origem é referência e a visita abrange paradas vazias, compartilhadas e 
     assert.equal([...h.storage.keys()].some(k => k.includes('visitadas')), false);
     for (const [i, p] of dados.slice(1, 3).entries()) {
         const tree = await h.concluir(p);
-        if (i === 0) { const textos = nodes(tree).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')); for (const esperado of ['2 passageiros','Pessoa 11','Pessoa 33']) assert.ok(textos.includes(esperado), esperado); }
+        if (i === 0) { const textos = nodes(h.detalhes()).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')); for (const esperado of ['2 passageiros','Pessoa 11','Pessoa 33']) assert.ok(textos.includes(esperado), esperado); }
     }
     const key = r.chaveCacheRoteiro('visitadas', { usuarioId: 'driver', turmaId: 7, viagemId: 42, sentido: 'IDA' });
     const cache = JSON.parse(h.storage.get(key));
@@ -97,7 +97,7 @@ test('falha da geometria permite encerramento coletivo da ida sem abrir controle
     const h=harness({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'},mapboxStatus:503});
     h.render();await flush();const tree=h.render();
     assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
-    await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
+    await h.confirmarEncerramento(nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress);
     await flush();
     assert.equal(h.conclusoes.length,1);
     assert.equal(h.conclusoes[0].coletivo,true);
@@ -125,7 +125,7 @@ test('GPS indisponível não impede consultar a viagem e abrir encerramento manu
     const tree=h.render();
     assert.equal(h.direcoes.length,0);
     assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
-    await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
+    await h.confirmarEncerramento(nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress);
     await flush();assert.equal(h.conclusoes.length,1);assert.equal(h.conclusoes[0].coletivo,true);
     assert.equal(nodes(h.render()).some(n=>n.type==='Modal'),false);
     assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));

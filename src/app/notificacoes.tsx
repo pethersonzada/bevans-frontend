@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AsyncState } from '../components/AsyncState';
 import { PedidosNaCentral } from '../components/PedidosNaCentral';
@@ -14,6 +14,7 @@ import {
 } from '../components/ui/Primitives';
 
 import { useAuth } from '../contexts/AuthContext';
+import { useAppAlert } from '../contexts/AppAlertContext';
 import { useNotificacoesRevision } from '../hooks/useNotificacoesRevision';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { useThemeRevision } from '../hooks/useThemeRevision';
@@ -98,6 +99,7 @@ export function Central({
 }) {
     useThemeRevision();
 
+    const Alert = useAppAlert();
     const connection = useNetInfo();
 
     const offline =
