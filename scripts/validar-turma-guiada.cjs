@@ -85,7 +85,7 @@ async function inspect(){
   record('gps-autorizado',{viagemId:driver.viagemId,estado:location?.estado||'SEM_RESPOSTA',observadoEm:location?.observadoEm||null});
  }else record('viagem-inativa-confirmada',{turmaId:t.id});
 }
-async function end(){const t=await turma(),passenger=await account('passageiro');const members=await call('motorista',`/turmas/${t.id}/passageiros`);check(members.every(r=>r.id===passenger.id),'A turma contém pessoas fora deste teste.');await call('motorista',`/rota/encerrar?turmaId=${t.id}`,'POST');await inspect();}
+async function end(){const t=await turma(),passenger=await account('passageiro');const members=await call('motorista',`/turmas/${t.id}/passageiros`);check(members.every(r=>r.id===passenger.id),'A turma contém pessoas fora deste teste.');const atual=await call('motorista',`/rota/status-atual?turmaId=${t.id}`);if(atual.status==='ATIVA'){check(Number.isSafeInteger(atual.viagemId),'Viagem sem ID');await call('motorista',`/viagens/${atual.viagemId}/cancelamento`,'PUT');}await inspect();}
 async function presence(){
  const t=await turma(),passenger=await account('passageiro');let saved;
  try{saved=await call('passageiro',`/rota/minha-confirmacao?usuarioId=${passenger.id}&turmaId=${t.id}`);}

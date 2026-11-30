@@ -23,9 +23,10 @@ export async function iniciarViagemPublica(rotaPublicaId: number, sentido: 'IDA'
     if (!response.ok) throw await readApiError(response);
 }
 
-export async function encerrarViagem(turmaId: number) {
+export async function encerrarViagem(turmaId: number, viagemId: number) {
     turmaIdValido(turmaId);
-    const response = await apiFetch(`/rota/encerrar?turmaId=${turmaId}`, { method: 'POST' });
+    turmaIdValido(viagemId);
+    const response = await apiFetch(`/rota/encerrar?turmaId=${turmaId}&viagemId=${viagemId}`, { method: 'POST' });
     if (!response.ok) throw await readApiError(response);
 }
 
@@ -39,16 +40,35 @@ export async function consultarEstadoViagem(turmaId: number): Promise<EstadoViag
 export async function encerrarViagemConferida(turmaId: number, viagemEsperada: number): Promise<void> {
     if (!Number.isSafeInteger(viagemEsperada) || viagemEsperada <= 0) throw new Error('Atualize a viagem antes de encerrar.');
     const atual = await consultarEstadoViagem(turmaId);
-    if (atual.status === 'INATIVA') return;
-    if (atual.viagemId !== viagemEsperada) throw new Error('Outra viagem foi iniciada nesta turma. Abra a execução atual antes de encerrar.');
+    if (finalizadaEsperada(atual, viagemEsperada)) return;
+    if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('Outra viagem foi iniciada nesta turma. Abra a execução atual antes de encerrar.');
     let falha: unknown;
-    try { await encerrarViagem(turmaId); } catch (error) { falha = error; }
+    try { await encerrarViagem(turmaId, viagemEsperada); } catch (error) { falha = error; }
     let confirmada: EstadoViagem;
     try { confirmada = await consultarEstadoViagem(turmaId); }
     catch { throw new Error('O encerramento não foi confirmado. Atualize o estado antes de tentar novamente.'); }
-    if (confirmada.status === 'INATIVA') return;
+    if (finalizadaEsperada(confirmada, viagemEsperada)) return;
     if (falha) throw falha;
     throw new Error('O servidor ainda informa uma viagem ativa. Atualize antes de tentar encerrar novamente.');
+}
+function finalizadaEsperada(estado: EstadoViagem, viagemId: number) {
+    return estado.status === 'INATIVA' && estado.estado === 'FINALIZADA' && estado.ultimaViagemId === viagemId;
+}
+export async function concluirIdaConferida(turmaId: number, viagemId: number, motivo?: string): Promise<void> {
+    turmaIdValido(turmaId); turmaIdValido(viagemId);
+    try {
+        await apiRequest<void>(`/operacoes/VIAGEM/${viagemId}/concluir-ida`, {
+            method: 'POST',
+            ...(motivo !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo }) } : {}),
+        });
+    } catch (error) {
+        // A resposta pode ter se perdido depois do commit. Não repetir a escrita.
+        let estado: EstadoViagem;
+        try { estado = await consultarEstadoViagem(turmaId); }
+        catch { throw new Error('O encerramento não foi confirmado. Atualize o estado antes de tentar novamente.'); }
+        if (finalizadaEsperada(estado, viagemId)) return;
+        throw error;
+    }
 }
 const cancelamentosPendentes = new Set<number>();
 export async function cancelarViagemConferida(turmaId: number, viagemEsperada: number): Promise<EstadoViagem> {
@@ -98,7 +118,7 @@ export async function reiniciarViagem(turmaId: number, sentido: 'IDA' | 'VOLTA',
         const operacao = await apiRequest<{ contadores: { naVan: number } }>(`/operacoes/VIAGEM/${viagemEsperada}`);
         if (!operacao?.contadores || !Number.isSafeInteger(operacao.contadores.naVan) || operacao.contadores.naVan !== 0) throw new Error('A troca exige operação disponível e nenhum passageiro embarcado. Registre os desembarques reais no controle da viagem.');
         etapa = 'encerrar';
-        await encerrarViagem(turmaId);
+        await encerrarViagem(turmaId, viagemEsperada);
         encerrada = true;
         onAnteriorEncerrada?.();
         etapa = 'iniciar';

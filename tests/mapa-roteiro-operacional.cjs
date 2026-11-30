@@ -81,16 +81,24 @@ test('Mapbox falhando só usa cache do mesmo snapshot completo e mesmos pontos p
     assert.equal(nodes(parcial.render()).some(n => n.type === 'Map'), false); parcial.unmount();
 });
 
-test('mais de 25 waypoints bloqueia o mapa antes da consulta e mantém mensagem e snapshot íntegros', async () => {
+test('mais de 25 waypoints consulta trechos viários sobrepostos e mantém todos os pontos', async () => {
     const dados = fixture('PRIVADA_PARADAS', 'IDA');
     dados.splice(1, 0, ...Array.from({ length: 22 }, (_, i) => ({ tipo: 'PARADA', paradaId: 100 + i, nome: `Parada ${i}`, latitude: -8.1, longitude: -35.1, passageiros: [] })));
     const antes = JSON.stringify(dados), h = harness({ dados }); h.render(); await flush(); const tree = h.render();
-    assert.equal(h.direcoes.length, 0); assert.equal(JSON.stringify(dados), antes);
-    assert.equal(nodes(tree).some(n => n.type === 'Map'), false);
-    assert.match(nodes(tree).find(n => n.type === 'AsyncState').props.message, /limite de 25.*Nenhum ponto obrigatório foi removido/);
-    // Uma posição enviada com sucesso não apaga o erro da navegação.
-    h.tick(dados[0]); await flush();
-    assert.match(nodes(h.render()).find(n => n.type === 'AsyncState').props.message, /limite de 25/);
+    assert.equal(h.direcoes.length, 2); assert.equal(JSON.stringify(dados), antes);
+    assert.ok(h.direcoes.every(t=>t.length<=25));
+    assert.deepEqual(h.direcoes[0].at(-1),h.direcoes[1][0]);
+    assert.deepEqual(h.direcoes.flatMap((t,i)=>i?t.slice(1):t).slice(1),dados.slice(1).map(p=>[p.longitude,p.latitude]));
+    assert.equal(nodes(tree).some(n => n.type === 'Map'), true);
+    h.unmount();
+});
+
+test('falha da geometria mantém controle e permite encerramento manual da ida', async () => {
+    const h=harness({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'},mapboxStatus:503});
+    h.render();await flush();const tree=h.render();
+    assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
+    await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
+    assert.ok(nodes(h.render()).some(n=>n.type==='Modal'));
     h.unmount();
 });
 

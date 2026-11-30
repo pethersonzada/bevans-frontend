@@ -23,6 +23,7 @@ type Props = {
     confirmacao: ConfirmacaoPresenca | null;
     enderecos: EnderecoPresenca[];
     salvando?: boolean;
+    bloqueio?: string;
     onRegistrar: (
         status: string,
         enderecoIda?: number,
@@ -56,6 +57,7 @@ export function SeletorPresenca({
     confirmacao,
     enderecos,
     salvando = false,
+    bloqueio,
     onRegistrar,
     usaParadasIda = false,
     usaParadasVolta = false,
@@ -71,6 +73,9 @@ export function SeletorPresenca({
     const [campoAberto, setCampoAberto] =
         useState<'ida' | 'volta' | null>(null);
     const limpezaPendente = useRef(false);
+    const bloqueioRef = useRef(bloqueio);
+    bloqueioRef.current = bloqueio;
+    useEffect(() => { if (bloqueio) { setEditando(false); setCampoAberto(null); } }, [bloqueio]);
 
     const statusSalvo = confirmacao?.status || '';
     const idaSalva = confirmacao?.enderecoIda?.id ?? null;
@@ -86,14 +91,14 @@ export function SeletorPresenca({
     }, [statusSalvo, idaSalva, voltaSalva, editando]);
 
     const confirmado = Boolean(confirmacao?.status);
-    const exibirFormulario = !confirmado || editando;
+    const exibirFormulario = !bloqueio && (!confirmado || editando);
 
     const limpar = () => {
-        if (salvando || limpezaPendente.current) return;
+        if (bloqueioRef.current || salvando || limpezaPendente.current) return;
         Alert.alert('Limpar confirmação?', 'Sua resposta de hoje nesta turma será removida. Você poderá confirmar novamente.', [
             { text: 'Cancelar', style: 'cancel' },
             { text: 'Limpar', onPress: async () => {
-                if (salvando || limpezaPendente.current) return;
+                if (bloqueioRef.current || salvando || limpezaPendente.current) return;
                 limpezaPendente.current = true;
                 try {
                     if (await onRegistrar('LIMPAR')) {
@@ -109,6 +114,7 @@ export function SeletorPresenca({
         enderecos.find(e => e.id === id);
 
     const confirmar = async () => {
+        if (bloqueioRef.current || salvando) return;
         if (!status) {
             Alert.alert('Atenção', 'Escolha uma opção.');
             return;
@@ -254,13 +260,14 @@ export function SeletorPresenca({
                 )}
             </View>
 
+            {bloqueio && <Text style={styles.aviso}>{bloqueio}</Text>}
             {!exibirFormulario ? (
                 <>
                     <Text style={styles.statusConfirmado}>
-                        {nomeStatus(confirmacao!.status)}
+                        {confirmacao?.status ? nomeStatus(confirmacao.status) : 'Sem confirmação'}
                     </Text>
 
-                    {precisaIda(confirmacao!.status) && confirmacao?.enderecoIda && (
+                    {precisaIda(confirmacao?.status ?? '') && confirmacao?.enderecoIda && (
                         <View style={styles.resumo}>
                             <Text style={styles.label}>
                                 Embarque na ida
@@ -276,7 +283,7 @@ export function SeletorPresenca({
                         </View>
                     )}
 
-                    {precisaVolta(confirmacao!.status) && confirmacao?.enderecoVolta && (
+                    {precisaVolta(confirmacao?.status ?? '') && confirmacao?.enderecoVolta && (
                         <View style={styles.resumo}>
                             <Text style={styles.label}>
                                 Desembarque na volta
@@ -292,9 +299,10 @@ export function SeletorPresenca({
                         </View>
                     )}
 
+                    {!bloqueio && <>
                     <TouchableOpacity
                         style={styles.botaoConfirmar}
-                        onPress={() => setEditando(true)}
+                        onPress={() => { if (!bloqueioRef.current) setEditando(true); }}
                     >
                         <Text style={styles.textoConfirmar}>
                             Alterar confirmação
@@ -304,6 +312,7 @@ export function SeletorPresenca({
                         accessibilityState={{ disabled: salvando }} disabled={salvando} style={styles.botaoCancelar} onPress={limpar}>
                         <Text style={styles.textoSecundario}>Limpar confirmação de hoje</Text>
                     </TouchableOpacity>
+                    </>}
                 </>
             ) : (
                 <>

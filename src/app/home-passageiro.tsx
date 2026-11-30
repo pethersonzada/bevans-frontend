@@ -73,6 +73,8 @@ export default function HomePassageiro() {
     const [posicaoVan, setPosicaoVan] = useState<Coordenadas | null>(null);
     const gpsExpiryTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
     const [statusViagem, setStatusViagem] = useState('CARREGANDO');
+    const statusViagemRef = useRef('CARREGANDO');
+    statusViagemRef.current = statusViagem;
     const [statusGps, setStatusGps] = useState('AGUARDANDO');
     const [erroRadar, setErroRadar] = useState('');
     const [minhaOperacao, setMinhaOperacao] = useState<PosicaoPassageiro | null>(null);
@@ -104,7 +106,7 @@ export default function HomePassageiro() {
         turmaSelecionadaRef.current = null;
         setTurmaSelecionadaId(null); setTurma(null); setTurmasPassageiro([]);
         setConfirmacao(null); setEnderecos([]); setMinhaLocalizacao(null);
-        setPosicaoVan(null); setStatusViagem('CARREGANDO'); setStatusGps('AGUARDANDO');
+        setPosicaoVan(null); statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO'); setStatusGps('AGUARDANDO');
         setErroRadar(''); setLoading(true);
         setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null;
         return () => { dadosRequestRef.current++; gpsController.current?.abort(); if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current); };
@@ -238,7 +240,7 @@ export default function HomePassageiro() {
         try {
             const radar = await fetchPassengerRadar(turmaId, signal);
             if (signal.aborted || turmaSelecionadaRef.current !== turmaId) return;
-            setStatusViagem(radar.status);
+            statusViagemRef.current = radar.status; setStatusViagem(radar.status);
             setStatusGps(radar.gps);
             setErroRadar('');
             if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current);
@@ -266,7 +268,7 @@ export default function HomePassageiro() {
                 setMinhaOperacao(null);
             }
         } catch (error) {
-            if (!signal.aborted && turmaSelecionadaRef.current === turmaId) {setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;}
+            if (!signal.aborted && turmaSelecionadaRef.current === turmaId) {statusViagemRef.current = 'INDETERMINADO';setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;}
         }
     }, 10000, pollingKey, true, () => {
         setMinhaOperacao(null);
@@ -293,6 +295,10 @@ export default function HomePassageiro() {
                 return false;
             }
 
+            if (statusViagemRef.current !== 'INATIVA') {
+                Alert.alert('Presença bloqueada', 'Aguarde o fim da viagem ou a confirmação de que não há viagem ativa.');
+                return false;
+            }
             presencaPendente.current = true;
             setSalvandoPresenca(true);
 
@@ -363,7 +369,7 @@ export default function HomePassageiro() {
                             if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
                             gpsExpiryTimer.current = null;
                             setPosicaoVan(null);
-                            setStatusViagem('CARREGANDO');
+                            statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO');
                             setStatusGps('AGUARDANDO');
                             setErroRadar('');
                             setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null;
@@ -472,6 +478,9 @@ export default function HomePassageiro() {
                             confirmacao={confirmacao}
                             enderecos={enderecos}
                             salvando={salvandoPresenca}
+                            bloqueio={statusViagem === 'INATIVA' ? undefined : statusViagem === 'ATIVA'
+                                ? 'A viagem está em andamento. Você poderá alterar a presença após o encerramento.'
+                                : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />
                     </>
