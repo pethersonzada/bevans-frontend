@@ -97,6 +97,7 @@ test('destino exige desembarques; conclusão não encerra viagem nem muda regist
 
 test('parada sem passageiros requer ação explícita e não cria registro operacional', async () => {
     const dados = fixture('PRIVADA_PARADAS', 'IDA'), h = await start({ dados });
+    assert.ok(nodes(h.detalhes()).some(n => n.type === 'Modal'), 'Detalhes acessíveis pelo rodapé antes da chegada');
     chegar(h, dados[1]); assert.equal(saved(h).length, 0); assert.match(texto(h), /Sem passageiros neste ponto/);
     await botao(h).props.onPress(); await flush(); assert.equal(saved(h).length, 1);
     assert.equal(h.requests.some(url => url.includes('/estado')), false); h.unmount();
@@ -441,8 +442,10 @@ test('encerramento com um toque confirma todos os embarcados e preserva ausentes
     await h.refresh();
     h.setDistanciaConclusao(100);
     const encerrar = nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem;
-    await h.confirmarEncerramento(encerrar);
-    await encerrar();
+    await encerrar(); await encerrar();
+    const confirmacoes = h.alerts.filter(a => a[0] === 'Encerrar viagem?');
+    assert.equal(confirmacoes.length, 2);
+    await Promise.all(confirmacoes.map(a => a[2].find(b => b.style === 'destructive').onPress()));
     await flush();
     assert.equal(h.conclusoes.length, 1);
     assert.deepEqual(regs.map(r => r.estado), antes.map(s => s === 'EMBARCADO' ? 'DESEMBARCADO' : s));
