@@ -2,8 +2,8 @@ const { test } = require('node:test'), assert = require('node:assert/strict');
 const { load, fixture, painel } = require('./helpers/roteiro.cjs');
 const { harness, nodes, flush, r } = require('./helpers/mapa.cjs');
 const c = load('src/services/conclusaoParada.ts', { './roteiroNavegacao': r });
-const botao = h => nodes(h.render()).find(n => n.props.accessibilityLabel === 'Concluir parada');
-const texto = h => nodes(h.render()).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')).join('\n').replace(/PRÓXIMA PARADA\n/g, 'Próxima parada: ').replace(/DESTINO FINAL\n/g, 'Destino final: ');
+const botao = h => h.botaoConclusao();
+const texto = h => nodes(h.detalhes()).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')).join('\n').replace(/Próxima parada\n/g, 'Próxima parada: ').replace(/Destino final\n/g, 'Destino final: ');
 const key = (viagemId = 42) => r.chaveCacheRoteiro('visitadas', { usuarioId: 'driver', turmaId: 7, viagemId, sentido: 'IDA' });
 const saved = h => JSON.parse(h.storage.get(key()) || '{"chaves":[]}').chaves;
 const start = async options => { const h = harness(options); h.render(); await flush(); h.render(); return h; };
@@ -63,7 +63,7 @@ test('passageiro aguardando bloqueia conclusão e acesso ao controle não invent
     const button = chegar(h, dados[1]); assert.equal(button.props.disabled, true);
     assert.match(texto(h), /Pessoa 11\nAguardando/); assert.match(texto(h), /Há passageiros aguardando/);
     await button.props.onPress(); await flush(); assert.equal(saved(h).length, 0);
-    nodes(h.render()).find(n => n.props.accessibilityLabel === 'Controle de embarque').props.onPress();
+    nodes(h.detalhes()).find(n => n.props.accessibilityLabel === 'Controle de embarque').props.onPress();
     assert.equal(h.paths[0].pathname, '/controle-viagem'); assert.equal(h.paths[0].params.id, '42');
     assert.equal(h.requests.some(url => url.includes('/estado')), false); h.unmount();
 });
@@ -274,20 +274,19 @@ test('IDA privada mantém paradas vazias e exige todos os passageiros de uma col
 test('mapa privado confirma embarque diretamente e finaliza IDA em uma única ação na chegada', async () => {
     const dados = fixture('PORTA_A_PORTA', 'IDA');
     const h = await start({ dados, statusCampos: { modalidade: 'PRIVADA' } });
-    const button = nodes(h.render()).find(n => n.props.accessibilityLabel === 'Confirmar embarque: Pessoa 11');
+    const button = nodes(h.render()).find(n => n.props.accessibilityLabel === 'Confirmar embarque');
     assert.ok(button); assert.equal(h.paths.length, 0);
     await button.props.onPress(); await flush();
     assert.equal(h.official.registros[0].estado, 'EMBARCADO');
     assert.match(texto(h), /Destino final: IDA destino/);
     assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Concluir parada'), false);
-    assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Configurações de passageiros'), true);
+    assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Configurações da parada'), true);
     const encerrar = () => nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem();
     // Sem GPS confirmado, o toque ainda encerra a ida e registra todos os embarcados.
     const alertasAntes = h.alerts.length;
     assert.equal(nodes(h.render()).find(n => n.type === 'Controls').props.desembarqueColetivo, true);
-    await encerrar();
-    await flush();
-    assert.equal(h.alerts.length, alertasAntes);
+    await h.confirmarEncerramento(encerrar);
+    assert.equal(h.alerts.length, alertasAntes + 1);
     assert.equal(h.conclusoes.length, 1);
     assert.equal(h.conclusoes[0].coletivo, true);
     assert.equal(h.official.registros[0].estado, 'DESEMBARCADO');
@@ -297,7 +296,7 @@ test('mapa privado confirma embarque diretamente e finaliza IDA em uma única a�
 test('mapa privado VOLTA confirma desembarque individual sem encerrar a viagem', async () => {
     const dados = fixture('PORTA_A_PORTA', 'VOLTA');
     const h = await start({ dados, sentido: 'VOLTA', estados: { 11: 'EMBARCADO' }, statusCampos: { modalidade: 'PRIVADA' } });
-    const button = nodes(h.render()).find(n => n.props.accessibilityLabel === 'Confirmar desembarque: Pessoa 11');
+    const button = nodes(h.render()).find(n => n.props.accessibilityLabel === 'Confirmar desembarque');
     assert.ok(button); await button.props.onPress(); await flush();
     assert.equal(h.official.registros[0].estado, 'DESEMBARCADO');
     assert.match(texto(h), /Destino final: VOLTA destino/);
@@ -308,8 +307,8 @@ test('VOLTA privada inicia com entregas pendentes e registra desembarque com um 
     const dados = fixture('PORTA_A_PORTA', 'VOLTA');
     const h = await start({ dados, sentido: 'VOLTA', statusCampos: { modalidade: 'PRIVADA' } });
     const tela = nodes(h.render());
-    assert.equal(tela.some(n => String(n.props.accessibilityLabel).startsWith('Confirmar embarque:')), false);
-    const button = tela.find(n => n.props.accessibilityLabel === 'Confirmar desembarque: Pessoa 11');
+    assert.equal(tela.some(n => String(n.props.accessibilityLabel).startsWith('Confirmar embarque')), false);
+    const button = tela.find(n => n.props.accessibilityLabel === 'Confirmar desembarque');
     assert.ok(button); assert.equal(button.props.disabled, false);
     await button.props.onPress(); await flush();
     assert.equal(h.official.registros[0].estado, 'DESEMBARCADO');
@@ -357,10 +356,10 @@ for (const sentido of ['IDA', 'VOLTA']) test(`${sentido} privada: título com no
     assert.ok(textos.includes('1 restante'));
     assert.equal(textos.some(v => v === 'Aguardando' || v === 'Desembarque pendente'), false, 'O cabeçalho deve mostrar apenas o nome e a contagem de paradas');
     assert.equal(textos.some(v => v === 'A' || v === 'A caminho'), false);
-    assert.ok(tela.some(n => n.props.accessibilityLabel === 'Configurações: Rafaela'));
+    assert.ok(tela.some(n => n.props.accessibilityLabel === 'Configurações da parada'));
     const acao = sentido === 'IDA' ? 'Confirmar embarque' : 'Confirmar desembarque';
-    assert.ok(tela.some(n => n.props.accessibilityLabel === acao + ': Rafaela' && !n.props.disabled));
-    assert.ok(tela.some(n => n.type === 'View' && Array.isArray(n.props.children) && n.props.children.some(b => b?.props?.accessibilityLabel === acao + ': Rafaela') && n.props.children.some(b => b?.props?.accessibilityLabel === 'Configurações: Rafaela')), 'Ação e engrenagem devem compartilhar a linha');
+    assert.ok(tela.some(n => n.props.accessibilityLabel === acao && !n.props.disabled));
+    assert.equal(tela.filter(n => n.props.accessibilityLabel === acao).length, 1, 'A ação não deve duplicar no cabeçalho');
     h.unmount();
 });
 
@@ -377,13 +376,13 @@ test('zoom manual retorna sozinho e pelo botão com uma transição longa sem in
     h.advance(5000);
     assert.equal(h.cameras.length, antes, 'Não interrompe gesto em andamento');
     gesto(false);
-    map().props.onMapIdle({gestures:{isGestureActive:false}});
+    map().props.onMapIdle({gestures:{isGestureActive:false},properties:{zoom:13}});
     h.advance(1100);
     assert.equal(h.cameras.length, antes);
     h.advance(100);
     assert.equal(h.cameras.length, antes + 1, 'Retorna automaticamente após soltar o mapa');
     const retorno = h.cameras.at(-1);
-    assert.equal(retorno.zoomLevel, 18);
+    assert.equal(retorno.zoomLevel, 13, 'Retorno preserva o zoom manual dentro dos limites');
     assert.equal(retorno.animationMode, 'easeTo');
     assert.equal(retorno.animationDuration, 2400);
     h.tick({latitude: -8.3, longitude: -35.3}, {advance:300}); h.frame(1000);
@@ -406,7 +405,7 @@ test('zoom manual retorna sozinho e pelo botão com uma transição longa sem in
 
 test('novo gesto ou saída da tela cancela retorno automático pendente', async () => {
     const h = await start({dados:fixture('PORTA_A_PORTA','IDA')});
-    const gesto = active => nodes(h.render()).find(n=>n.type==='Map').props.onCameraChanged({gestures:{isGestureActive:active}});
+    const gesto = active => nodes(h.render()).find(n=>n.type==='Map').props.onCameraChanged({gestures:{isGestureActive:active},properties:{zoom:18}});
     gesto(true); gesto(false); gesto(true); const antes=h.cameras.length;
     h.advance(2000); assert.equal(h.cameras.length,antes);
     gesto(false); h.blur(); h.advance(2000); assert.equal(h.cameras.length,antes);
@@ -417,12 +416,12 @@ test('encerramento fora do raio não abre modal nem controle de viagem', async (
     const h=await start({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'EMBARCADO'},statusCampos:{modalidade:'PRIVADA'}});
     h.setDistanciaConclusao(350);
     const antes=h.alerts.length;
-    await nodes(h.render()).find(n=>n.type==='Controls').props.onEncerrarViagem();
+    await h.confirmarEncerramento(nodes(h.render()).find(n=>n.type==='Controls').props.onEncerrarViagem);
     await flush();
     assert.equal(h.conclusoes.length,1);
     assert.equal(h.conclusoes[0].coletivo,true);
     assert.equal(h.official.registros[0].estado,'DESEMBARCADO');
-    assert.equal(h.alerts.length,antes);
+    assert.equal(h.alerts.length,antes + 1);
     assert.equal(nodes(h.render()).some(n=>n.type==='Modal'),false);
     assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
@@ -442,7 +441,8 @@ test('encerramento com um toque confirma todos os embarcados e preserva ausentes
     await h.refresh();
     h.setDistanciaConclusao(100);
     const encerrar = nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem;
-    await Promise.all([encerrar(), encerrar()]);
+    await h.confirmarEncerramento(encerrar);
+    await encerrar();
     await flush();
     assert.equal(h.conclusoes.length, 1);
     assert.deepEqual(regs.map(r => r.estado), antes.map(s => s === 'EMBARCADO' ? 'DESEMBARCADO' : s));
@@ -451,12 +451,12 @@ test('encerramento com um toque confirma todos os embarcados e preserva ausentes
 test('encerramento coletivo resolve aguardando como não embarcou sem abrir controle', async () => {
     const h = await start({ dados: fixture('PRIVADA_PARADAS', 'IDA'), statusCampos: { modalidade: 'PRIVADA' }, estados: {11:'EMBARCADO'} });
     const antes = h.alerts.length;
-    await nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem();
+    await h.confirmarEncerramento(nodes(h.render()).find(n => n.type === 'Controls').props.onEncerrarViagem);
     await flush();
     assert.equal(h.conclusoes.length, 1);
     assert.equal(h.official.registros.find(r=>r.alunoId===11).estado,'DESEMBARCADO');
     assert.equal(h.official.registros.find(r=>r.alunoId===33).estado,'NAO_EMBARCOU');
-    assert.equal(h.alerts.length, antes);
+    assert.equal(h.alerts.length, antes + 1);
     assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });
