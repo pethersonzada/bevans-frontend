@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { load, fixture, painel } = require('./roteiro.cjs');
 const r = load('src/services/roteiroNavegacao.ts');
-const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
+const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
 function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false } = {}) {
@@ -72,9 +72,24 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     const conclusao = load('src/services/conclusaoParada.ts', { './roteiroNavegacao': r });
     const operacoes = load('src/services/operacoes.ts', { '../config/api': api, './catalogo': { recursoId: Number } });
     const jsx = (type, props) => ({ type, props });
+    const controls = load('src/components/mapa/ControlesViagem.tsx', {
+        'react/jsx-runtime': { jsx, jsxs: jsx },
+        'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', StyleSheet: { create: x => x, hairlineWidth: 1 } },
+        '@expo/vector-icons': { Ionicons: 'Icon' },
+        'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+        '../../styles/theme': load('src/styles/theme.ts'),
+    });
+    const expandControls = (tree) => {
+        if (!tree || typeof tree !== 'object') return tree;
+        if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: controls.ControlesViagem(tree.props) } };
+        const children = tree.props?.children;
+        if (children === undefined) return tree;
+        const expand = value => Array.isArray(value) ? value.map(expand) : expandControls(value);
+        return { ...tree, props: { ...tree.props, children: expand(children) } };
+    };
     const module = load('src/app/mapa.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-        'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Linking: {}, StyleSheet: { create: x => x } },
+        'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, StyleSheet: { create: x => x } },
         '@expo/vector-icons': { Ionicons: 'Icon' },
         '@react-native-async-storage/async-storage': { __esModule: true, default: {
             getItem: async k => storage.get(k) ?? null, setItem: async (k, v) => { if (storageFailure && k.includes('visitadas')) throw Error('Falha ao salvar conclusão'); storage.set(k, v); }, removeItem: async k => { storage.delete(k); }, multiRemove: async keys => { keys.forEach(k => storage.delete(k)); },
@@ -82,6 +97,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '@react-native-community/netinfo': { __esModule: true, default: { addEventListener: fn => { network = fn; return () => {}; } } },
         '@rnmapbox/maps': { __esModule: true, default: { setAccessToken() {}, StyleURL: { Dark: 'dark' }, MapView: 'Map', Camera: 'Camera', ShapeSource: 'Shape', CircleLayer: 'Circle', SymbolLayer: 'Symbol', PointAnnotation: 'Annotation', LineLayer: 'Line', Images: 'Images' } },
         '../../assets/images/seta-navegacao.png': 1,
+        '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
         'expo-location': { Accuracy: { High: 1, BestForNavigation: 2 }, getCurrentPositionAsync: async () => ({ coords: { latitude: -8.6, longitude: -35.6 } }), watchPositionAsync: async (_, fn) => { location = fn; return { remove() {} }; } },
         'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace() {}, push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
         'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
@@ -104,9 +120,12 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
         Date: class extends Date { static now() { return now; } }, setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, at: now + ms }); return id; }, clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
-    const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return tree; };
+    const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
+    const detalhes = () => { const tela = render(); const abrir = nodes(tela).find(n => n.props.accessibilityLabel === 'Ver detalhes da parada'); if (!nodes(tela).some(n => n.type === 'Modal') && abrir) { abrir.props.onPress(); return render(); } return tela; };
+    const botaoConclusao = () => { const tela = render(); return nodes(tela).find(n => n.props.accessibilityLabel === 'Concluir parada') || nodes(detalhes()).find(n => n.props.accessibilityLabel === 'Concluir parada'); };
+    const confirmarEncerramento = async (onPress) => { const antes = alerts.length; await onPress(); const alerta = alerts.slice(antes).find(a => /^Encerrar viagem\??$/i.test(a[0])); assert.ok(alerta, 'Encerramento exige confirmação explícita'); const confirmar = alerta[2].find(b => b.style === 'destructive'); assert.ok(confirmar); await confirmar.onPress(); await flush(); };
     const tick = (p, { accuracy = 5, speed = 0, advance = 2000, timestamp } = {}) => { now += advance; location({ coords: { ...p, accuracy, speed }, timestamp: timestamp ?? now }); };
-    return { storage, requests, direcoes, alerts, paths, official, render, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
+    return { storage, requests, direcoes, alerts, paths, official, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },
@@ -114,7 +133,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         confirmar: (alunoId, estado) => operacoes.alterarEstadoOperacional('VIAGEM', String(viagemId), official.registros.find(r => r.alunoId === alunoId), true, estado),
         setViagemId: id => { statusViagemId = id; }, setOnline: value => network({ isConnected: value, isInternetReachable: value }),
         advance: avancarRelogio, blur: () => focusCleanup?.(), focus: () => { focusCleanup = focusTask(); },
-        concluir: async p => { tick(p); tick(p); const botao = nodes(render()).find(n => n.props.accessibilityLabel === 'Concluir parada'); assert.equal(botao.props.disabled, false); await botao.props.onPress(); await flush(); return render(); },
+        concluir: async p => { tick(p); tick(p); const botao = botaoConclusao(); assert.ok(botao); assert.equal(botao.props.disabled, false); await botao.props.onPress(); await flush(); const fechar = nodes(render()).find(n => n.props.accessibilityLabel === 'Fechar detalhes'); fechar?.props.onPress(); return render(); },
         unmount: () => { focusCleanup?.(); cleanups.forEach(fn => fn?.()); },
     };
 }

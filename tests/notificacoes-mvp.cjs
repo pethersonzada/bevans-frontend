@@ -107,7 +107,7 @@ test('toque em aviso marca leitura sem abrir detalhes nem navegar',async()=>{
   'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
   'react-native':{Pressable:'Pressable',StyleSheet:{create:s=>s,hairlineWidth:1},Text:'Text',View:'View'},
   '@expo/vector-icons':{Ionicons:'Icon'},'@react-native-community/netinfo':{useNetInfo:()=>({isConnected:true})},
-  'expo-router':{useRouter:()=>({push(){navigated++;},back(){}})},'../contexts/AuthContext':{},
+  'expo-router':{useRouter:()=>({push(){navigated++;},back(){}})},'../contexts/AuthContext':{},'../contexts/AppAlertContext':{useAppAlert:()=>({alert(){}})},
   '../components/AsyncState':{AsyncState:'Async'},'../components/PedidosNaCentral':{PedidosNaCentral:'Pedidos'},
   '../components/ui/Primitives':{IconButton:'IconButton',Pagination:'Pagination',Screen:'Screen',ui:{}},
   '../hooks/useNotificacoesRevision':{useNotificacoesRevision:()=>0},
