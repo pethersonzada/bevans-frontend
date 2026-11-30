@@ -98,7 +98,7 @@ test('excursion collection requires the returned order and does not silently acc
 });
 test('GPS publishing throttles a fast native watcher and never queues skipped samples',async()=>{
     let now=10000;const points=[];const m=load('src/services/telemetria.ts',{'./viagens':{enviarPosicaoVan:async(id,latitude)=>points.push({id,latitude})}},{Date:{now:()=>now},AbortController});
-    const context={userId:'25',turmaId:7,online:true,active:true,mounted:true};const sender=m.createPositionSender('25',()=>context);
+    const context={userId:'25',viagemId:7,online:true,active:true,mounted:true};const sender=m.createPositionSender('25',()=>context);
     assert.equal(await sender.send({latitude:1,longitude:2}),true);now+=2000;assert.equal(await sender.send({latitude:3,longitude:4}),false);now+=4000;assert.equal(await sender.send({latitude:5,longitude:6}),true);assert.deepEqual(points,[{id:7,latitude:1},{id:7,latitude:5}]);
 });
 test('Firebase passenger never calls an invented own-excursion operation endpoint',async()=>{

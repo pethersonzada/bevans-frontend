@@ -186,7 +186,7 @@ package.json
 
 ## Documentação relacionada
 
-- [Aparência mobile](docs/aparencia-mobile.md), [roteiro operacional](docs/roteiro-operacional-mapa.md) e [conclusão de paradas](docs/conclusao-paradas-motorista.md)
+- [Aparência mobile](docs/aparencia-mobile.md), [roteiro operacional](docs/roteiro-operacional-mapa.md), [navegação veicular e diagnóstico](docs/navegacao-veicular.md) e [conclusão de paradas](docs/conclusao-paradas-motorista.md)
 - [CI e validação](docs/ci-frontend.md), [validação frontend](docs/validacao-frontend.md) e [MVP de excursões](docs/validacao-mvp-excursoes.md)
 - [Documentação existente do frontend](https://github.com/pethersonzada/bevans-frontend/tree/main/docs)
 - [API e contratos do backend](https://github.com/pethersonzada/bevans-backend/tree/main/docs)

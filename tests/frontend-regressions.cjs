@@ -738,14 +738,14 @@ test('telemetry skips offline, inactive, missing turma and another account, with
     const { createPositionSender } = load('src/services/telemetria.ts', { './viagens': {
         enviarPosicaoVan: async (turmaId, latitude) => { points.push({ turmaId, latitude }); },
     } });
-    const context = { userId: '25', turmaId: 7, online: false, active: true, mounted: true };
+    const context = { userId: '25', viagemId: 7, online: false, active: true, mounted: true };
     const sender = createPositionSender('25', () => context);
     await sender.send({ latitude: 1, longitude: 2 });
     context.online = true; context.active = false;
     await sender.send({ latitude: 1, longitude: 2 });
-    context.active = true; context.turmaId = null;
+    context.active = true; context.viagemId = null;
     await sender.send({ latitude: 1, longitude: 2 });
-    context.turmaId = 8; context.userId = 'another';
+    context.viagemId = 8; context.userId = 'another';
     await sender.send({ latitude: 1, longitude: 2 });
     assert.equal(points.length, 0);
     context.userId = '25';
@@ -758,13 +758,13 @@ test('telemetry serializes sends and discards completion after context changes o
     const { createPositionSender } = load('src/services/telemetria.ts', { './viagens': {
         enviarPosicaoVan: async (_, __, ___, activeSignal) => { calls++; signal = activeSignal; return new Promise(resolve => { finish = resolve; }); },
     } });
-    const context = { userId: '25', turmaId: 7, online: true, active: true, mounted: true };
+    const context = { userId: '25', viagemId: 7, online: true, active: true, mounted: true };
     const sender = createPositionSender('25', () => context);
     const pending = sender.send({ latitude: 1, longitude: 2 });
     assert.equal(await sender.send({ latitude: 3, longitude: 4 }), false);
     assert.equal(calls, 1);
     sender.cancel(); assert.equal(signal.aborted, true);
-    context.turmaId = 8; finish();
+    context.viagemId = 8; finish();
     assert.equal(await pending, false);
 });
 

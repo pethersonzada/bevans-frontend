@@ -8,7 +8,7 @@ for(const failure of [false,true])test(`GPS aguarda cinco segundos após envio d
   if(calls===1)return new Promise((resolve,reject)=>{finish=()=>failure?reject(Error('rede')):resolve();});
   return Promise.resolve();
  }}},{Date:{now:()=>now}});
- const context={userId:'1',turmaId:10,online:true,active:true,mounted:true};
+ const context={userId:'1',viagemId:10,online:true,active:true,mounted:true};
  const sender=m.createPositionSender('1',()=>context),point={latitude:-8,longitude:-35};
  const first=sender.send(point);now=30000;
  assert.equal(await sender.send(point),false,'requisição em andamento bloqueia concorrência');

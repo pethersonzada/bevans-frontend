@@ -54,7 +54,7 @@ test('origem é referência e a visita abrange paradas vazias, compartilhadas e 
 test('recalcular após desvio preserva sequência de todos os pontos pendentes', async () => {
     const dados = fixture('FLEXIVEL', 'VOLTA'), h = harness({ dados, sentido: 'VOLTA' });
     h.render(); await flush(); h.render();
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 7000 });
+    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 800 });
     await flush(); h.render();
     assert.equal(h.direcoes.length, 2);
     assert.deepEqual(h.direcoes[1].slice(1), dados.slice(1).map(p => [p.longitude, p.latitude]));
@@ -76,9 +76,11 @@ test('Mapbox falhando só usa cache do mesmo snapshot completo e mesmos pontos p
     assert.equal(nodes(offline.render()).some(n => n.type === 'Map'), true); offline.unmount();
     const dados = fixture('FIXA', 'IDA'); dados[1].latitude -= 0.01;
     const alterado = harness({ dados, storage: primeiro.storage, mapboxStatus: 503 }); alterado.render(); await flush();
-    assert.equal(nodes(alterado.render()).some(n => n.type === 'Map'), false); alterado.unmount();
+    assert.ok(nodes(alterado.render()).some(n => n.type === 'Map'));
+    assert.equal(nodes(alterado.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.some(f => f.properties.tipo === 'rota-atual'), false); alterado.unmount();
     const parcial = harness({ incomplete: true }); parcial.render(); await flush();
-    assert.equal(nodes(parcial.render()).some(n => n.type === 'Map'), false); parcial.unmount();
+    assert.ok(nodes(parcial.render()).some(n => n.type === 'Map'));
+    assert.equal(nodes(parcial.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.some(f => f.properties.tipo === 'rota-atual'), false); parcial.unmount();
 });
 
 test('mais de 25 waypoints consulta trechos viários sobrepostos e mantém todos os pontos', async () => {
@@ -96,8 +98,8 @@ test('mais de 25 waypoints consulta trechos viários sobrepostos e mantém todos
 test('falha da geometria permite encerramento coletivo da ida sem abrir controle', async () => {
     const h=harness({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'},mapboxStatus:503});
     h.render();await flush();const tree=h.render();
-    assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
-    await h.confirmarEncerramento(nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress);
+    assert.ok(nodes(tree).some(n=>n.type==='Map'));
+    await h.confirmarEncerramento(nodes(tree).find(n=>n.type==='Controls').props.onEncerrarViagem);
     await flush();
     assert.equal(h.conclusoes.length,1);
     assert.equal(h.conclusoes[0].coletivo,true);
@@ -111,7 +113,7 @@ test('resposta de recálculo atrasada não ressuscita ponto visitado durante a c
     const response = coords => Response.json({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: coords }, legs: coords.slice(1).map(() => ({ steps: [] })) }], waypoints: coords.map(location => ({ location })) });
     const h = harness({ dados, mapboxHandler: (coords, chamada) => chamada === 1 ? response(coords) : new Promise(resolve => { concluir = () => resolve(response(coords)); }) });
     h.render(); await flush(); h.render();
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 7000 }); await flush();
+    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 800 }); await flush();
     assert.equal(typeof concluir, 'function');
     await h.concluir(dados[1]); concluir(); await flush();
     const tree = h.render();

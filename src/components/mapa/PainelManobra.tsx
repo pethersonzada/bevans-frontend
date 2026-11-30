@@ -10,6 +10,7 @@ type Manobra = { instrucao: string; tipo: string };
 
 type PainelManobraProps = {
     manobraAtual: Manobra | null;
+    mensagemSemManobra?: string;
     velocidadeAtual?: number;
     onBack?: () => void;
     online?: boolean;
@@ -27,7 +28,7 @@ function iconePorManobra(tipo: string): keyof typeof Ionicons.glyphMap {
 }
 
 export function PainelManobra({
-    manobraAtual, onBack, online = true, direcaoAtual, children,
+    manobraAtual, mensagemSemManobra = 'Calculando rota…', onBack, online = true, direcaoAtual, children,
 }: PainelManobraProps) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
@@ -54,7 +55,7 @@ export function PainelManobra({
                         size={30} color={theme.colors.map.text} />
                 </View>
                 <Text style={styles.instrucao} numberOfLines={3}>
-                    {manobraAtual?.instrucao || 'Calculando rota...'}
+                    {manobraAtual?.instrucao || mensagemSemManobra}
                 </Text>
             </View>
             {children ? <View style={styles.detalhes}>{children}</View> : null}
