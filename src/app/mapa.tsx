@@ -3,12 +3,11 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import MapboxGL from '@rnmapbox/maps';
-import * as Location from 'expo-location';
+import type { LocationObject } from 'expo-location';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    AppState,
     Linking,
     ScrollView,
 
@@ -28,7 +27,7 @@ import { API_URL } from '../config/config';
 import { useAuth } from '../contexts/AuthContext';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
-import { ensureNavigationLocation, NavigationLocationError } from '../services/navigationLocation';
+import { iniciarLocalizacaoNavegacao, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
 import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, pontosParaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
@@ -38,7 +37,7 @@ import {
     metrosProjetados, quadroNaRota, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { ANIMACAO_MAXIMA_MS, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, INTERVALO_GPS_MS,
+import { ANIMACAO_MAXIMA_MS, avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS,
     type AmostraValidada, type EstadoGps } from '../services/motorNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
@@ -204,8 +203,8 @@ export default function Mapa() {
     const [manobraAtual, setManobraAtual] = useState<Manobra | null>(null);
 
     const [loading, setLoading] = useState(true);
-    const [tentativaInicial, setTentativaInicial] = useState(0);
-    const [localizacaoBloqueada, setLocalizacaoBloqueada] = useState(false);
+    const recarregarSnapshotRef = useRef<(() => void) | null>(null);
+    const gpsRef = useRef<ReturnType<typeof iniciarLocalizacaoNavegacao> | null>(null);
     const [viagemAtiva, setViagemAtiva] = useState(false);
     const viagemAtivaRef = useRef(false);
     const onlineRef = useRef(true);
@@ -220,7 +219,9 @@ export default function Mapa() {
     const [erroNavegacao, setErroNavegacao] = useState<string | null>(null);
 
     const [estadoGps, setEstadoGps] = useState<EstadoGps>('buscando');
-    const [erroGps, setErroGps] = useState<string | null>(null);
+    const [aquisicaoGps, setAquisicaoGps] = useState<AquisicaoGps>('buscando');
+    const [permissaoGps, setPermissaoGps] = useState<PermissaoGps | null>(null);
+    const [qualidadeVisual, setQualidadeVisual] = useState<'atual' | 'imprecisa' | 'horario' | 'ultima'>('atual');
     const [recalculandoRota, setRecalculandoRota] = useState(false);
 
     const [velocidadeAtual, setVelocidadeAtual] = useState(0);
@@ -361,7 +362,7 @@ export default function Mapa() {
                 if (reconectou) {
                     retentativaRef.current = { liberadaEm: 0, falhas: 0 };
                     setErroRede(null);
-                    if (erroSnapshotRef.current) setTentativaInicial(valor => valor + 1);
+                    if (erroSnapshotRef.current) recarregarSnapshotRef.current?.();
                 }
             }
         });
@@ -632,7 +633,16 @@ export default function Mapa() {
                     medidasRotaRef.current = null;
                     progressoLinhaRef.current = null;
                     paradasRef.current = [];
+                    setCoordenadasRota([]);
+                    setManobraAtual(null);
+                    setProximaParada(null);
+                    setParadasRestantes(0);
+                    setDistanciaRestante(null);
+                    setEtaMinutos(null);
+                    rotaRef.current = [];
+                    setRota([]);
                     setGaragem(null);
+                    setDestino(null);
                     setErroNavegacao(error.message);
                 } else setFeedbackParada(mensagemErroOperacao(error, 'consulta'));
             }
@@ -746,9 +756,10 @@ export default function Mapa() {
     useEffect(() => {
         montadoRef.current = true;
         let ativo = true;
-        let sessaoGps = 0;
-        let assinaturaGps: Location.LocationSubscription | null = null;
-        let timerSinal: ReturnType<typeof setTimeout> | null = null;
+        let timerSinal: ReturnType<typeof setTimeout> | undefined;
+        let timerVisual: ReturnType<typeof setTimeout> | undefined;
+        let instanteVisual = -Infinity;
+        let ultimaEnviada = 0;
         const motor = criarMotorNavegacao();
         const sentidoSolicitado = (sentido as Sentido) || 'ida';
         const publisher = createPositionSender(user?.id || '', () => ({
@@ -765,7 +776,20 @@ export default function Mapa() {
         viagemAtivaRef.current = false;
         setViagemAtiva(false);
         reiniciarExecucao();
-        void carregarGaragemERota(sentidoSolicitado, () => ativo);
+
+        let consultandoSnapshot = false;
+        function consultarSnapshot() {
+            if (!ativo || consultandoSnapshot) return;
+            consultandoSnapshot = true;
+            erroSnapshotRef.current = false;
+            setLoading(true);
+            setErroNavegacao(null);
+            void carregarGaragemERota(sentidoSolicitado, () => ativo).finally(() => {
+                consultandoSnapshot = false;
+            });
+        }
+        recarregarSnapshotRef.current = consultarSnapshot;
+        consultarSnapshot();
 
         function reiniciarExecucao() {
             erroSnapshotRef.current = false;
@@ -789,6 +813,9 @@ export default function Mapa() {
             chaveDesvioRef.current = null;
             revalidarGeometriaRef.current = false;
             setEstadoGps('buscando');
+            setAquisicaoGps('buscando');
+            setPermissaoGps(null);
+            setQualidadeVisual('atual');
             setQuadroVisual(null);
             paradasRef.current = [];
             indiceParadaVisualRef.current = null;
@@ -812,30 +839,70 @@ export default function Mapa() {
             chegadaRef.current = null;
             setChegada(null);
             setEstadoGps('buscando');
+            if (quadroVisualRef.current) {
+                cancelarAnimacaoVisual();
+                setQualidadeVisual('ultima');
+                const ultimaPosicao = { ...quadroVisualRef.current, heading: null, progresso: null };
+                quadroVisualRef.current = ultimaPosicao;
+                setQuadroVisual(ultimaPosicao);
+            }
             setVelocidadeAtual(0);
             setDistanciaRestante(null);
             setEtaMinutos(null);
             setManobraAtual(null);
         }
 
-        function receber(loc: Location.LocationObject) {
-            if (!ativo || !appAtivoRef.current) return;
+        function expirarMarcador(instante: number, agora: number) {
+            instanteVisual = instante;
+            clearTimeout(timerVisual);
+            timerVisual = setTimeout(() => {
+                cancelarAnimacaoVisual();
+                quadroVisualRef.current = null;
+                setQuadroVisual(null);
+            }, Math.max(0, GPS_VISUAL_EXPIRA_MS - Math.max(0, agora - instante)));
+        }
+
+        function receber(loc: LocationObject, fonte: FonteGps, permissao: PermissaoGps) {
             const agora = Date.now();
+            const idade = agora - loc.timestamp;
+            const visual = avaliarAmostraVisual(loc, agora);
+            if (typeof visual === 'string') {
+                medirNavegacao('amostra', idade, visual, fonte);
+                return 'rejeitada';
+            }
+            const restricao = permissao === 'aproximada' ? 'permissao-aproximada' :
+                fonte === 'cache' ? 'somente-cache' : visual.limite;
+            if (restricao) {
+                const fixAtual = ultimaValidadaRef.current;
+                // Um retorno tardio de uma fonte alternativa não substitui a leitura atual.
+                if (instanteVisual <= agora + 1000 && loc.timestamp <= instanteVisual) {
+                    medirNavegacao('amostra', idade, loc.timestamp === instanteVisual ? 'duplicada' : 'fora-de-ordem', fonte);
+                    return 'rejeitada';
+                }
+                medirNavegacao('amostra', idade, restricao, fonte);
+                if (fixAtual && agora - fixAtual.instante < GPS_EXPIRA_MS) return 'visual';
+                setQualidadeVisual(visual.limite === 'futura' ? 'horario' :
+                    fonte === 'cache' || idade >= GPS_EXPIRA_MS ? 'ultima' : 'imprecisa');
+                setEstadoGps('degradado');
+                animarParaNovaPosicao(visual.ponto, null, null, loc.timestamp, 0);
+                expirarMarcador(loc.timestamp, agora);
+                return 'visual';
+            }
             const medidas = medidasRotaRef.current, parada = paradasRef.current[0];
             const resultado = motor.processar(loc, agora, medidas && parada && parada.indiceRota >= 0
                 ? { medidas, inicio: indiceMinimoRef.current, fim: parada.indiceRota } : null);
             if (typeof resultado === 'string') {
-                medirNavegacao('amostra', agora - loc.timestamp || 0, resultado);
-                if (resultado === 'precisao' && !ultimaValidadaRef.current) setEstadoGps('degradado');
-                return;
+                medirNavegacao('amostra', idade, resultado, fonte);
+                return 'rejeitada';
             }
             const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, evidenciasDesde, intervaloMs } = resultado;
-            medirNavegacao('amostra', agora - amostra.instante);
+            medirNavegacao('amostra', idade, 'ok', fonte);
+            expirarMarcador(amostra.instante, agora);
+            setQualidadeVisual(estado === 'degradado' ? 'imprecisa' : 'atual');
             ultimaValidadaRef.current = amostra;
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
-            if (timerSinal !== null) clearTimeout(timerSinal);
+            clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
-            setErroGps(null);
             setEstadoGps(estado);
             const velocidadeKmh = (movimento.velocidade ?? 0) * 3.6;
             setVelocidadeAtual(Math.round(velocidadeKmh));
@@ -845,7 +912,7 @@ export default function Mapa() {
                 setChegada(chegadaRef.current);
             }
             animarParaNovaPosicao(estado === 'incerto' || estado === 'degradado' || estado === 'fora' || estado === 'contramao'
-                ? amostra.ponto : pontoFiltrado, projecao, movimento.rumo, amostra.instante, intervaloMs);
+                ? amostra.ponto : pontoFiltrado, projecao, estado === 'degradado' ? null : movimento.rumo, amostra.instante, intervaloMs);
 
             if (medidas && projecao && parada) {
                 const metros = metrosProjetados(medidas, projecao);
@@ -874,7 +941,7 @@ export default function Mapa() {
             }
             solicitarRotaSeNecessaria(desvio !== null);
             if (amostra.precisao <= 35 && execucaoRef.current &&
-                (!ultimaEnviada || amostra.instante > ultimaEnviada)) {
+                (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
                     observadoEm: new Date(amostra.instante).toISOString(), velocidade: amostra.velocidade ?? undefined })
                     .then(enviado => {
@@ -887,69 +954,54 @@ export default function Mapa() {
                         if (ativo && appAtivoRef.current) setErroRede(`Falha ao compartilhar a localização. ${errorMessage(error)}`);
                     });
             }
+            return amostra.precisao <= 25 ? 'navegacao' : 'visual';
         }
 
-        let ultimaEnviada = 0;
-        async function iniciarGps() {
-            const sessao = ++sessaoGps;
-            const vigente = () => ativo && appAtivoRef.current && sessao === sessaoGps;
-            try {
-                setLocalizacaoBloqueada(false);
-                setErroGps(null);
-                if (!await ensureNavigationLocation(vigente)) return;
-                const assinatura = await Location.watchPositionAsync({
-                    accuracy: Location.Accuracy.BestForNavigation,
-                    timeInterval: INTERVALO_GPS_MS,
-                    distanceInterval: 0,
-                }, loc => { if (vigente()) receber(loc); }, () => {
-                    if (vigente()) setErroGps('GPS indisponível. Verifique a localização do aparelho.');
-                });
-                if (!vigente()) assinatura.remove();
-                else assinaturaGps = assinatura;
-            } catch (error) {
-                if (!vigente()) return;
-                setLocalizacaoBloqueada(error instanceof NavigationLocationError && error.reason === 'blocked');
-                setErroGps(errorMessage(error));
-            }
-        }
-
-        function pausarGps() {
-            ++sessaoGps;
-            assinaturaGps?.remove();
-            assinaturaGps = null;
-            if (timerSinal !== null) clearTimeout(timerSinal);
-            timerSinal = null;
-            cancelarAnimacaoVisual();
-            publisher.cancel();
-            direcoesRef.current?.abort();
-        }
-
-        appAtivoRef.current = AppState.currentState == null || AppState.currentState === 'active';
-        const ciclo = AppState.addEventListener('change', estado => {
-            // O prompt de permissão pode deixar o app temporariamente inativo no iOS.
-            if (estado === 'inactive') return;
-            const emPrimeiroPlano = estado === 'active';
-            if (appAtivoRef.current === emPrimeiroPlano) return;
-            appAtivoRef.current = emPrimeiroPlano;
-            if (emPrimeiroPlano) void iniciarGps();
-            else {
-                pausarGps();
+        const gps = iniciarLocalizacaoNavegacao({
+            aoReceber: receber,
+            aoMudarAquisicao: estado => {
+                setAquisicaoGps(estado);
+                if (estado === 'denied' || estado === 'blocked') {
+                    clearTimeout(timerSinal);
+                    clearTimeout(timerVisual);
+                    perderSinal();
+                    quadroVisualRef.current = null;
+                    instanteVisual = -Infinity;
+                    setQuadroVisual(null);
+                    publisher.cancel();
+                    direcoesRef.current?.abort();
+                }
+            },
+            aoMudarPermissao: setPermissaoGps,
+            aoFalharProvedor: fonte => medirNavegacao('amostra', NaN, 'erro', fonte),
+            aoMudarVisibilidade: visivel => {
+                appAtivoRef.current = visivel;
+                if (visivel) return;
+                clearTimeout(timerSinal);
                 perderSinal();
-            }
+                publisher.cancel();
+                direcoesRef.current?.abort();
+            },
         });
-        if (appAtivoRef.current) void iniciarGps();
+        gpsRef.current = gps;
 
         return () => {
             ativo = false;
             montadoRef.current = false;
             appAtivoRef.current = false;
-            ciclo.remove();
+            gps.remover();
+            gpsRef.current = null;
+            recarregarSnapshotRef.current = null;
+            clearTimeout(timerSinal);
+            clearTimeout(timerVisual);
+            cancelarAnimacaoVisual();
             cancelarRetornoCamera();
-            pausarGps();
+            publisher.cancel();
+            direcoesRef.current?.abort();
             controladoresAtivosRef.current.forEach(c => c.abort());
             controladoresAtivosRef.current.clear();
         };
-    }, [tentativaInicial, turmaId, sentido, rotaId, viagemId, modalidade, user?.id]);
+    }, [turmaId, sentido, rotaId, viagemId, modalidade, user?.id]);
 
     async function carregarGaragemERota(
         direcaoUsada: Sentido,
@@ -1307,8 +1359,11 @@ export default function Mapa() {
         [rota, paradasRestantes]
     );
 
-    const centroInicialCamera = useMemo<Coordenada | undefined>(() => garagem
-        ? [garagem.longitude, garagem.latitude] : undefined, [garagem]);
+    const temPosicao = quadroVisual !== null;
+    const centroInicialCamera = useMemo<Coordenada | undefined>(() => {
+        const ponto = quadroVisualRef.current?.posicao ?? garagem;
+        return ponto ? [ponto.longitude, ponto.latitude] : undefined;
+    }, [garagem, temPosicao]);
     const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, padding: PADDING_CAMERA_NAVEGACAO, centerCoordinate: centroInicialCamera }), [centroInicialCamera]);
     const indiceProximaParada = paradasRef.current[0]?.indiceRota ?? -1;
     const limiteVisual = indiceProximaParada >= 0 ? indiceProximaParada : indiceParadaVisualRef.current;
@@ -1321,27 +1376,48 @@ export default function Mapa() {
         const linha = linhaNavegacao(coordenadasRestantesDoTrecho(coordenadasRota, progresso, limiteVisual), 'rota-atual');
         const posicao = quadroVisual?.posicao;
         const van = posicao ? [{
-            type: 'Feature' as const, properties: { tipo: quadroVisual?.heading == null ? 'van-sem-rumo' : 'van', heading: quadroVisual?.heading ?? 0 },
+            type: 'Feature' as const, properties: { tipo: quadroVisual?.heading == null ? 'van-sem-rumo' : 'van', heading: quadroVisual?.heading ?? 0, incerta: qualidadeVisual !== 'atual' },
             geometry: { type: 'Point' as const, coordinates: [posicao.longitude, posicao.latitude] },
         }] : [];
         return { type: 'FeatureCollection' as const, features: [...linha.features, ...van] };
-    }, [coordenadasRota, limiteVisual, quadroVisual]);
+    }, [coordenadasRota, limiteVisual, quadroVisual, qualidadeVisual]);
 
-    if (loading) {
+    const erroGps = aquisicaoGps === 'blocked' || aquisicaoGps === 'denied' || aquisicaoGps === 'services'
+        ? new NavigationLocationError(aquisicaoGps).message : null;
+    const abrirConfiguracoesGps = () => {
+        void Linking.openSettings().catch(error => Alert.alert('Erro', errorMessage(error)));
+    };
+    const avisoGps = erroGps || (aquisicaoGps === 'autorizando' ? 'Aguardando autorização de localização.' :
+        permissaoGps === 'aproximada' ? 'Localização aproximada. Ative a localização precisa para navegar.' :
+        qualidadeVisual === 'ultima' && temPosicao ? 'Mostrando a última posição. Buscando uma leitura atual.' :
+        qualidadeVisual === 'horario' && temPosicao ? 'Horário da leitura GPS inconsistente. Buscando uma leitura atual.' :
+        qualidadeVisual === 'imprecisa' && temPosicao ? 'Posição com baixa precisão. Aguardando um sinal melhor.' :
+        aquisicaoGps === 'recuperando' ? 'GPS sem leituras recentes. Tentando recuperar o sinal…' :
+        estadoGps === 'buscando' ? 'Buscando a primeira posição do GPS…' :
+        estadoGps === 'contramao' ? 'Deslocamento no sentido oposto ao trajeto.' :
+        estadoGps === 'fora' ? 'Veículo fora do trajeto.' :
+        estadoGps === 'incerto' ? 'Posição na rota incerta.' : null);
+    const deveAbrirConfiguracoes = aquisicaoGps === 'blocked' || permissaoGps === 'aproximada';
+
+    if (loading && !temPosicao) {
         return (
             <View style={styles.loadingContainer}>
-                <AsyncState loading appearance="map" title="Carregando navegação..." message="Buscando sua localização e os dados da rota." />
+                <AsyncState loading appearance="map" title="Carregando navegação..." message={avisoGps || 'Buscando os dados da rota.'} />
             </View>
         );
     }
 
-    if (!garagem || !destino || (erroGps && !quadroVisual)) {
+    if (!temPosicao && (!garagem || !destino || aquisicaoGps === 'denied' || aquisicaoGps === 'blocked')) {
         return (
             <View style={styles.loadingContainer}>
                 <AsyncState appearance="map" title="Navegação indisponível" message={erroGps || erroNavegacao || erroRede || 'Não foi possível carregar a origem e o destino da rota.'}
-                    onRetry={() => { setErroRede(null); setLoading(true); setTentativaInicial(value => value + 1); }} />
-                {localizacaoBloqueada && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}
-                    onPress={() => { void Linking.openSettings().catch(error => Alert.alert('Erro', errorMessage(error))); }}>
+                    onRetry={() => {
+                        if (deveAbrirConfiguracoes) abrirConfiguracoesGps();
+                        else if (erroGps) gpsRef.current?.tentarNovamente();
+                        else recarregarSnapshotRef.current?.();
+                    }} />
+                {deveAbrirConfiguracoes && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}
+                    onPress={abrirConfiguracoesGps}>
                     <Text style={{ color: theme.colors.map.text }}>Abrir configurações de localização</Text>
                 </TouchableOpacity>}
                 {viagemAtiva && execucaoRef.current && (
@@ -1458,19 +1534,27 @@ export default function Mapa() {
                         )}
                     </View>
                 )}
-                {(recalculandoRota || estadoGps !== 'alinhado' || erroGps || erroNavegacao || erroRede) && (
+                {(recalculandoRota || avisoGps || loading || erroNavegacao || erroRede) && (
                     <View style={styles.avisoInline}>
-                        {recalculandoRota && <ActivityIndicator size="small" color={theme.colors.map.route} />}
+                        {(recalculandoRota || loading) && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
-                            {recalculandoRota ? 'Atualizando trajeto…' : erroGps ||
-                                (estadoGps === 'buscando' ? 'Aguardando GPS recente.' :
-                                    estadoGps === 'degradado' ? 'GPS com baixa precisão.' :
-                                    estadoGps === 'contramao' ? 'Deslocamento no sentido oposto ao trajeto.' :
-                                    estadoGps === 'fora' ? 'Veículo fora do trajeto.' :
-                                    estadoGps === 'incerto' ? 'Posição na rota incerta.' : null)}
-                            {!recalculandoRota && (erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
+                            {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota ? 'Atualizando trajeto. ' : null}
+                            {avisoGps}
+                            {(erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
                         </Text>
                     </View>
+                )}
+                {!loading && !execucaoRef.current && erroNavegacao && (
+                    <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
+                        onPress={() => recarregarSnapshotRef.current?.()}>
+                        <Text style={styles.paradaAviso}>Atualizar roteiro</Text>
+                    </TouchableOpacity>
+                )}
+                {(deveAbrirConfiguracoes || aquisicaoGps === 'services' || aquisicaoGps === 'recuperando') && (
+                    <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
+                        onPress={deveAbrirConfiguracoes ? abrirConfiguracoesGps : () => gpsRef.current?.tentarNovamente()}>
+                        <Text style={styles.paradaAviso}>{deveAbrirConfiguracoes ? 'Abrir configurações de localização' : 'Tentar GPS agora'}</Text>
+                    </TouchableOpacity>
                 )}
             </PainelManobra>
 
@@ -1613,8 +1697,11 @@ export default function Mapa() {
 
                     agendarRetornoCamera();
                 }}
-                onDidFinishLoadingMap={() => {
+                onDidFinishLoadingStyle={() => {
                     if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true);
+                }}
+                onDidFinishLoadingMap={() => {
+                    if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current);
                 }}
             >
                 <MapboxGL.Camera
@@ -1630,7 +1717,7 @@ export default function Mapa() {
                     }} />
                 </MapboxGL.ShapeSource>
 
-                <MapboxGL.PointAnnotation
+                {garagem && <MapboxGL.PointAnnotation
                     id="garagem"
                     coordinate={[
                         garagem.longitude,
@@ -1642,9 +1729,9 @@ export default function Mapa() {
                             🏠
                         </Text>
                     </View>
-                </MapboxGL.PointAnnotation>
+                </MapboxGL.PointAnnotation>}
 
-                <MapboxGL.PointAnnotation
+                {destino && <MapboxGL.PointAnnotation
                     id="destino"
                     coordinate={[
                         destino.longitude,
@@ -1661,7 +1748,7 @@ export default function Mapa() {
                             🏁
                         </Text>
                     </View>
-                </MapboxGL.PointAnnotation>
+                </MapboxGL.PointAnnotation>}
 
                 <MapboxGL.ShapeSource
                     id="pontosOperacionaisSource"
@@ -1701,7 +1788,7 @@ export default function Mapa() {
                             lineColor: theme.colors.map.route, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round',
                         }} />
                     <MapboxGL.CircleLayer id="vanSemRumo" filter={FILTRO_VAN_SEM_RUMO as any}
-                        style={{ circleRadius: 7, circleColor: theme.colors.map.route,
+                        style={{ circleRadius: 7, circleColor: ['case', ['get', 'incerta'], theme.colors.map.textLight, theme.colors.map.route],
                             circleStrokeWidth: 2, circleStrokeColor: theme.colors.map.surface }} />
                     <MapboxGL.SymbolLayer
                         id="vanNavegacaoLayer"
@@ -1710,7 +1797,7 @@ export default function Mapa() {
                     />
                 </MapboxGL.ShapeSource>
             </MapboxGL.MapView>
-            <ControlesViagem
+            {viagemAtiva && execucaoRef.current && <ControlesViagem
                 velocidadeAtual={velocidadeAtual}
                 acaoPrincipal={acaoParadaRodape}
                 onConfigurarParada={
@@ -1734,12 +1821,13 @@ export default function Mapa() {
                 onCentralizar={centralizarNaVan}
                 onZoomIn={() => ajustarZoom(0.5)}
                 onZoomOut={() => ajustarZoom(-0.5)}
-            />
+            />}
         </View>
     );
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+    gpsAcao: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
     conclusaoOverlay: { flex: 1, padding: 20, justifyContent: 'center', backgroundColor: theme.colors.map.overlay },
     conclusaoCard: { padding: 18, borderRadius: 16, gap: 12, backgroundColor: theme.colors.map.surface, borderWidth: 1, borderColor: theme.colors.map.border },
     conclusaoTitulo: { color: theme.colors.map.text, fontSize: 19, fontWeight: '700' },
