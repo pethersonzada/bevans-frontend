@@ -6,7 +6,7 @@ test('entrada pública revalida publicação, modalidade, turma e execução ant
     const params={turmaId:'7',rotaId:'999',viagemId:'42',modalidade:'PUBLICA'};
     const h=harness({params,statusCampos:{modalidade:'PUBLICA',rotaPublicaId:999}});h.render();await flush();assert.ok(nodes(h.render()).some(n=>n.type==='Map'));assert.ok(h.requests.some(p=>p.endsWith('/rotas-publicas/minhas')));h.unmount();
     for(const campos of [{modalidade:'PRIVADA',rotaPublicaId:999},{modalidade:'PUBLICA',rotaPublicaId:88}]){
-        const denied=harness({params,statusCampos:campos});denied.render();await flush();assert.equal(denied.direcoes.length,0);assert.equal(nodes(denied.render()).some(n=>n.type==='Map'),false);denied.unmount();
+        const denied=harness({params,statusCampos:campos});denied.render();await flush();assert.equal(denied.direcoes.length,0);assert.equal(nodes(denied.render()).some(n=>n.type==='Controls'||n.props.id==='destino'),false);denied.unmount();
     }
     const antiga=harness({params:{...params,viagemId:'41'},statusCampos:{modalidade:'PUBLICA',rotaPublicaId:999}});antiga.render();await flush();assert.equal(antiga.direcoes.length,0);antiga.unmount();
 });
@@ -64,9 +64,11 @@ test('recalcular após desvio preserva sequência de todos os pontos pendentes',
 for (const roteiroStatus of [409, 503]) test(`mapa bloqueia HTTP ${roteiroStatus} e não usa geometria antiga`, async () => {
     const antigo = harness(); antigo.render(); await flush(); antigo.unmount();
     const h = harness({ roteiroStatus, storage: antigo.storage }); h.render(); await flush(); const tree = h.render();
-    assert.equal(nodes(tree).some(n => n.type === 'Map'), false);
-    const error = nodes(tree).find(n => n.type === 'AsyncState');
-    assert.match(error.props.message, roteiroStatus === 409 ? /viagem antiga sem snapshot/ : /snapshot operacional está indisponível/);
+    const tela = nodes(tree);
+    assert.ok(tela.some(n => n.type === 'Map'));
+    assert.ok(!tela.some(n => n.props.id === 'garagem' || n.props.id === 'destino'));
+    assert.match(tela.filter(n => n.type === 'Text').map(n => [n.props.children].flat().join('')).join(' '),
+        roteiroStatus === 409 ? /viagem antiga sem snapshot/ : /snapshot operacional está indisponível/);
     assert.equal(h.direcoes.length, 0); h.unmount();
 });
 

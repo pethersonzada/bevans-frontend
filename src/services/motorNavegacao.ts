@@ -5,6 +5,11 @@ import {
 
 export const INTERVALO_GPS_MS = 650;
 export const GPS_EXPIRA_MS = 5000;
+export const GPS_VISUAL_EXPIRA_MS = 30000;
+const GPS_TOLERANCIA_FUTURO_MS = 1000;
+const GPS_TOLERANCIA_VISUAL_FUTURO_MS = 5000;
+const PRECISAO_MOTOR_METROS = 65;
+const PRECISAO_VISUAL_METROS = 5000;
 export const ANIMACAO_MAXIMA_MS = 320;
 
 export type AmostraBruta = {
@@ -19,7 +24,8 @@ export type AmostraValidada = {
     rumoSensor: number | null;
 };
 export type EstadoGps = 'buscando' | 'degradado' | 'incerto' | 'alinhado' | 'fora' | 'contramao';
-type Motivo = 'coordenada' | 'instante' | 'precisao' | 'salto';
+export type MotivoGps = 'coordenada' | 'timestamp-invalido' | 'duplicada' | 'fora-de-ordem' |
+    'antiga' | 'futura' | 'precisao-invalida' | 'precisao-baixa' | 'salto';
 type Desvio = 'fora' | 'contramao';
 
 type Movimento = { rumo: number | null; velocidade: number | null; emMovimento: boolean };
@@ -35,16 +41,31 @@ type Resultado = {
     intervaloMs: number;
 };
 
-export function validarAmostra(bruta: AmostraBruta, agora: number, anterior: number): AmostraValidada | Motivo {
-    const { coords, timestamp } = bruta;
-    const { latitude, longitude, accuracy, speed, heading } = coords;
+export function avaliarAmostraVisual(bruta: AmostraBruta, agora: number):
+    { ponto: LatLng; limite: MotivoGps | null } | MotivoGps {
+    const { coords: { latitude, longitude, accuracy }, timestamp } = bruta;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 ||
         Math.abs(longitude) > 180 || (latitude === 0 && longitude === 0)) return 'coordenada';
-    if (!Number.isFinite(timestamp) || timestamp <= anterior || agora - timestamp >= GPS_EXPIRA_MS ||
-        timestamp > agora + 1000) return 'instante';
-    if (accuracy == null || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 65) return 'precisao';
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return 'timestamp-invalido';
+    if (timestamp > agora + GPS_TOLERANCIA_VISUAL_FUTURO_MS) return 'futura';
+    const idade = agora - timestamp;
+    if (idade >= GPS_VISUAL_EXPIRA_MS) return 'antiga';
+    if (accuracy != null && Number.isFinite(accuracy) && accuracy > PRECISAO_VISUAL_METROS) return 'precisao-baixa';
+    const limite = idade < -GPS_TOLERANCIA_FUTURO_MS ? 'futura' : idade >= GPS_EXPIRA_MS ? 'antiga' :
+        accuracy == null || !Number.isFinite(accuracy) || accuracy <= 0 ? 'precisao-invalida' :
+            accuracy > PRECISAO_MOTOR_METROS ? 'precisao-baixa' : null;
+    return { ponto: { latitude, longitude }, limite };
+}
+
+function validarAmostra(bruta: AmostraBruta, agora: number, anterior: number): AmostraValidada | MotivoGps {
+    const visual = avaliarAmostraVisual(bruta, agora);
+    if (typeof visual === 'string') return visual;
+    if (bruta.timestamp === anterior) return 'duplicada';
+    if (bruta.timestamp < anterior) return 'fora-de-ordem';
+    if (visual.limite) return visual.limite;
+    const { accuracy, speed, heading } = bruta.coords;
     return {
-        ponto: { latitude, longitude }, instante: timestamp, precisao: accuracy,
+        ponto: visual.ponto, instante: bruta.timestamp, precisao: accuracy!,
         velocidade: speed != null && Number.isFinite(speed) && speed >= 0 && speed <= 100 ? speed : null,
         rumoSensor: heading != null && Number.isFinite(heading) && heading >= 0 && heading < 360 ? heading : null,
     };
@@ -141,10 +162,15 @@ export function criarMotorNavegacao() {
 
     return {
         perderSinal,
-        processar(bruta: AmostraBruta, agora: number, rota: JanelaRota | null): Resultado | Motivo {
+        processar(bruta: AmostraBruta, agora: number, rota: JanelaRota | null): Resultado | MotivoGps {
+            // Um ajuste para trás no relógio do aparelho pode invalidar o
+            // watermark de ordem. A frescura continua validada pelo fix novo.
+            if (ultimoInstante > agora + GPS_TOLERANCIA_FUTURO_MS) {
+                ultimoInstante = -Infinity;
+                perderSinal();
+            }
             const amostra = validarAmostra(bruta, agora, ultimoInstante);
             if (typeof amostra === 'string') return amostra;
-            ultimoInstante = amostra.instante;
             const intervaloMs = anterior ? amostra.instante - anterior.instante : 0;
             if (intervaloMs >= GPS_EXPIRA_MS) perderSinal();
             if (anterior) {
@@ -162,6 +188,7 @@ export function criarMotorNavegacao() {
                 }
             }
             suspeita = null;
+            ultimoInstante = amostra.instante;
             if (janela?.medidas !== rota?.medidas || janela?.inicio !== rota?.inicio || janela?.fim !== rota?.fim) {
                 const novoTrecho = janela?.medidas !== rota?.medidas;
                 inicioDesvio = null;

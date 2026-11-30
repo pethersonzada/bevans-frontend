@@ -81,13 +81,13 @@ test('cotovelo, rotatória e saída coerente mantêm a perna sem anunciar contra
 test('perda, duplicação, ordem, imprecisão e multipercurso não geram recálculos', () => {
     const m = motor.criarMotorNavegacao(), rota = janela();
     assert.equal(m.processar(gps(12, 0, 100000), 100000, rota).estado, 'alinhado');
-    assert.equal(m.processar(gps(13, 0, 100000), 100200, rota), 'instante');
-    assert.equal(m.processar(gps(13, 0, 99000), 100200, rota), 'instante');
+    assert.equal(m.processar(gps(13, 0, 100000), 100200, rota), 'duplicada');
+    assert.equal(m.processar(gps(13, 0, 99000), 100200, rota), 'fora-de-ordem');
     assert.equal(m.processar(gps(1000, 20, 100700), 100700, rota), 'salto');
     assert.equal(m.processar(gps(18, 0, 101400), 101400, rota).desvio, null);
     assert.equal(m.processar(gps(18, 40, 102100, { accuracy: 45 }), 102100, rota).estado, 'degradado');
-    assert.equal(m.processar(gps(19, 60, 102800, { accuracy: 80 }), 102800, rota), 'precisao');
-    assert.equal(m.processar(gps(30, 0, 103000), 110000, rota), 'instante');
+    assert.equal(m.processar(gps(19, 60, 102800, { accuracy: 80 }), 102800, rota), 'precisao-baixa');
+    assert.equal(m.processar(gps(30, 0, 103000), 110000, rota), 'antiga');
     assert.equal(m.processar(gps(31, 0, 110700), 110000, rota).estado, 'alinhado');
     m.perderSinal();
     const retorno = m.processar(gps(42, 0, 111000, { speed: 0 }), 111000, rota);
@@ -220,8 +220,214 @@ test('troca oficial de execução suspende a navegação antiga mesmo com GPS v�
     await h.refresh();
     h.tick(ponto(10, 20), { advance: 700, speed: 8, heading: 90 });
     const tela = nodes(h.render());
-    assert.equal(tela.some(n => n.type === 'Map'), false);
-    assert.match(tela.find(n => n.type === 'AsyncState').props.message, /execução da viagem mudou/);
+    assert.ok(tela.some(n => n.type === 'Map'));
+    assert.ok(!tela.some(n => n.type === 'Controls' || n.props.id === 'destino'));
+    assert.ok(tela.filter(n => n.type === 'Text').some(n => [n.props.children].flat().join('').includes('execução da viagem mudou')));
+    assert.equal(h.direcoes.length, 1);
+    h.unmount();
+});
+
+const permissaoPrecisa = { granted: true, canAskAgain: true, android: { accuracy: 'fine' } };
+const permissaoInicial = { granted: false, canAskAgain: true, android: { accuracy: 'none' } };
+const telaGps = h => nodes(h.render());
+const marcadorGps = h => telaGps(h).find(n => n.props.id === 'navegacaoVisualSource')?.props.shape.features
+    .find(f => f.geometry.type === 'Point');
+const mensagemGps = h => telaGps(h).filter(n => n.type === 'Text').map(n => [n.props.children].flat(Infinity).join('')).join(' ');
+
+for (const voltaAntes of [true, false]) test(`primeira permissão Android inicia um watcher com retorno active ${voltaAntes ? 'antes' : 'depois'} da resposta`, async () => {
+    let liberar, permissao = permissaoInicial;
+    const h = harness({ primeiraAmostra: false, gpsNativo: {
+        permission: () => permissao,
+        request: () => new Promise(resolve => { liberar = resolve; }),
+        current: agora => gps(8, 0, agora),
+    } });
+    h.render(); await flush();
+    assert.equal(h.gps().pedidosGps, 1);
+    h.appState('background');
+    if (voltaAntes) h.appState('active');
+    permissao = permissaoPrecisa;
+    liberar(permissao); await flush();
+    if (!voltaAntes) {
+        assert.equal(h.gps().inscricoesGps, 0);
+        h.appState('active'); await flush();
+    }
+    assert.equal(h.gps().pedidosGps, 1);
+    assert.equal(h.gps().inscricoesGps, 1);
+    assert.equal(h.gps().watchers[0].options.mayShowUserSettingsDialog, false);
+    assert.equal(marcadorGps(h), undefined);
+    h.advance(1000); await flush();
+    assert.equal(h.gps().leiturasAtuais, 1);
+    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(8, 0).longitude);
+    h.unmount();
+});
+
+test('cache recente e GPS fraco mostram um ponto sem rota, envio ou confirmação operacional', async () => {
+    const dados = fixture('FIXA', 'IDA');
+    Object.assign(dados[1], ponto(0, 0));
+    const h = harness({ dados, primeiraAmostra: false, gpsApiStatus: 200, gpsNativo: {
+        cache: agora => gps(0, 0, agora - 6000),
+    } });
+    h.render(); await flush();
+    assert.equal(marcadorGps(h).properties.incerta, true);
+    assert.match(mensagemGps(h), /última posição/);
+    h.tick(ponto(0, 0), { advance: 700, accuracy: null });
+    h.tick(ponto(0, 0), { advance: 700, accuracy: 200 });
+    assert.match(mensagemGps(h), /baixa precisão/);
+    assert.equal(h.direcoes.length, 0);
+    assert.equal(h.gps().enviosGps.length, 0);
+    assert.ok(h.botaoConclusao().props.disabled);
+    assert.ok(h.gps().diagnosticosGps.some(d => d[2] === 'somente-cache' && d[3] === 'cache'));
+    assert.ok(h.gps().diagnosticosGps.some(d => d[2] === 'precisao-invalida'));
+    assert.ok(h.gps().diagnosticosGps.some(d => d[2] === 'precisao-baixa'));
+    h.tick(ponto(0, 0), { advance: 700, accuracy: 5 }); await flush();
+    assert.equal(marcadorGps(h).properties.incerta, false);
+    assert.equal(h.direcoes.length, 1);
+    assert.equal(h.gps().enviosGps.length, 1);
+    h.unmount();
+});
+
+test('permissão aproximada impede uso operacional mesmo se o provedor reportar poucos metros', async () => {
+    let permissao = { ...permissaoPrecisa, android: { accuracy: 'coarse' } };
+    const h = harness({ primeiraAmostra: false, gpsApiStatus: 200, gpsNativo: { permission: () => permissao } });
+    h.render(); await flush();
+    assert.match(mensagemGps(h), /Localização aproximada/);
+    assert.equal(h.gps().watchers[0].options.accuracy, 4);
+    h.tick(ponto(10, 0), { advance: 700, accuracy: 5, speed: 10, heading: 90 }); await flush();
+    assert.equal(marcadorGps(h).properties.tipo, 'van-sem-rumo');
+    assert.equal(h.direcoes.length, 0);
+    assert.equal(h.gps().enviosGps.length, 0);
+    h.appState('background');
+    permissao = permissaoPrecisa;
+    h.appState('active'); await flush();
+    h.tick(ponto(16, 0), { advance: 700, accuracy: 5, speed: 10, heading: 90 }); await flush();
+    assert.equal(marcadorGps(h).properties.heading, 90);
+    assert.equal(h.direcoes.length, 1);
+    assert.equal(h.gps().enviosGps.length, 1);
+    assert.equal(h.gps().pedidosGps, 0);
+    h.unmount();
+});
+
+test('silêncio após sinal válido expira orientações e o sistema troca a assinatura sem reabrir permissão', async () => {
+    const h = harness({ primeiraAmostra: true, gpsNativo: { current: agora => gps(33, 0, agora) } });
+    h.render(); await flush();
+    h.advance(1000); await flush();
+    assert.equal(h.gps().leiturasAtuais, 0);
+    h.advance(4000); await flush();
+    assert.match(mensagemGps(h), /última posição/);
+    h.advance(1500); await flush();
+    assert.equal(h.gps().inscricoesGps, 2);
+    assert.equal(h.gps().remocoesGps, 1);
+    assert.equal(h.gps().leiturasAtuais, 1);
+    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    h.gps().watchers[0].fn(gps(50, 0, 106501));
+    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    assert.equal(h.gps().pedidosGps, 0);
+    h.unmount();
+});
+
+test('abertura nativa pendente não bloqueia leitura atual e é removida se resolver após sair', async () => {
+    let resolver;
+    const h = harness({ primeiraAmostra: false, gpsNativo: {
+        watch: () => new Promise(resolve => { resolver = resolve; }),
+        current: agora => gps(4, 0, agora),
+    } });
+    h.render(); await flush();
+    h.advance(1000); await flush();
+    assert.equal(h.gps().inscricoesGps, 1);
+    assert.ok(marcadorGps(h));
+    h.unmount();
+    resolver(); await flush();
+    assert.equal(h.gps().remocoesGps, 1);
+});
+
+test('erro de abertura dispara leitura alternativa e recupera o watcher sem concorrência', async () => {
+    const h = harness({ primeiraAmostra: false, gpsNativo: {
+        watch: async tentativas => { if (tentativas === 1) throw new Error('provedor ocupado'); },
+        current: agora => gps(12, 0, agora),
+    } });
+    h.render(); await flush();
+    h.advance(1000); await flush();
+    assert.ok(marcadorGps(h));
+    h.advance(2000); await flush();
+    assert.equal(h.gps().inscricoesGps, 2);
+    assert.equal(h.gps().pedidosGps, 0);
+    h.unmount();
+});
+
+test('localização desligada na abertura recupera após habilitar o serviço', async () => {
+    let onlineGps = false;
+    const h = harness({ primeiraAmostra: false, gpsNativo: { services: () => onlineGps, current: agora => gps(20, 0, agora) } });
+    h.render(); await flush();
+    assert.match(mensagemGps(h), /localização do aparelho está desligada/);
+    assert.equal(h.gps().inscricoesGps, 0);
+    onlineGps = true;
+    h.advance(6500); await flush();
+    h.advance(1000); await flush();
+    assert.equal(h.gps().inscricoesGps, 1);
+    assert.ok(marcadorGps(h));
+    h.unmount();
+});
+
+test('marcador aparece durante carregamento do roteiro e continua se o endpoint GPS responder 404', async () => {
+    let resolverPainel;
+    const h = harness({ gpsApiStatus: 404, panelHandler: painel =>
+        new Promise(resolve => { resolverPainel = () => resolve(Response.json(painel)); }) });
+    h.render(); await flush();
+    assert.ok(marcadorGps(h));
+    assert.equal(h.direcoes.length, 0);
+    assert.equal(h.gps().enviosGps.length, 0);
+    resolverPainel(); await flush();
+    h.tick(ponto(8, 0), { advance: 700, accuracy: 5, speed: 9, heading: 90 }); await flush();
+    assert.equal(h.direcoes.length, 1);
+    assert.equal(h.gps().enviosGps.length, 1);
+    const envio = h.gps().enviosGps[0];
+    assert.deepEqual(Object.keys(envio).sort(), ['amostraId', 'latitude', 'longitude', 'observadoEm', 'precisao', 'velocidade']);
+    assert.match(mensagemGps(h), /Falha ao compartilhar/);
+    assert.ok(marcadorGps(h));
+    h.unmount();
+});
+
+test('relógio reajustado para trás não mantém o filtro de timestamp bloqueado', () => {
+    const m = motor.criarMotorNavegacao();
+    assert.equal(m.processar(gps(5, 0, 100000), 100000, janela()).estado, 'alinhado');
+    assert.equal(m.processar(gps(6, 0, 110000), 100500, janela()), 'futura');
+    assert.equal(m.processar(gps(6, 0, 97000), 97000, janela()).estado, 'alinhado');
+});
+
+test('abertura nativa silenciosa é substituída após o prazo e o watcher tardio é removido', async () => {
+    let resolver;
+    const h = harness({ primeiraAmostra: false, gpsNativo: {
+        watch: tentativa => tentativa === 1 ? new Promise(resolve => { resolver = resolve; }) : undefined,
+    } });
+    h.render(); await flush();
+    h.advance(1000); await flush();
+    h.advance(5500); await flush();
+    assert.equal(h.gps().inscricoesGps, 1);
+    h.advance(6500); await flush();
+    assert.equal(h.gps().inscricoesGps, 2);
+    h.tick(ponto(8, 0), { advance: 700 });
+    resolver(); await flush();
+    assert.equal(h.gps().remocoesGps, 1);
+    assert.ok(marcadorGps(h));
+    h.unmount();
+    assert.equal(h.gps().remocoesGps, 2);
+});
+
+test('reconexão refaz o snapshot sem cancelar o watcher ou apagar o marcador', async () => {
+    let painelOnline = false;
+    const h = harness({ panelHandler: painel => painelOnline ? Response.json(painel)
+        : Response.json({ erro: 'Rede indisponível' }, { status: 503 }) });
+    h.render();
+    h.setOnline(false);
+    await flush();
+    assert.equal(h.direcoes.length, 0);
+    const marcador = marcadorGps(h).geometry.coordinates[0];
+    painelOnline = true;
+    h.setOnline(true);
+    await flush();
+    assert.equal(h.gps().inscricoesGps, 1);
+    assert.equal(h.gps().remocoesGps, 0);
+    assert.equal(marcadorGps(h).geometry.coordinates[0], marcador);
     assert.equal(h.direcoes.length, 1);
     h.unmount();
 });
