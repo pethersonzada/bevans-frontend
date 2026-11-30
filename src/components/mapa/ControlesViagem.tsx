@@ -56,13 +56,13 @@ export function ControlesViagem({
                     </TouchableOpacity>
                 ) : (
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={desembarqueColetivo ? 'Encerrar viagem e confirmar desembarques' : 'Encerrar viagem'}
-                        accessibilityHint={desembarqueColetivo ? 'Use após todos os passageiros terem saído da van na faculdade.' : undefined}
+                        accessibilityHint={desembarqueColetivo ? 'Confirme que os embarcados saíram da van. Quem ainda aguarda será registrado como não embarcou.' : undefined}
                         accessibilityState={{ disabled: encerrando, busy: encerrando }} disabled={encerrando}
                         style={[styles.botaoEncerrar, encerrando && { opacity: 0.55 }]} onPress={onEncerrarViagem} activeOpacity={0.8}>
                         <Ionicons name="stop" size={20} color="#FFFFFF" style={styles.iconeBotao} />
                         <View style={styles.textosEncerrar}>
                             <Text style={styles.textoBotaoEncerrar}>{encerrando ? 'ENCERRANDO…' : 'ENCERRAR VIAGEM'}</Text>
-                            {desembarqueColetivo && !encerrando && <Text style={styles.textoDesembarques}>Confirma todos os desembarques na chegada</Text>}
+                            {desembarqueColetivo && !encerrando && <Text style={styles.textoDesembarques}>Desembarca todos • Pendentes: não embarcaram</Text>}
                         </View>
                     </TouchableOpacity>
                 )}
@@ -135,7 +135,9 @@ const styles = themedStyles(() => StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#EF4444',
         borderRadius: theme.borderRadius.md,
-        height: 64,
+        minHeight: 64,
+        paddingHorizontal: 10,
+        paddingVertical: 10,
         shadowColor: '#EF4444',
         shadowOpacity: 0.3,
         shadowRadius: 10,

@@ -37,6 +37,14 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         if (url.endsWith('/rota/status-atual?turmaId=7')) return Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos });
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/roteiro`)) return Response.json(roteiroStatus === 200 ? dados : { erro: 'Snapshot indisponível' }, { status: roteiroStatus });
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}`)) return panelHandler ? panelHandler(official) : Response.json(painelStatus === 200 ? official : { erro: 'Confirmação indisponível' }, { status: painelStatus });
+        if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/concluir-ida-coletiva`) && options.method === 'POST') {
+            conclusoes.push({ coletivo: true });
+            for (const r of official.registros) {
+                if (r.estado === 'EMBARCADO') { r.estado = 'DESEMBARCADO'; r.versao++; }
+                else if (r.estado === 'AGUARDANDO') { r.estado = 'NAO_EMBARCOU'; r.versao++; }
+            }
+            return new Response(null, { status: 204 });
+        }
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/concluir-ida`)) {
             const perto = distanciaConclusao !== null && distanciaConclusao <= 200;
             if (options.method !== 'POST') return Response.json({ perto, distanciaMetros: distanciaConclusao, aguardando: official.registros.filter(r => r.estado === 'AGUARDANDO').length, naVan: official.registros.filter(r => r.estado === 'EMBARCADO').length });

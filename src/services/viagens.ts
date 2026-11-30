@@ -55,9 +55,17 @@ function finalizadaEsperada(estado: EstadoViagem, viagemId: number) {
     return estado.status === 'INATIVA' && estado.estado === 'FINALIZADA' && estado.ultimaViagemId === viagemId;
 }
 export async function concluirIdaConferida(turmaId: number, viagemId: number, motivo?: string): Promise<void> {
+    return concluirIda(turmaId, viagemId, 'concluir-ida', motivo);
+}
+
+export async function concluirIdaColetivaConferida(turmaId: number, viagemId: number): Promise<void> {
+    return concluirIda(turmaId, viagemId, 'concluir-ida-coletiva');
+}
+
+async function concluirIda(turmaId: number, viagemId: number, acao: 'concluir-ida' | 'concluir-ida-coletiva', motivo?: string): Promise<void> {
     turmaIdValido(turmaId); turmaIdValido(viagemId);
     try {
-        await apiRequest<void>(`/operacoes/VIAGEM/${viagemId}/concluir-ida`, {
+        await apiRequest<void>(`/operacoes/VIAGEM/${viagemId}/${acao}`, {
             method: 'POST',
             ...(motivo !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo }) } : {}),
         });
