@@ -75,3 +75,51 @@ test('rajada de avisos atualiza revisão uma vez e desmontagem cancela o trabalh
  const m=load('src/hooks/useNotificacoesRevision.ts',{'react':{useState:()=>[0,()=>updates++],useEffect:fn=>cleanup=fn()},'../services/notificacoes':{onNotificacoesChanged:fn=>{listener=fn;return ()=>{listener=null;};}}},{setTimeout:fn=>{timers.set(++id,fn);return id;},clearTimeout:id=>timers.delete(id)});
  m.useNotificacoesRevision();listener();listener();listener();assert.equal(timers.size,1);timers.values().next().value();assert.equal(updates,1);timers.clear();listener();cleanup();assert.equal(timers.size,0);assert.equal(listener,null);
 });
+
+
+test('acoes em lote usam endpoints da conta e notificam apenas apos sucesso',async()=>{
+ const calls=[];let ok=true,changes=0;
+ const m=service({apiFetch:async(path,options)=>{calls.push([path,options.method]);return {ok};},readApiError:async()=>({status:403})});
+ const stop=m.onNotificacoesChanged(()=>changes++);
+ await m.marcarTodasComoLidas();await m.limparNotificacoes();
+ assert.deepEqual(calls,[['/notificacoes/leitura','PUT'],['/notificacoes','DELETE']]);assert.equal(changes,2);
+ ok=false;await assert.rejects(m.marcarTodasComoLidas());await assert.rejects(m.limparNotificacoes());assert.equal(changes,2);stop();
+});
+test('localizacao por push retorna a pagina sem navegar para a operacao',async()=>{
+ const m=service({apiRequest:async path=>{const page=Number(path.match(/pagina=(\d+)/)[1]);return {content:[notice({id:page?8:7})],number:page,totalPages:2,totalElements:21};}});
+ const found=await m.localizarNotificacaoComPagina('8');assert.equal(found.pagina,1);assert.equal(found.aviso.id,8);
+});
+test('atualizacao de avisos mantem a pagina visivel, mas nunca atravessa conta ou pagina',async()=>{
+ const slots=[];let cursor=0,task,userId='25',revision=0,page=0;
+ const react={useRef:v=>{const i=cursor++;return slots[i]??(slots[i]={current:v});},useState:v=>{const i=cursor++;if(!(i in slots))slots[i]=v;return [slots[i],x=>{slots[i]=typeof x==='function'?x(slots[i]):x;}];}};
+ const m=load('src/hooks/useRemoteResource.ts',{'react':react,'../contexts/AuthContext':{useAuth:()=>({user:{id:userId}})},'./useFocusedPolling':{useFocusedPolling:fn=>{task=fn;}},'../config/api':{errorMessage:e=>e.message}});
+ const render=()=>{cursor=0;return m.useRemoteResource(`avisos:${page}:${revision}`,async()=>({userId,page}),30000,`avisos:${page}`);};
+ assert.equal(render().data,null);await task(new AbortController().signal);
+ assert.equal(render().data.userId,'25');revision++;assert.equal(render().data.userId,'25');
+ render().reload();assert.equal(render().data.userId,'25');
+ page=1;assert.equal(render().data,null);page=0;userId='26';assert.equal(render().data,null);
+});
+test('toque em aviso marca leitura sem abrir detalhes nem navegar',async()=>{
+ let read=0,navigated=0,reloads=0;
+ const n=notice();const element=(type,props)=>({type,props});
+ const m=load('src/app/notificacoes.tsx',{
+  'react':{useEffect(){},useRef:v=>({current:v}),useState:v=>[v,()=>{}]},
+  'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+  'react-native':{Pressable:'Pressable',StyleSheet:{create:s=>s,hairlineWidth:1},Text:'Text',View:'View'},
+  '@expo/vector-icons':{Ionicons:'Icon'},'@react-native-community/netinfo':{useNetInfo:()=>({isConnected:true})},
+  'expo-router':{useRouter:()=>({push(){navigated++;},back(){}})},'../contexts/AuthContext':{},
+  '../components/AsyncState':{AsyncState:'Async'},'../components/PedidosNaCentral':{PedidosNaCentral:'Pedidos'},
+  '../components/ui/Primitives':{IconButton:'IconButton',Pagination:'Pagination',Screen:'Screen',ui:{}},
+  '../hooks/useNotificacoesRevision':{useNotificacoesRevision:()=>0},
+  '../hooks/useRemoteResource':{useRemoteResource:key=>({data:key&&key.startsWith('notificacoes:')?{itens:[n],total:1,totalPaginas:1}:key?1:null,error:'',reload:()=>reloads++})},
+  '../styles/theme':{theme:{colors:{}}},
+  '../services/notificacoes':{tituloEvento:x=>x.titulo,lerNotificacao:async id=>{assert.equal(id,7);read++;},mensagemErroNotificacao:e=>String(e)},
+ });
+ const tree=m.Central({motorista:true,usuarioId:'25'});
+ const nodes=t=>!t||typeof t!=='object'?[]:[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
+ const all=nodes(tree);assert.ok(!JSON.stringify(tree).includes('Abrir detalhes'));
+ assert.ok(all.some(x=>x.props?.accessibilityLabel==='Marcar todas como lidas'));
+ assert.ok(all.some(x=>x.props?.accessibilityLabel==='Limpar notificações'));
+ all.find(x=>x.props?.accessibilityLabel==='Atualização da viagem, não lida').props.onPress();
+ await new Promise(setImmediate);assert.equal(read,1);assert.equal(navigated,0);assert.equal(reloads,2);
+});

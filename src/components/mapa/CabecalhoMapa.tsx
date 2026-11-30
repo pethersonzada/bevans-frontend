@@ -23,7 +23,7 @@ export function CabecalhoMapa({ onBack, online, direcaoAtual, horarioAtual }: Ca
     return (
         <View style={[styles.container, { top: insets.top + 8 }]}>
             <TouchableOpacity style={styles.botaoVoltar} onPress={onBack} activeOpacity={0.8}>
-                <Ionicons name="arrow-back" size={22} color="#00D2FF" />
+                <Ionicons name="arrow-back" size={22} color={theme.colors.map.text} />
             </TouchableOpacity>
             
             <View style={styles.painelInfo}>
@@ -48,9 +48,9 @@ const styles = themedStyles(() => StyleSheet.create({
         paddingHorizontal: theme.spacing.md,
     },
     botaoVoltar: {
-        backgroundColor: '#1E293B',
+        backgroundColor: theme.colors.map.surface,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: theme.colors.map.border,
         width: 42 * ESCALA,
         height: 42 * ESCALA,
         borderRadius: 21 * ESCALA,
@@ -58,9 +58,9 @@ const styles = themedStyles(() => StyleSheet.create({
         alignItems: 'center',
     },
     painelInfo: {
-        backgroundColor: '#1E293B',
+        backgroundColor: theme.colors.map.surface,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: theme.colors.map.border,
         marginLeft: theme.spacing.sm,
         paddingHorizontal: theme.spacing.md,
         paddingVertical: theme.spacing.xs + 2,
@@ -81,13 +81,13 @@ const styles = themedStyles(() => StyleSheet.create({
         marginRight: 6,
     },
     textoRota: {
-        color: '#FFFFFF',
+        color: theme.colors.map.text,
         letterSpacing: 0.5,
         fontWeight: '700',
         fontSize: 12 * ESCALA,
     },
     textoHorario: {
-        color: '#00D2FF',
+        color: theme.colors.map.text,
         fontSize: 13 * ESCALA,
         fontWeight: '900',
         marginLeft: theme.spacing.sm,

@@ -86,7 +86,7 @@ export default function EnderecoMapaPicker({
   onChange,
   resolverEndereco,
 }: Props) {
-    useThemeRevision();
+    const mapaEscuro = useThemeRevision() === 'dark';
   const camera = useRef<MapboxGL.Camera>(null);
 
   // Coordenadas previamente salvas no banco
@@ -246,7 +246,7 @@ export default function EnderecoMapaPicker({
             }
           }}
           style={styles.mapa}
-          styleURL={MapboxGL.StyleURL.Dark}
+          styleURL={mapaEscuro ? MapboxGL.StyleURL.Dark : MapboxGL.StyleURL.Light}
           compassEnabled={false}
           logoEnabled={false}
           attributionEnabled

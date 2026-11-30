@@ -2,12 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AsyncState } from '../components/AsyncState';
 import { PedidosNaCentral } from '../components/PedidosNaCentral';
 import {
-    ActionButton,
     IconButton,
     Pagination,
     Screen,
@@ -21,10 +20,11 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 
 import {
     contarNaoLidas,
-    destinoAutorizadoNotificacao,
     lerNotificacao,
     listarNotificacoes,
-    localizarNotificacao,
+    localizarNotificacaoComPagina,
+    marcarTodasComoLidas,
+    limparNotificacoes,
     mensagemErroNotificacao,
     tituloEvento,
     type Notificacao,
@@ -109,15 +109,9 @@ export function Central({
 
     const [aba, setAba] = useState<Aba>(abaInicial);
 
-    const [foco, setFoco] = useState<{
-        contexto: string;
-        id: string;
-    } | null>(null);
-
     const [page, setPage] = useState(0);
     const [feedback, setFeedback] = useState('');
     const [busy, setBusy] = useState(false);
-    const [expanded, setExpanded] = useState<number | null>(null);
 
     const pending = useRef(false);
     const mounted = useRef(true);
@@ -145,19 +139,23 @@ export function Central({
             } catch (e) {
                 throw new Error(mensagemErroNotificacao(e));
             }
-        }
+        },
+        30000,
+        `notificacoes:${page}`
     );
 
     const naoLidas = useRemoteResource(
         `central:nao-lidas:${revision}`,
-        contarNaoLidas
+        contarNaoLidas,
+        30000,
+        'central:nao-lidas'
     );
 
     const destino = useRemoteResource(
         notificacaoId ? `push:${notificacaoId}` : false,
         async signal => {
             try {
-                return await localizarNotificacao(
+                return await localizarNotificacaoComPagina(
                     notificacaoId!,
                     signal
                 );
@@ -168,7 +166,7 @@ export function Central({
     );
 
     const run = async (task: () => Promise<void>) => {
-        if (pending.current || offline) return;
+        if (!mounted.current || pending.current || offline) return;
 
         pending.current = true;
         setBusy(true);
@@ -191,53 +189,37 @@ export function Central({
         }
     };
 
-    const open = (n: Notificacao) =>
-        void run(async () => {
-            const target = await destinoAutorizadoNotificacao(
-                n,
-                motorista,
-                usuarioId
-            );
-
-            if (!mounted.current) return;
-
-            if (!n.lidaEm) {
-                await lerNotificacao(n.id);
-            }
-
-            if (!mounted.current) return;
-
-            if (motorista && contextoPedido(n)) {
-                setFoco({
-                    contexto: n.contextoTipo,
-                    id: String(n.contextoId),
-                });
-
-                setAba('pedidos');
-            } else {
-                router.push(target);
-            }
-        });
+    const read = (n: Notificacao) => {
+        if (!n.lidaEm) void run(() => lerNotificacao(n.id));
+    };
 
     useEffect(() => {
-        if (
-            !offline &&
-            destino.data &&
-            notificacaoId &&
-            opened.current !== notificacaoId &&
-            !pending.current
-        ) {
+        if (!offline && destino.data && notificacaoId &&
+            opened.current !== notificacaoId && !pending.current) {
             opened.current = notificacaoId;
-            open(destino.data);
+            setAba('avisos');
+            setPage(destino.data.pagina);
+            read(destino.data.aviso);
         }
     }, [destino.data, notificacaoId, offline, busy]);
 
-    const read = (n: Notificacao) => {
-        setExpanded(v => (v === n.id ? null : n.id));
+    const marcarTodas = () => void run(marcarTodasComoLidas);
 
-        if (!n.lidaEm && !offline) {
-            void run(() => lerNotificacao(n.id));
-        }
+    const confirmarLimpeza = () => {
+        if (offline || pending.current) return;
+        Alert.alert(
+            'Limpar notificações?',
+            'Todos os avisos da sua conta serão removidos do histórico. Suas viagens e solicitações continuam intactas.',
+            [
+                { text: 'Cancelar', style: 'cancel' },
+                { text: 'Limpar avisos', style: 'destructive', onPress: () => {
+                    void run(async () => {
+                        await limparNotificacoes();
+                        if (mounted.current) setPage(0);
+                    });
+                } },
+            ]
+        );
     };
 
     const refresh = () => {
@@ -338,54 +320,102 @@ export function Central({
                     />
                 )}
 
-            {notificacaoId && destino.data && !!feedback && (
-                <ActionButton
-                    title="Tentar abrir aviso novamente"
-                    onPress={() => open(destino.data!)}
-                    disabled={busy || offline}
-                />
-            )}
-
             {motorista && aba === 'pedidos' ? (
                 <PedidosNaCentral
                     usuarioId={usuarioId}
-                    foco={foco}
                     offline={offline}
                     revision={revision}
                 />
             ) : (
                 <>
                     <View style={styles.toolbar}>
-                        <Text style={ui.caption}>
-                            {naoLidas.error
-                                ? 'Contagem indisponível'
-                                : naoLidas.data == null
-                                  ? 'Atualizando avisos'
-                                  : `${naoLidas.data} não lida${
-                                        naoLidas.data === 1 ? '' : 's'
-                                    }`}
-                        </Text>
+                        <View style={styles.toolbarTop}>
+                            <View style={styles.toolbarCopy}>
+                                <Text style={styles.toolbarTitle}>
+                                    {naoLidas.data === 0
+                                        ? 'Tudo em dia'
+                                        : 'Seus avisos'}
+                                </Text>
 
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Atualizar notificações"
-                            disabled={offline || busy}
-                            onPress={refresh}
-                            style={styles.refresh}
-                        >
-                            <Ionicons
-                                name="refresh-outline"
-                                size={21}
-                                color={theme.colors.primary}
-                            />
+                                <Text style={styles.toolbarCaption}>
+                                    {naoLidas.error
+                                        ? 'Contagem indisponível'
+                                        : naoLidas.data == null
+                                            ? 'Atualizando avisos'
+                                            : naoLidas.data === 0
+                                                ? 'Nenhum aviso não lido'
+                                                : `${naoLidas.data} aviso${naoLidas.data === 1 ? ' não lido' : 's não lidos'}`}
+                                </Text>
+                            </View>
 
-                            <Text style={styles.link}>
-                                Atualizar
-                            </Text>
-                        </Pressable>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Atualizar notificações"
+                                disabled={offline || busy}
+                                onPress={refresh}
+                                style={[
+                                    styles.refresh,
+                                    (offline || busy) && styles.disabled,
+                                ]}
+                            >
+                                <Ionicons
+                                    name="refresh-outline"
+                                    size={22}
+                                    color={theme.colors.text}
+                                />
+                            </Pressable>
+                        </View>
+
+                        <View style={styles.toolbarActions}>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Marcar todas como lidas"
+                                disabled={offline || busy || naoLidas.data === 0}
+                                onPress={marcarTodas}
+                                style={[
+                                    styles.toolbarAction,
+                                    (offline || busy || naoLidas.data === 0) && styles.disabled,
+                                ]}
+                            >
+                                <Ionicons
+                                    name="checkmark-done-outline"
+                                    size={21}
+                                    color={theme.colors.text}
+                                />
+                                <Text style={styles.toolbarActionText}>
+                                    Ler todas
+                                </Text>
+                            </Pressable>
+
+                            <View style={styles.toolbarDivider} />
+
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Limpar notificações"
+                                disabled={offline || busy || avisos.data?.total === 0}
+                                onPress={confirmarLimpeza}
+                                style={[
+                                    styles.toolbarAction,
+                                    (offline || busy || avisos.data?.total === 0) && styles.disabled,
+                                ]}
+                            >
+                                <Ionicons
+                                    name="trash-outline"
+                                    size={20}
+                                    color={theme.colors.danger}
+                                />
+                                <Text style={styles.toolbarClearText}>
+                                    Limpar avisos
+                                </Text>
+                            </Pressable>
+                        </View>
                     </View>
 
-                    {avisos.error ? (
+                    {!!avisos.error && !!avisos.data && (
+                        <Text style={styles.error} accessibilityLiveRegion="polite">{avisos.error}</Text>
+                    )}
+
+                    {avisos.error && !avisos.data ? (
                         <AsyncState
                             message={avisos.error}
                             onRetry={refresh}
@@ -421,9 +451,9 @@ export function Central({
                                                 ? 'lida'
                                                 : 'não lida'
                                         }`}
-                                        accessibilityState={{
-                                            expanded: expanded === n.id,
-                                        }}
+                                        accessibilityHint={n.lidaEm ? undefined : 'Marcar aviso como lido'}
+                                        accessibilityState={{ disabled: busy || offline || !!n.lidaEm }}
+                                        disabled={busy || offline || !!n.lidaEm}
                                         onPress={() => read(n)}
                                         style={styles.row}
                                     >
@@ -461,11 +491,6 @@ export function Central({
                                             </Text>
 
                                             <Text
-                                                numberOfLines={
-                                                    expanded === n.id
-                                                        ? undefined
-                                                        : 2
-                                                }
                                                 style={styles.message}
                                             >
                                                 {n.mensagem}
@@ -477,20 +502,6 @@ export function Central({
                                         )}
                                     </Pressable>
 
-                                    {expanded === n.id && (
-                                        <View style={styles.details}>
-                                            <ActionButton
-                                                title={
-                                                    motorista &&
-                                                    contextoPedido(n)
-                                                        ? 'Ver solicitações'
-                                                        : 'Abrir detalhes'
-                                                }
-                                                onPress={() => open(n)}
-                                                disabled={offline || busy}
-                                            />
-                                        </View>
-                                    )}
                                 </View>
                             ))}
 
@@ -498,7 +509,6 @@ export function Central({
                                 page={page}
                                 pages={avisos.data.totalPaginas}
                                 onChange={v => {
-                                    setExpanded(null);
                                     setPage(v);
                                 }}
                                 disabled={busy || offline}
@@ -561,22 +571,83 @@ const styles = themedStyles(() =>
         },
 
         toolbar: {
+            backgroundColor: theme.colors.surface,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            borderRadius: 18,
+            paddingHorizontal: 14,
+            paddingTop: 14,
+            paddingBottom: 2,
+        },
+
+        toolbarTop: {
             flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
+            gap: 12,
+            paddingBottom: 12,
+        },
+
+        toolbarCopy: {
+            flex: 1,
+            gap: 4,
+        },
+
+        toolbarTitle: {
+            fontSize: 18,
+            fontWeight: '700',
+            color: theme.colors.text,
+        },
+
+        toolbarCaption: {
+            fontSize: 13,
+            color: theme.colors.textLight,
         },
 
         refresh: {
-            flexDirection: 'row',
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            backgroundColor: theme.colors.subtle,
             alignItems: 'center',
-            gap: 6,
-            minHeight: 44,
+            justifyContent: 'center',
         },
 
-        link: {
+        toolbarActions: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: theme.colors.border,
+        },
+
+        toolbarAction: {
+            flex: 1,
+            minHeight: 48,
+            paddingHorizontal: 6,
+            paddingVertical: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 7,
+        },
+
+        toolbarActionText: {
+            color: theme.colors.text,
+            fontSize: 13,
             fontWeight: '600',
-            color: theme.colors.primary,
+            flexShrink: 1,
+        },
+
+        toolbarClearText: {
+            color: theme.colors.danger,
+            fontSize: 13,
+            fontWeight: '600',
+            flexShrink: 1,
+        },
+
+        toolbarDivider: {
+            width: 1,
+            height: 24,
+            backgroundColor: theme.colors.border,
         },
 
         notice: {
@@ -635,10 +706,7 @@ const styles = themedStyles(() =>
             marginTop: 8,
         },
 
-        details: {
-            marginLeft: 56,
-            paddingBottom: 12,
-        },
+        disabled: { opacity: 0.45 },
 
         error: {
             color: theme.colors.danger,

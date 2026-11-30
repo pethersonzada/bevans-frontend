@@ -1,3 +1,4 @@
+import { Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
@@ -30,13 +31,12 @@ import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConcl
 import { validCoordinates } from '../services/location';
 import { ensureNavigationLocation, NavigationLocationError } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, dividirPontosParaDirecoes, LIMITE_WAYPOINTS_MAPBOX, pontosParaDirecoes, validarRespostaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, dividirPontosParaDirecoes, geometriaCompativel, LIMITE_WAYPOINTS_MAPBOX, pontosParaDirecoes, validarRespostaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
 
-import { CabecalhoMapa } from '../components/mapa/CabecalhoMapa';
 import { ControlesViagem } from '../components/mapa/ControlesViagem';
 import { PainelManobra } from '../components/mapa/PainelManobra';
 
@@ -48,8 +48,31 @@ const IMAGENS_NAVEGACAO = {
 };
 const FILTRO_ROTA_ATUAL = ['==', ['get', 'tipo'], 'rota-atual'] as const;
 const FILTRO_VAN = ['==', ['get', 'tipo'], 'van'] as const;
+const ESTILO_SETA_NAVEGACAO: NonNullable<
+    import('react').ComponentProps<typeof MapboxGL.SymbolLayer>['style']
+> = {
+    symbolPlacement: 'point',
+    iconImage: 'bevansSeta',
+    iconSize: 0.32,
+    iconAnchor: 'center',
+    iconRotate: ['get', 'heading'],
+    iconRotationAlignment: 'map',
+    iconPitchAlignment: 'viewport',
+    iconKeepUpright: false,
+    iconAllowOverlap: true,
+    iconIgnorePlacement: true,
+    iconPadding: 0,
+};
+
 const INTERVALO_QUADRO_MS = 32;
 const INTERVALO_CAMERA_MS = 100;
+
+const PADDING_CAMERA_NAVEGACAO = {
+    paddingTop: 400,
+    paddingBottom: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+};
 const ESPERA_RETORNO_CAMERA_MS = 1200;
 const DURACAO_RETORNO_CAMERA_MS = 2400;
 const TOLERANCIA_RECUO_METROS = 25;
@@ -376,8 +399,47 @@ function distanciaRestanteDesde(
     return total;
 }
 
+function criarEstiloNavegacao(escuro: boolean) {
+    return JSON.stringify({
+        version: 8,
+        sources: {},
+        layers: [],
+        glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+        imports: [
+            {
+                id: 'basemap',
+                url: 'mapbox://styles/mapbox/standard',
+                config: {
+                    theme: 'monochrome',
+                    lightPreset: escuro ? 'night' : 'day',
+
+                    showRoadLabels: false,
+                    showPointOfInterestLabels: false,
+                    showTransitLabels: false,
+                    showPlaceLabels: false,
+                    showLandmarkIcons: false,
+
+                    show3dObjects: false,
+                    show3dBuildings: false,
+
+                    colorLand: escuro ? '#171717' : '#E8E8E8',
+                    colorRoads: escuro ? '#606060' : '#969696',
+                    colorMotorways: escuro ? '#858585' : '#707070',
+                    colorTrunks: escuro ? '#757575' : '#808080',
+                    colorBuildings: escuro ? '#252525' : '#D8D8D8',
+                    colorWater: escuro ? '#101010' : '#CCD5DB',
+                    colorGreenspace: escuro ? '#1C1C1C' : '#DCE2DA',
+                },
+            },
+        ],
+    });
+}
+
+const ESTILO_NAVEGACAO_CLARO = criarEstiloNavegacao(false);
+const ESTILO_NAVEGACAO_ESCURO = JSON.stringify(require('../styles/mapaEscuroSemNomes.json'));
+
 export default function Mapa() {
-    useThemeRevision();
+    const mapaEscuro = useThemeRevision() === 'dark';
     const Alert = useAppAlert();
     const router = useRouter();
 
@@ -457,6 +519,7 @@ export default function Mapa() {
     const headingRef = useRef(0);
     const ultimaCameraRef = useRef(-Infinity);
     const acompanhamentoCameraRef = useRef(true);
+    const zoomNavegacaoRef = useRef(18);
     const retornoCameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retomadaCameraAteRef = useRef(-Infinity);
     const ultimoQuadroCameraRef = useRef<QuadroNavegacao | null>(null);
@@ -500,7 +563,7 @@ export default function Mapa() {
     const indiceMinimoRef = useRef(0);
     const [proximaParada, setProximaParada] = useState<string | null>(null);
     const [paradasRestantes, setParadasRestantes] = useState(0);
-    const [painelAberto, setPainelAberto] = useState(true);
+    const [painelAberto, setPainelAberto] = useState(false);
 
     useFocusEffect(useCallback(() => {
         focadaRef.current = true;
@@ -742,7 +805,7 @@ export default function Mapa() {
 
     // Segue o quadro realmente exibido, não a próxima posição bruta do GPS.
     // Limita comandos nativos e usa uma transição curta para acompanhar as curvas.
-    function seguirCamera(quadro: QuadroNavegacao, forcar = false, recentralizar = false) {
+    function seguirCamera(quadro: QuadroNavegacao, forcar = false, recentralizar = false, duracaoRetorno = DURACAO_RETORNO_CAMERA_MS) {
         if (!montadoRef.current || !focadaRef.current || !cameraRef.current || !acompanhamentoCameraRef.current) return;
         const agora = Date.now();
         if (!recentralizar && agora < retomadaCameraAteRef.current) return;
@@ -754,11 +817,12 @@ export default function Mapa() {
         ultimoQuadroCameraRef.current = quadro;
         cameraRef.current.setCamera({
             centerCoordinate: [quadro.posicao.longitude, quadro.posicao.latitude],
+            padding: PADDING_CAMERA_NAVEGACAO,
             heading: quadro.heading,
-            zoomLevel: 18,
+            zoomLevel: zoomNavegacaoRef.current,
             pitch: 65,
             animationMode: recentralizar ? 'easeTo' : 'linearTo',
-            animationDuration: recentralizar ? DURACAO_RETORNO_CAMERA_MS : INTERVALO_CAMERA_MS + 20,
+            animationDuration: recentralizar ? duracaoRetorno : INTERVALO_CAMERA_MS + 20,
         });
     }
 
@@ -777,6 +841,29 @@ export default function Mapa() {
         // acompanhamento, inclusive os disparados pelo último quadro do GPS.
         retomadaCameraAteRef.current = Date.now() + DURACAO_RETORNO_CAMERA_MS + INTERVALO_CAMERA_MS;
         if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true);
+    }
+
+    function ajustarZoom(delta: number) {
+        if (!cameraRef.current || !quadroVisualRef.current) return;
+
+        cancelarRetornoCamera();
+
+        zoomNavegacaoRef.current = Math.max(
+            13,
+            Math.min(20, zoomNavegacaoRef.current + delta)
+        );
+
+        acompanhamentoCameraRef.current = true;
+
+        retomadaCameraAteRef.current =
+            Date.now() + 450;
+
+        seguirCamera(
+            quadroVisualRef.current,
+            true,
+            true,
+            350
+        );
     }
 
     function agendarRetornoCamera() {
@@ -1030,12 +1117,18 @@ export default function Mapa() {
         if (!execucao || !parada || parada.chave !== chave) return;
         const ponto = rotaRef.current.find(p => p.chave === chave);
         if (!ponto) return;
+
+        const destinoVoltaManual =
+            execucao.privadaConfirmada &&
+            execucao.sentido === 'VOLTA' &&
+            ponto.tipo === 'DESTINO';
+
         confirmandoParadaRef.current = true;
         setConfirmandoParada(true); setFeedbackParada('');
         const leitura = ++leituraOperacaoRef.current;
         try {
             if (!onlineRef.current) throw new Error('Conecte-se para conferir a operação antes de concluir.');
-            if (!chegadaAtual(chegadaRef.current, chave, Date.now())) throw new Error('Aguardando chegada com GPS preciso e recente.');
+            if (!destinoVoltaManual && !chegadaAtual(chegadaRef.current, chave, Date.now())) throw new Error('Aguardando chegada com GPS preciso e recente.');
             setPainelOperacional(null);
             const painel = await lerPainelAtual(execucao);
             if (!montadoRef.current || !focadaRef.current || leitura !== leituraOperacaoRef.current ||
@@ -1050,7 +1143,7 @@ export default function Mapa() {
                 chaves: Array.from(visitadosRef.current)
             }, assinaturaRef.current, rotaRef.current, painel, sentidoPrivado, false);
             if (prefixo.size !== visitadosRef.current.size) throw new Error('Uma parada anterior voltou a ficar pendente. Atualize o controle da viagem.');
-            if (!onlineRef.current || !chegadaAtual(chegadaRef.current, chave, Date.now())) {
+            if (!onlineRef.current || (!destinoVoltaManual && !chegadaAtual(chegadaRef.current, chave, Date.now()))) {
                 throw new Error('A conexão ou a chegada mudou durante a consulta. Confira antes de concluir.');
             }
             const chaves = [...visitadosRef.current, chave];
@@ -1667,7 +1760,23 @@ export default function Mapa() {
         if (execucao.privadaConfirmada && execucao.sentido === 'IDA') {
             // Um único comando oficial, independente da navegação ou da qualidade do GPS.
             // O botão informa que embarcados desembarcam e pendentes não embarcaram.
-            await efetivarEncerramento(execucao);
+            Alert.alert(
+                'Encerrar viagem?',
+                'Confirme que todos os passageiros embarcados desembarcaram. Os que ainda aguardam serão registrados como não embarcaram.',
+                [
+                    {
+                        text: 'Continuar viagem',
+                        style: 'cancel',
+                    },
+                    {
+                        text: 'Encerrar viagem',
+                        style: 'destructive',
+                        onPress: () => {
+                            void efetivarEncerramento(execucao);
+                        },
+                    },
+                ]
+            );
             return;
         }
         Alert.alert('Encerrar Viagem', 'Você tem certeza de que deseja encerrar a rota atual?',
@@ -1705,7 +1814,7 @@ export default function Mapa() {
 
     const centroInicialCamera = useMemo<Coordenada | undefined>(() => garagem
         ? [garagem.longitude, garagem.latitude] : undefined, [garagem]);
-    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, centerCoordinate: centroInicialCamera }), [centroInicialCamera]);
+    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, padding: PADDING_CAMERA_NAVEGACAO, centerCoordinate: centroInicialCamera }), [centroInicialCamera]);
     const limiteVisual = paradasRef.current[0]?.indiceRota ?? indiceParadaVisualRef.current;
     const rotaFuturaGeoJSON = useMemo(() => linhaNavegacao(
         limiteVisual === null ? [] : coordenadasRota.slice(limiteVisual), 'rota-futura'
@@ -1776,50 +1885,120 @@ export default function Mapa() {
     const impedimento = destinoIda ? null
         : proximoPonto ? impedimentoConclusao(proximoPonto, painelOperacional,
             privada ? execucaoRef.current?.sentido : undefined) : null;
-    const podeConcluir = !!proximoPonto && chegadaAtual(chegada, proximoPonto.chave, Date.now()) && !impedimento && online;
+    const destinoVoltaManual =
+        privada &&
+        execucaoRef.current?.sentido === 'VOLTA' &&
+        proximoPonto?.tipo === 'DESTINO';
+
+    const podeConcluir =
+        !!proximoPonto &&
+        (destinoVoltaManual || chegadaAtual(chegada, proximoPonto.chave, Date.now())) &&
+        !impedimento &&
+        online;
+
+    const registroRodape = passageiroUnico
+        ? painelOperacional?.registros.find(r => r.alunoId === passageiroUnico.id)
+        : undefined;
+    const acaoParadaRodape = (() => {
+        if (!viagemAtiva || !proximoPonto || destinoIda) return undefined;
+        if (privada && passageiroUnico && registroRodape &&
+            (registroRodape.estado === 'AGUARDANDO' || (!idaPrivada && registroRodape.estado === 'EMBARCADO'))) {
+            return {
+                label: confirmandoParada ? 'Confirmando…' : idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
+                disabled: !online || confirmandoParada || finalizando,
+                onPress: () => void confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
+            };
+        }
+        if (podeConcluir && (!privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
+            return {
+                label: confirmandoParada ? 'Conferindo…' : 'Concluir parada',
+                disabled: !online || confirmandoParada || finalizando,
+                onPress: () => void registrarParadaVisitada(proximoPonto.chave),
+            };
+        }
+        return { label: 'Ver detalhes da parada', onPress: () => setPainelAberto(true) };
+    })();
 
     return (
         <View style={styles.fullScreenContainer}>
             <StatusBar
-                barStyle="light-content"
+                barStyle={mapaEscuro ? "light-content" : "dark-content"}
                 backgroundColor="transparent"
                 translucent
             />
 
-            <CabecalhoMapa
-                onBack={() =>
-                    router.replace('/(tabs)/home')
-                }
+            <PainelManobra
+                onBack={() => router.replace('/(tabs)/home')}
                 online={online}
                 direcaoAtual={direcaoAtual}
                 horarioAtual={horarioAtual}
-            />
-
-            <PainelManobra
                 manobraAtual={manobraAtual}
-                velocidadeAtual={velocidadeAtual}
             >
                 {(proximaParada || feedbackParada) && (
                     <View style={styles.paradaContainer}>
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={painelAberto ? 'Recolher detalhes da parada' : 'Expandir detalhes da parada'}
-                            accessibilityState={{ expanded: painelAberto }}
-                            onPress={() => setPainelAberto(valor => !valor)}
-                            activeOpacity={0.8}
-                            style={styles.paradaCabecalho}
-                        >
+                        <View style={styles.paradaCabecalho}>
                             <View style={styles.paradaIdentidade}>
-                                <Text style={styles.paradaRotulo}>{proximoPonto?.tipo === 'DESTINO' ? 'DESTINO FINAL' : 'PRÓXIMA PARADA'}</Text>
+                                <Text style={styles.paradaRotulo}>
+                                    {proximoPonto?.tipo === 'DESTINO'
+                                        ? 'Destino final'
+                                        : 'Próxima parada'}
+                                </Text>
+
                                 <Text style={styles.paradaTitulo} numberOfLines={2}>
                                     {proximaParada || 'Rota atualizada'}
                                 </Text>
                             </View>
-                            {paradasRestantes > 0 && <Text style={styles.paradaContagem}>{paradasRestantes} {paradasRestantes === 1 ? 'restante' : 'restantes'}</Text>}
-                            <Ionicons name={painelAberto ? 'chevron-up' : 'chevron-down'} size={18} color="#94A3B8" />
-                        </TouchableOpacity>
 
-                        {painelAberto && <ScrollView style={{ maxHeight: 148 }} contentContainerStyle={styles.paradaConteudo} nestedScrollEnabled>
+                            {paradasRestantes > 0 && (
+                                <Text style={styles.paradaContagem}>
+                                    {paradasRestantes} {paradasRestantes === 1
+                                        ? 'restante'
+                                        : 'restantes'}
+                                </Text>
+                            )}
+                        </View>
+
+
+                    </View>
+                )}
+                {(recalculandoRota || foraDaRota || erroNavegacao || erroRede) && (
+                    <View style={styles.avisoInline}>
+                        {recalculandoRota && <ActivityIndicator size="small" color={theme.colors.map.route} />}
+                        <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
+                            {recalculandoRota ? 'Recalculando rota...' : foraDaRota ? 'Fora da rota planejada. Recalculando automaticamente...' : erroNavegacao || erroRede}
+                        </Text>
+                    </View>
+                )}
+            </PainelManobra>
+
+            <Modal
+                visible={painelAberto}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPainelAberto(false)}
+            >
+                <View style={styles.detalhesOverlay}>
+                    <View style={styles.detalhesCard}>
+                        <View style={styles.detalhesCabecalho}>
+                            <Text style={styles.detalhesTitulo}>
+                                Detalhes da parada
+                            </Text>
+
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Fechar detalhes"
+                                style={styles.detalhesFechar}
+                                onPress={() => setPainelAberto(false)}
+                            >
+                                <Ionicons
+                                    name="close"
+                                    size={24}
+                                    color={theme.colors.map.text}
+                                />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={styles.paradaConteudo} nestedScrollEnabled>
                             {proximoPonto && <>
                                 {proximoPonto.passageiros.length > 1 && (
                                     <Text style={styles.paradaSecundario}>{proximoPonto.passageiros.length} passageiros</Text>
@@ -1827,7 +2006,7 @@ export default function Mapa() {
                                 {(!privada || !proximoPonto.passageiros.length) &&
                                     chegada?.chave === proximoPonto.chave &&
                                     chegadaAtual(chegada, proximoPonto.chave, Date.now()) && (
-                                    <Text style={[styles.paradaSecundario, { color: '#34D399' }]} accessibilityLiveRegion="polite">Chegou ao ponto</Text>
+                                    <Text style={[styles.paradaSecundario, { color: theme.colors.map.success }]} accessibilityLiveRegion="polite">Chegou ao ponto</Text>
                                 )}
 
                                 {proximoPonto.passageiros.map(p => {
@@ -1839,7 +2018,7 @@ export default function Mapa() {
                                     return <View key={p.id} style={styles.passageiroBloco}>
                                         {!nomeNoTitulo && <View style={styles.passageiroLinha}>
                                             <Text style={[styles.passageiroNome, { flex: 1 }]} numberOfLines={2}>{p.nome}</Text>
-                                            <Text style={[styles.paradaSecundario, resolvido && { color: '#34D399' }]}>{rotuloRegistro(registro)}</Text>
+                                            <Text style={[styles.paradaSecundario, resolvido && { color: theme.colors.map.success }]}>{rotuloRegistro(registro)}</Text>
                                         </View>}
                                         {privada && <View style={styles.paradaAcoes}>
                                             {acaoDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${acao}: ${p.nome}`}
@@ -1850,7 +2029,7 @@ export default function Mapa() {
                                             </TouchableOpacity>}
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Configurações: ${p.nome}`}
                                                 disabled={confirmandoParada} style={styles.paradaIconeBotao} onPress={abrirConfiguracoesPassageiros}>
-                                                <Ionicons name="settings-outline" size={20} color="#CBD5E1" />
+                                                <Ionicons name="settings-outline" size={20} color={theme.colors.map.text} />
                                             </TouchableOpacity>
                                         </View>}
                                     </View>;
@@ -1869,7 +2048,7 @@ export default function Mapa() {
                                         {((!privada && proximoPonto.passageiros.length > 0) || proximoPonto.tipo === 'DESTINO') &&
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={privada ? 'Configurações de passageiros' : 'Controle de embarque'}
                                                 disabled={confirmandoParada} style={[styles.paradaSecundarioBotao, { flex: 1 }]} onPress={abrirConfiguracoesPassageiros}>
-                                                <Ionicons name="settings-outline" size={18} color="#CBD5E1" />
+                                                <Ionicons name="settings-outline" size={18} color={theme.colors.map.text} />
                                                 <Text style={styles.paradaSecundarioTexto}>{privada ? 'Configurações' : 'Embarques'}</Text>
                                             </TouchableOpacity>}
                                         {!destinoIda && (!privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
@@ -1884,36 +2063,52 @@ export default function Mapa() {
                                 )}
                             </>}
                             {!!feedbackParada && <Text style={styles.paradaSecundario} accessibilityLiveRegion="polite">{feedbackParada}</Text>}
-                        </ScrollView>}
+                        </ScrollView>
                     </View>
-                )}
-                {(recalculandoRota || foraDaRota || erroNavegacao || erroRede) && (
-                    <View style={styles.avisoInline}>
-                        {recalculandoRota && <ActivityIndicator size="small" color="#38BDF8" />}
-                        <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
-                            {recalculandoRota ? 'Recalculando rota...' : foraDaRota ? 'Fora da rota planejada. Recalculando automaticamente...' : erroNavegacao || erroRede}
-                        </Text>
-                    </View>
-                )}
-            </PainelManobra>
+                </View>
+            </Modal>
 
             <MapboxGL.MapView
+                scaleBarEnabled={false}
                 style={styles.mapa}
-                styleURL={MapboxGL.StyleURL.Dark}
+                styleJSON={mapaEscuro ? ESTILO_NAVEGACAO_ESCURO : ESTILO_NAVEGACAO_CLARO}
                 logoEnabled={false}
                 attributionEnabled={false}
                 compassEnabled={false}
                 onCameraChanged={estado => {
                     if (estado.gestures.isGestureActive) {
                         cancelarRetornoCamera();
+
                         acompanhamentoCameraRef.current = false;
                         retomadaCameraAteRef.current = -Infinity;
+
+                        const zoom = estado.properties.zoom;
+
+                        if (Number.isFinite(zoom)) {
+                            zoomNavegacaoRef.current = Math.max(
+                                13,
+                                Math.min(20, zoom)
+                            );
+                        }
                     } else {
                         agendarRetornoCamera();
                     }
                 }}
                 onMapIdle={estado => {
-                    if (!estado.gestures.isGestureActive) agendarRetornoCamera();
+                    if (estado.gestures.isGestureActive) return;
+
+                    if (!acompanhamentoCameraRef.current) {
+                        const zoom = estado.properties.zoom;
+
+                        if (Number.isFinite(zoom)) {
+                            zoomNavegacaoRef.current = Math.max(
+                                13,
+                                Math.min(20, zoom)
+                            );
+                        }
+                    }
+
+                    agendarRetornoCamera();
                 }}
                 onDidFinishLoadingMap={() => {
                     if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true);
@@ -1927,7 +2122,7 @@ export default function Mapa() {
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
                 <MapboxGL.ShapeSource id="rotaFuturaSource" shape={rotaFuturaGeoJSON}>
                     <MapboxGL.LineLayer id="rotaFuturaLine" style={{
-                        lineColor: '#94A3B8', lineWidth: 5, lineCap: 'round',
+                        lineColor: theme.colors.map.futureRoute, lineEmissiveStrength: 1, lineWidth: 5, lineCap: 'round',
                         lineJoin: 'round', lineOpacity: 0.75,
                     }} />
                 </MapboxGL.ShapeSource>
@@ -1975,7 +2170,7 @@ export default function Mapa() {
                             circleRadius: 14,
                             circleColor: ['get', 'cor'],
                             circleStrokeWidth: 2,
-                            circleStrokeColor: '#0F172A',
+                            circleStrokeColor: theme.colors.map.surface,
                         }}
                     />
 
@@ -1995,22 +2190,34 @@ export default function Mapa() {
                 <MapboxGL.ShapeSource id="navegacaoVisualSource" shape={navegacaoGeoJSON}>
                     <MapboxGL.LineLayer id="rotaAtualCasing" belowLayerID="pontosOperacionaisCirculo"
                         filter={FILTRO_ROTA_ATUAL as any} style={{
-                            lineColor: '#075985', lineWidth: 10, lineCap: 'round',
+                            lineColor: theme.colors.map.routeCasing, lineEmissiveStrength: 1, lineWidth: 10, lineCap: 'round',
                             lineJoin: 'round', lineOpacity: 0.45,
                         }} />
                     <MapboxGL.LineLayer id="rotaAtualLine" belowLayerID="pontosOperacionaisCirculo"
                         filter={FILTRO_ROTA_ATUAL as any} style={{
-                            lineColor: '#00D2FF', lineWidth: 6, lineCap: 'round', lineJoin: 'round',
+                            lineColor: theme.colors.map.route, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round',
                         }} />
-                    <MapboxGL.SymbolLayer id="vanNavegacaoLayer" filter={FILTRO_VAN as any} style={{
-                        iconImage: 'bevansSeta', iconSize: 0.5, iconAnchor: 'center',
-                        iconRotate: ['get', 'heading'], iconRotationAlignment: 'map',
-                        iconPitchAlignment: 'viewport', iconAllowOverlap: true,
-                        iconIgnorePlacement: true, iconPadding: 0,
-                    }} />
+                    <MapboxGL.SymbolLayer
+                        id="vanNavegacaoLayer"
+                        filter={FILTRO_VAN as any}
+                        style={ESTILO_SETA_NAVEGACAO}
+                    />
                 </MapboxGL.ShapeSource>
             </MapboxGL.MapView>
             <ControlesViagem
+                velocidadeAtual={velocidadeAtual}
+                acaoPrincipal={acaoParadaRodape}
+                onConfigurarParada={
+                    viagemAtiva &&
+                    proximoPonto &&
+                    acaoParadaRodape?.label !== 'Ver detalhes da parada' &&
+                    (
+                        proximoPonto.passageiros.length > 0 ||
+                        proximoPonto.tipo === 'DESTINO'
+                    )
+                        ? abrirConfiguracoesPassageiros
+                        : undefined
+                }
                 distanciaRestante={distanciaRestante}
                 etaMinutos={etaMinutos}
                 viagemAtiva={viagemAtiva}
@@ -2019,23 +2226,25 @@ export default function Mapa() {
                 encerrando={finalizando}
                 desembarqueColetivo={idaPrivada}
                 onCentralizar={centralizarNaVan}
+                onZoomIn={() => ajustarZoom(0.5)}
+                onZoomOut={() => ajustarZoom(-0.5)}
             />
         </View>
     );
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    conclusaoOverlay: { flex: 1, padding: 20, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.65)' },
-    conclusaoCard: { padding: 18, borderRadius: 16, gap: 12, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#334155' },
-    conclusaoTitulo: { color: '#F8FAFC', fontSize: 19, fontWeight: '700' },
-    conclusaoTexto: { color: '#CBD5E1', fontSize: 14, lineHeight: 20 },
-    conclusaoInput: { color: '#F8FAFC', backgroundColor: '#0F172A', borderRadius: 10, borderWidth: 1, borderColor: '#475569', padding: 12, minHeight: 82, textAlignVertical: 'top' },
+    conclusaoOverlay: { flex: 1, padding: 20, justifyContent: 'center', backgroundColor: theme.colors.map.overlay },
+    conclusaoCard: { padding: 18, borderRadius: 16, gap: 12, backgroundColor: theme.colors.map.surface, borderWidth: 1, borderColor: theme.colors.map.border },
+    conclusaoTitulo: { color: theme.colors.map.text, fontSize: 19, fontWeight: '700' },
+    conclusaoTexto: { color: theme.colors.map.textLight, fontSize: 14, lineHeight: 20 },
+    conclusaoInput: { color: theme.colors.map.text, backgroundColor: theme.colors.map.input, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.map.border, padding: 12, minHeight: 82, textAlignVertical: 'top' },
     conclusaoBotao: { minHeight: 48, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' },
     conclusaoBotaoTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
     conclusaoVoltar: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     fullScreenContainer: {
         flex: 1,
-        backgroundColor: '#0F172A',
+        backgroundColor: theme.colors.map.background,
         padding: 0,
         margin: 0,
     },
@@ -2046,23 +2255,23 @@ const styles = themedStyles(() => StyleSheet.create({
 
     loadingContainer: {
         flex: 1,
-        backgroundColor: '#0F172A',
+        backgroundColor: theme.colors.map.background,
         justifyContent: 'center',
         alignItems: 'center',
     },
 
     loadingText: {
-        color: '#94A3B8',
+        color: theme.colors.map.textLight,
         marginTop: theme.spacing.sm,
         fontSize: theme.typography.size.small,
         fontWeight: '600',
     },
 
     markerPontoBox: {
-        backgroundColor: '#1E293B',
+        backgroundColor: theme.colors.map.surface,
         padding: 8,
         borderRadius: theme.borderRadius.pill,
-        borderColor: '#00D2FF',
+        borderColor: theme.colors.map.route,
         borderWidth: 2,
     },
 
@@ -2075,24 +2284,59 @@ const styles = themedStyles(() => StyleSheet.create({
         fontSize: 14,
     },
 
+    detalhesOverlay: {
+        flex: 1,
+        justifyContent: 'center',
+        padding: 20,
+        backgroundColor: theme.colors.map.overlay,
+    },
+
+    detalhesCard: {
+        backgroundColor: theme.colors.map.surface,
+        borderRadius: 20,
+        padding: 16,
+        gap: 12,
+        maxHeight: '80%',
+    },
+
+    detalhesCabecalho: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+
+    detalhesTitulo: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: theme.colors.map.text,
+        flex: 1,
+    },
+
+    detalhesFechar: {
+        width: 44,
+        height: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+
     paradaContainer: { gap: 4 },
     paradaCabecalho: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
     paradaIdentidade: { flex: 1, gap: 2 },
-    paradaRotulo: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-    paradaTitulo: { color: '#F8FAFC', fontSize: 16, fontWeight: '800', lineHeight: 20 },
-    paradaContagem: { color: '#94A3B8', fontSize: 11, fontWeight: '600' },
+    paradaRotulo: { color: theme.colors.map.textLight, fontSize: 11, fontWeight: '500' },
+    paradaTitulo: { color: theme.colors.map.text, fontSize: 16, fontWeight: '600', lineHeight: 21 },
+    paradaContagem: { color: theme.colors.map.textLight, fontSize: 12, fontWeight: '500' },
     paradaConteudo: { gap: 6, paddingBottom: 1 },
-    paradaSecundario: { fontSize: 12, lineHeight: 16, color: '#A5B4C7', fontWeight: '500' },
+    paradaSecundario: { fontSize: 13, lineHeight: 18, color: theme.colors.map.textLight, fontWeight: '400' },
     passageiroBloco: { gap: 4 },
     passageiroLinha: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-    passageiroNome: { color: '#F8FAFC', fontSize: 15, fontWeight: '700' },
-    paradaIconeBotao: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#26374B' },
-    paradaPrimario: { backgroundColor: '#00D2FF', minHeight: 44, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' },
-    paradaPrimarioTexto: { color: '#082F49', fontSize: 14, fontWeight: '800', textAlign: 'center' },
+    passageiroNome: { color: theme.colors.map.text, fontSize: 14, fontWeight: '600' },
+    paradaIconeBotao: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.map.input },
+    paradaPrimario: { backgroundColor: theme.colors.map.action, minHeight: 46, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' },
+    paradaPrimarioTexto: { color: theme.colors.map.actionText, fontSize: 14, fontWeight: '600', textAlign: 'center' },
     paradaDesabilitado: { opacity: 0.45 },
     paradaAcoes: { flexDirection: 'row', gap: 8 },
-    paradaSecundarioBotao: { minHeight: 46, paddingHorizontal: 8, gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#26374B', borderRadius: 12 },
-    paradaSecundarioTexto: { color: '#E2E8F0', fontSize: 12, fontWeight: '700' },
-    paradaAviso: { flexShrink: 1, color: '#FBBF24', fontSize: 12, lineHeight: 16, fontWeight: '600' },
+    paradaSecundarioBotao: { minHeight: 46, paddingHorizontal: 8, gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.map.input, borderRadius: 10 },
+    paradaSecundarioTexto: { color: theme.colors.map.text, fontSize: 12, fontWeight: '600' },
+    paradaAviso: { flexShrink: 1, color: theme.colors.map.warning, fontSize: 12, lineHeight: 16, fontWeight: '600' },
     avisoInline: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
 }));
