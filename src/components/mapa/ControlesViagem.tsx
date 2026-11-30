@@ -12,6 +12,8 @@ type ControlesViagemProps = {
     viagemAtiva: boolean;
     onIniciarViagem: () => void;
     onEncerrarViagem: () => void;
+    encerrando?: boolean;
+    desembarqueColetivo?: boolean;
     onCentralizar?: () => void;
 };
 
@@ -21,6 +23,8 @@ export function ControlesViagem({
     viagemAtiva,
     onIniciarViagem,
     onEncerrarViagem,
+    encerrando = false,
+    desembarqueColetivo = false,
     onCentralizar,
 }: ControlesViagemProps) {
     useThemeRevision();
@@ -51,9 +55,15 @@ export function ControlesViagem({
                         <Text style={styles.textoBotaoIniciar}>INICIAR ROTA DE TRANSPORTE</Text>
                     </TouchableOpacity>
                 ) : (
-                    <TouchableOpacity style={styles.botaoEncerrar} onPress={onEncerrarViagem} activeOpacity={0.8}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={desembarqueColetivo ? 'Encerrar viagem e confirmar desembarques' : 'Encerrar viagem'}
+                        accessibilityHint={desembarqueColetivo ? 'Use após todos os passageiros terem saído da van na faculdade.' : undefined}
+                        accessibilityState={{ disabled: encerrando, busy: encerrando }} disabled={encerrando}
+                        style={[styles.botaoEncerrar, encerrando && { opacity: 0.55 }]} onPress={onEncerrarViagem} activeOpacity={0.8}>
                         <Ionicons name="stop" size={20} color="#FFFFFF" style={styles.iconeBotao} />
-                        <Text style={styles.textoBotaoEncerrar}>ENCERRAR VIAGEM</Text>
+                        <View style={styles.textosEncerrar}>
+                            <Text style={styles.textoBotaoEncerrar}>{encerrando ? 'ENCERRANDO…' : 'ENCERRAR VIAGEM'}</Text>
+                            {desembarqueColetivo && !encerrando && <Text style={styles.textoDesembarques}>Confirma todos os desembarques na chegada</Text>}
+                        </View>
                     </TouchableOpacity>
                 )}
             </View>
@@ -140,7 +150,10 @@ const styles = themedStyles(() => StyleSheet.create({
         fontSize: 15,
         letterSpacing: 0.5,
     },
+    textosEncerrar: { flexShrink: 1, alignItems: 'center' },
+    textoDesembarques: { color: '#FFFFFF', fontSize: 12, textAlign: 'center', marginTop: 2 },
     textoBotaoEncerrar: {
+        textAlign: 'center',
         color: '#FFFFFF',
         fontWeight: '900',
         fontSize: 16,
