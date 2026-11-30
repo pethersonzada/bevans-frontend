@@ -1957,8 +1957,9 @@ export default function Mapa() {
                                 </Text>
                             )}
                         </View>
-
-
+                        {!!feedbackParada && !painelAberto && (
+                            <Text style={styles.paradaSecundario} accessibilityLiveRegion="polite">{feedbackParada}</Text>
+                        )}
                     </View>
                 )}
                 {(recalculandoRota || foraDaRota || erroNavegacao || erroRede) && (
