@@ -6,11 +6,13 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     let raf = null;
     const camera = { setCamera: options => cameras.push(options) };
     let cursor = 0, effects = [], location, now = 100000, network, poll, focusTask, focusCleanup, appStateListener;
+    let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
+    const diagnosticosGps = [], enviosGps = [], watchers = [];
     let ultimoPonto = { latitude: -8.6, longitude: -35.6 }, inscricoesGps = 0, remocoesGps = 0;
     let painelStatus = 200, confirmacaoStatus = 200, statusViagemId = viagemId;
     const timers = new Map(); let nextTimer = 0;
@@ -43,6 +45,10 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
                 waypoints: (incomplete ? coords.slice(1) : coords).map(location => ({ location })) });
         }
         assert.equal(options.headers.get('Authorization'), 'Bearer token-teste');
+        if (url.endsWith(`/viagens/${viagemId}/localizacao`) && options.method === 'PUT') {
+            enviosGps.push(JSON.parse(options.body));
+            return Response.json({ estado: gpsApiStatus === 200 ? 'ATUALIZADA' : 'INDISPONIVEL' }, { status: gpsApiStatus ?? 200 });
+        }
         if (url.endsWith('/rotas-publicas/minhas')) return Response.json([{id:999,turmaId:7}]);
         if (url.endsWith('/turmas/motorista/driver')) return Response.json([{ id: 7, origemLatitude: 0, origemLongitude: 0, destinoLatitude: 0, destinoLongitude: 0 }]);
         if (url.endsWith('/rota/status-atual?turmaId=7')) return Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos });
@@ -98,9 +104,43 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         const expand = value => Array.isArray(value) ? value.map(expand) : expandControls(value);
         return { ...tree, props: { ...tree.props, children: expand(children) } };
     };
+    const relogio = {
+        Date: class extends Date { static now() { return now; } },
+        performance: { now: () => now },
+        setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, at: now + ms }); return id; },
+        clearTimeout: id => timers.delete(id),
+    };
+    const AppState = { get currentState() { return estadoApp; }, addEventListener: (_, fn) => {
+        appStateListener = fn; return { remove() {} };
+    } };
+    const permissao = { granted: !gpsBloqueado, canAskAgain: false, android: { accuracy: gpsBloqueado ? 'none' : 'fine' } };
+    const expoLocation = {
+        Accuracy: { BestForNavigation: 2, High: 3, Balanced: 4 },
+        getForegroundPermissionsAsync: async () => gpsNativo.permission?.() ?? permissao,
+        requestForegroundPermissionsAsync: async () => { pedidosGps++; return gpsNativo.request?.() ?? permissao; },
+        hasServicesEnabledAsync: async () => gpsNativo.services?.() ?? true,
+        getCurrentPositionAsync: async options => {
+            leiturasAtuais++;
+            if (gpsNativo.current) return gpsNativo.current(now, options);
+            throw new Error('Sem leitura nativa');
+        },
+        getLastKnownPositionAsync: async () => gpsNativo.cache?.(now) ?? null,
+        watchPositionAsync: async (options, fn, error) => {
+            location = fn;
+            inscricoesGps++;
+            watchers.push({ fn, error, options });
+            if (primeiraAmostra && inscricoesGps === 1) fn({ coords: { ...ultimoPonto, accuracy: 5, speed: 0 }, timestamp: now });
+            await gpsNativo.watch?.(inscricoesGps);
+            return { remove() { remocoesGps++; } };
+        },
+    };
+    const gpsModule = load('src/services/navigationLocation.ts', {
+        'react-native': { AppState, Platform: { OS: 'android' } }, 'expo-location': expoLocation, './motorNavegacao': motor,
+    }, relogio);
+    const viagens = load('src/services/viagens.ts', { '../config/api': api }, relogio);
     const module = load('src/app/mapa.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-        'react-native': { AppState: { currentState: 'active', addEventListener: (_, fn) => { appStateListener = fn; return { remove() {} }; } }, View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, StyleSheet: { create: x => x } },
+        'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, StyleSheet: { create: x => x } },
         '@expo/vector-icons': { Ionicons: 'Icon' },
         '@react-native-async-storage/async-storage': { __esModule: true, default: {
             getItem: async k => storage.get(k) ?? null, setItem: async (k, v) => { if (storageFailure && k.includes('visitadas')) throw Error('Falha ao salvar conclusão'); storage.set(k, v); }, removeItem: async k => { storage.delete(k); }, multiRemove: async keys => { keys.forEach(k => storage.delete(k)); },
@@ -109,12 +149,6 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '@rnmapbox/maps': { __esModule: true, default: { setAccessToken() {}, StyleURL: { Dark: 'dark' }, MapView: 'Map', Camera: 'Camera', ShapeSource: 'Shape', CircleLayer: 'Circle', SymbolLayer: 'Symbol', PointAnnotation: 'Annotation', LineLayer: 'Line', Images: 'Images' } },
         '../../assets/images/seta-navegacao.png': 1,
         '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
-        'expo-location': { Accuracy: { BestForNavigation: 2 }, watchPositionAsync: async (_, fn) => {
-            location = fn;
-            inscricoesGps++;
-            if (primeiraAmostra && inscricoesGps === 1) fn({ coords: { ...ultimoPonto, accuracy: 5, speed: 0 }, timestamp: now });
-            return { remove() { remocoesGps++; } };
-        } },
         'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace() {}, push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
         'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
         '../contexts/AppAlertContext': { useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
@@ -122,23 +156,25 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../config/config': { API_URL: 'https://api.test' }, '../config/api': api,
         '../components/AsyncState': { AsyncState: 'AsyncState' },
         '../components/AppModal': { AppModal: 'Modal' },
-        '../services/navigationLocation': { ensureNavigationLocation: async () => { if(gpsBloqueado)throw Error('GPS indisponível');return true; }, NavigationLocationError: class extends Error {} },
-        '../services/viagens': { ...load('src/services/viagens.ts', { '../config/api': api }), encerrarViagemConferida: async () => {} },
+        '../services/navigationLocation': gpsModule,
+        '../services/viagens': { ...viagens, encerrarViagemConferida: async () => {} },
         '../services/direcoesNavegacao': load('src/services/direcoesNavegacao.ts', {
             './geometriaNavegacao': geo, './roteiroNavegacao': r,
         }, { fetch: request }),
         '../services/geometriaNavegacao': geo, '../services/motorNavegacao': motor,
-        '../services/diagnosticoNavegacao': { medirNavegacao() {} },
+        '../services/diagnosticoNavegacao': { medirNavegacao: (...evento) => diagnosticosGps.push(evento) },
         '../services/roteiroNavegacao': r, '../services/roteiroOperacional': service,
         '../services/conclusaoParada': conclusao, '../services/operacoes': operacoes,
         '../hooks/useFocusedPolling': { useFocusedPolling: task => { poll = task; } },
-        '../services/telemetria': { createPositionSender: () => ({ send: async () => false, cancel() {} }) },
+        '../services/telemetria': gpsApiStatus !== undefined
+            ? load('src/services/telemetria.ts', { './viagens': viagens }, relogio)
+            : { createPositionSender: () => ({ send: async () => false, cancel() {} }) },
         '../styles/theme': load('src/styles/theme.ts'),
         '../components/mapa/CabecalhoMapa': { CabecalhoMapa: 'Header' },
         '../components/mapa/ControlesViagem': { ControlesViagem: 'Controls' },
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
-        Date: class extends Date { static now() { return now; } }, setTimeout: (fn, ms) => { const id = ++nextTimer; timers.set(id, { fn, at: now + ms }); return id; }, clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
+        ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
     const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
     const detalhes = () => { const tela = render(); const abrir = nodes(tela).find(n => n.props.accessibilityLabel === 'Ver detalhes da parada'); if (!nodes(tela).some(n => n.type === 'Modal') && abrir) { abrir.props.onPress(); return render(); } return tela; };
     const botaoConclusao = () => { const tela = render(); return nodes(tela).find(n => n.props.accessibilityLabel === 'Concluir parada') || nodes(detalhes()).find(n => n.props.accessibilityLabel === 'Concluir parada'); };
@@ -151,7 +187,8 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         location({ coords: { ...p, accuracy, speed, heading }, timestamp: timestamp ?? now });
     };
     return { storage, requests, direcoes, alerts, paths, official, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
-        appState: value => appStateListener(value), gps: () => ({ inscricoesGps, remocoesGps }),
+        appState: value => { estadoApp = value; appStateListener(value); },
+        gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps }),
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },

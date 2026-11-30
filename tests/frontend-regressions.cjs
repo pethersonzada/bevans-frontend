@@ -1179,37 +1179,40 @@ test('in-app alert honors noncancelable back and removes all messages belonging 
     assert.equal(elements(h.render()).some(node => node.props?.children === 'Required'), false);
 });
 
-function navigationLocationHarness({ permission = { status: 'granted' }, enabled = false, accept = true, active = () => true } = {}) {
-    let prompts = 0, requests = 0;
+function navigationLocationHarness({ before, permission = { granted: true }, enabled = true, active = () => true } = {}) {
+    let requests = 0, reads = 0;
     const module = load('src/services/navigationLocation.ts', {
         'react-native': { Platform: { OS: 'android' } },
+        './motorNavegacao': {},
         'expo-location': {
+            getForegroundPermissionsAsync: async () => { reads++; return before ?? permission; },
             requestForegroundPermissionsAsync: async () => { requests++; return permission; },
             hasServicesEnabledAsync: async () => enabled,
-            enableNetworkProviderAsync: async () => { prompts++; if (!accept) throw new Error('cancel'); enabled = true; },
         },
     });
-    return { run: () => module.ensureNavigationLocation(active), prompts: () => prompts, requests: () => requests };
+    return { run: (ask = true) => module.ensureNavigationLocation(active, ask), counts: () => [reads, requests] };
 }
 
-test('navigation requests permission and offers Android location activation before continuing', async () => {
-    const h = navigationLocationHarness();
-    assert.equal(await h.run(), true);
-    assert.equal(h.requests(), 1);
-    assert.equal(h.prompts(), 1);
+test('localização solicita as permissões na primeira autorização e distingue precisão aproximada', async () => {
+    const h = navigationLocationHarness({
+        before: { granted: false, canAskAgain: true },
+        permission: { granted: true, android: { accuracy: 'coarse' } },
+    });
+    assert.equal(await h.run(), 'aproximada');
+    assert.deepEqual(h.counts(), [1, 1]);
 });
 
-test('navigation distinguishes blocked permission, rejected activation and a detached screen', async () => {
-    const blocked = navigationLocationHarness({ permission: { status: 'denied', canAskAgain: false } });
+test('localização distingue bloqueio, recusa, serviços desligados e tela desmontada', async () => {
+    const blocked = navigationLocationHarness({ permission: { granted: false, canAskAgain: false } });
     await assert.rejects(blocked.run(), error => error.reason === 'blocked');
-    assert.equal(blocked.prompts(), 0);
-    const denied = navigationLocationHarness({ permission: { status: 'denied', canAskAgain: true } });
-    await assert.rejects(denied.run(), error => error.reason === 'denied');
-    const cancelled = navigationLocationHarness({ accept: false });
-    await assert.rejects(cancelled.run(), error => error.reason === 'services');
+    assert.deepEqual(blocked.counts(), [1, 0]);
+    const denied = navigationLocationHarness({ permission: { granted: false, canAskAgain: true } });
+    await assert.rejects(denied.run(false), error => error.reason === 'denied');
+    assert.deepEqual(denied.counts(), [1, 0]);
+    await assert.rejects(navigationLocationHarness({ enabled: false }).run(), error => error.reason === 'services');
     const detached = navigationLocationHarness({ active: () => false });
-    assert.equal(await detached.run(), false);
-    assert.equal(detached.prompts(), 0);
+    assert.equal(await detached.run(), null);
+    assert.deepEqual(detached.counts(), [0, 0]);
 });
 
 
