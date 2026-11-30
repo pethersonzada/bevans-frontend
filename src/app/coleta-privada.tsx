@@ -139,7 +139,9 @@ export function ColetaEditor({ data, motorista, guard, bloqueado, ativa, erroCon
     const ida = data.sentido === 'IDA';
     const pontos = motorista ? paradas : data.paradas;
     const modoVisivel = motorista ? modo : data.modo;
-    const paradasValidas = paradas.length > 0 && paradas.length <= 50 && paradas.every(p => p.nome.trim() && p.nome.trim().length <= 120);
+    const paradasValidas = paradas.length > 0 && paradas.length <= 50 && paradas.every(p =>
+        p.nome.trim() && p.nome.trim().length <= 120 && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) &&
+        Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180 && (p.latitude !== 0 || p.longitude !== 0));
 
     async function run(task: () => Promise<unknown>) {
         if (pending.current || atual.current.travado) return;
@@ -158,7 +160,7 @@ export function ColetaEditor({ data, motorista, guard, bloqueado, ativa, erroCon
         setEditor({ indice: i, nome: p?.nome ?? '', ponto: p ?? null, mapa: i === null });
     }
     function aplicarEditor() {
-        if (travado || !editor?.ponto || !editor.nome.trim()) return;
+        if (travado || !editor?.ponto || !editor.nome.trim() || editor.nome.trim().length > 120) return;
         const p = { ...editor.ponto, nome: editor.nome.trim() };
         if (editor.indice === null) setParadas(lista => [...lista, { ...p, id: null, horario: null }]);
         else setParadas(lista => lista.map((v, i) => i === editor.indice ? { ...v, ...p } : v));
@@ -209,8 +211,7 @@ export function ColetaEditor({ data, motorista, guard, bloqueado, ativa, erroCon
                 {motorista ? <Text style={styles.caption}>Nenhuma parada fixa precisa ser cadastrada.</Text> :
                     <Pressable accessibilityRole="button" onPress={() => router.push('/gerenciar-enderecos')} style={styles.textAction}><Text style={styles.link}>Gerenciar meus endereços</Text><Ionicons name="chevron-forward" size={18} color={theme.colors.primary} /></Pressable>}
             </View> : <View style={styles.section}>
-                <View style={styles.row}><View style={styles.flex}><Text style={styles.heading}>{motorista ? 'Paradas do trajeto' : 'Escolha sua parada'}</Text><Text style={styles.caption}>{pontos.length} {pontos.length === 1 ? 'parada' : 'paradas'} · {ida ? 'Ida' : 'Volta'}</Text></View>
-                    {motorista && <IconAction icon="add-circle-outline" label="Adicionar parada" onPress={() => abrirEditor(null)} disabled={travado || pontos.length >= 50} />}</View>
+                <View style={styles.row}><View style={styles.flex}><Text style={styles.heading}>{motorista ? 'Paradas do trajeto' : 'Escolha sua parada'}</Text><Text style={styles.caption}>{pontos.length} {pontos.length === 1 ? 'parada' : 'paradas'} · {ida ? 'Ida' : 'Volta'}</Text></View></View>
                 {pontos.length > 0 && <View style={styles.mapFrame}><MapaPreviaPublica pontos={pontos.map(p => ({ ...p, paradaId: p.id, tipo: ida ? 'COLETA' : 'DESEMBARQUE' }))} /></View>}
                 {!motorista && <View style={styles.suggestion}><Text style={styles.label}>Sugerir a parada mais próxima</Text><Text style={styles.caption}>Escolha um endereço para comparar as distâncias em linha reta.</Text>
                     {!!erroEnderecos ? <AsyncState message={erroEnderecos} onRetry={recarregarEnderecos} /> : enderecos.map(e => <Pressable key={e.id} accessibilityRole="radio" accessibilityState={{ checked: enderecoConsulta === String(e.id) }}
@@ -240,7 +241,7 @@ export function ColetaEditor({ data, motorista, guard, bloqueado, ativa, erroCon
         </ScrollView>
 
         {motorista && <View style={styles.footer}>
-            <Text style={styles.caption}>{dirty ? 'Alterações não salvas neste sentido' : 'Configuração atualizada'}</Text>
+            <Text style={styles.caption}>{mudouVersao ? 'Versão desatualizada' : dirty ? 'Alterações não salvas neste sentido' : 'Nenhuma alteração pendente'}</Text>
             <MainButton title={busy ? 'Salvando…' : 'Salvar configuração'} icon="checkmark" onPress={salvar} busy={busy} disabled={travado || !dirty || (modo === 'PARADAS_DEFINIDAS' && !paradasValidas)} />
         </View>}
 
