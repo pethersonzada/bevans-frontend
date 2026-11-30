@@ -1,23 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
-
-// Executa as funções reais do mapa, isolando somente a interface nativa.
-const arquivo = process.argv[2] && process.argv[2].endsWith('.txt')
-    ? process.argv[2] : path.join(__dirname, '..', 'src', 'app', 'mapa.tsx');
-const source = fs.readFileSync(arquivo, 'utf8');
-const ast = ts.createSourceFile('mapa.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-assert.equal(ast.parseDiagnostics.length, 0, 'O mapa deve ter sintaxe válida');
-const nomes = new Set(['distanciaMetros', 'projetarNoSegmento', 'medirRota', 'metrosProjetados', 'quadroNaRota', 'coordenadasRestantesDoTrecho', 'interpolarHeading']);
-const funcoes = ast.statements.filter(n => ts.isFunctionDeclaration(n) && nomes.has(n.name?.text));
-assert.equal(funcoes.length, nomes.size);
-const codigo = funcoes.map(n => n.getText(ast)).join('\n') + '\nexports.api = {' + [...nomes].join(',') + '};';
-const contexto = { exports: {} };
-vm.runInNewContext(ts.transpileModule(codigo, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText, contexto);
-const { medirRota, quadroNaRota, coordenadasRestantesDoTrecho, metrosProjetados, projetarNoSegmento, interpolarHeading } = contexto.exports.api;
+const { load } = require('./helpers/roteiro.cjs');
+const { medirRota, quadroNaRota, coordenadasRestantesDoTrecho, metrosProjetados, projetarNoSegmento,
+    interpolarHeading } = load('src/services/geometriaNavegacao.ts');
 const quase = (x, y, delta = 1e-9) => assert.ok(Math.abs(x-y) <= delta, `${x} != ${y}`);
 const pontoIgual = (c, p) => { quase(c[0], p.longitude); quase(c[1], p.latitude); };
 const coords = [[-35.1,-8.2],[-35.09,-8.2],[-35.09,-8.19],[-35.08,-8.19]];
@@ -72,16 +57,11 @@ test('GPS projetado usa a fração real do segmento e heading cruza norte pelo c
     quase(interpolarHeading(350,10,.5),0);
 });
 
-test('orientação gira gradualmente na esquina, sem deslocar a seta da linha', () => {
+test('interpolação na esquina preserva o rumo físico fornecido, mesmo se contrário à geometria', () => {
     const m = medirRota(coords), esquina = m.acumuladas[1];
-    const quadros = [-16,-8,-4,0,4,8,16].map(d => quadroNaRota(m, esquina+d,90));
-    assert.ok(quadros[0].heading > 85);
-    assert.ok(quadros[3].heading > 35 && quadros[3].heading < 55);
-    assert.ok(quadros.at(-1).heading < 5);
-    for(let i=1;i<quadros.length;i++) {
-        const anterior=quadros[i-1].heading, atual=quadros[i].heading;
-        const delta=((atual-anterior+540)%360)-180;
-        assert.ok(delta <= 0.1 && delta > -45, `Rotação descontínua: ${anterior} -> ${atual}`);
+    const quadros = [-8, 0, 8].map(d => quadroNaRota(m, esquina + d, 270));
+    for (const quadro of quadros) {
+        assert.equal(quadro.heading, 270);
+        pontoIgual(coordenadasRestantesDoTrecho(coords, quadro.progresso, 2)[0], quadro.posicao);
     }
-    for (const q of quadros) pontoIgual(coordenadasRestantesDoTrecho(coords,q.progresso,2)[0],q.posicao);
 });

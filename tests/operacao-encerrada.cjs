@@ -7,7 +7,7 @@ test('rastreamento avisa encerramento oficial, sem confundir GPS ausente ou leit
  let load,ended=0,state='SEM_LOCALIZACAO';
  const h=harness('src/components/RastreamentoViagem.tsx',{
   resources:(key,fn)=>{if(key)load=fn;return {data:null,error:''};},
-  extras:{'expo-router/react-navigation':{useIsFocused:()=>false},'../hooks/useFocusedPolling':{useFocusedPolling(){}},'../services/rastreamento':{consultarGps:async()=>({estado:state}),posicaoRecente:()=>null}},
+  extras:{'expo-router/react-navigation':{useIsFocused:()=>false},'../hooks/useCompartilhamentoGps':{useCompartilhamentoGps(){}},'../services/rastreamento':{consultarGps:async()=>({estado:state}),posicaoRecente:()=>null}},
  });
  h.render('RastreamentoViagem',{tipo:'VIAGEM',id:'76',motorista:false,onFinalizada:()=>ended++});
  await load(new AbortController().signal);assert.equal(ended,0);
@@ -84,7 +84,7 @@ test('controle do motorista observa encerramento sem exibir GPS ou publicar loca
  let consulta,ended=0,publicacao;
  const h=harness('src/components/RastreamentoViagem.tsx',{
   resources:(key,fn)=>{if(key)consulta=fn;return {data:{estado:'ATUALIZADA'},error:''};},
-  extras:{'expo-router/react-navigation':{useIsFocused:()=>true},'../hooks/useFocusedPolling':{useFocusedPolling(_fn,_interval,key){publicacao=key;}},'../services/rastreamento':{consultarGps:async()=>({estado:'FINALIZADA'}),posicaoRecente:()=>assert.fail('Não deve renderizar mapa'),publicarGps:()=>assert.fail('Não deve publicar GPS')}},
+  extras:{'expo-router/react-navigation':{useIsFocused:()=>true},'../hooks/useCompartilhamentoGps':{useCompartilhamentoGps(_tipo,_id,ativo){publicacao=ativo;}},'../services/rastreamento':{consultarGps:async()=>({estado:'FINALIZADA'}),posicaoRecente:()=>assert.fail('Não deve renderizar mapa'),publicarGps:()=>assert.fail('Não deve publicar GPS')}},
  });
  const props={tipo:'VIAGEM',id:'76',motorista:true,somenteEstado:true,onFinalizada:()=>ended++};
  assert.equal(h.render('RastreamentoViagem',props),null);
