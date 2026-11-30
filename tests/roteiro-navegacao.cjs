@@ -93,12 +93,15 @@ test('restaura apenas visitas contíguas do snapshot correto, incluindo parada v
     }
 });
 
-test('limite Mapbox bloqueia explicitamente sem cortar pontos obrigatórios', () => {
+test('divide waypoints em trechos com sobreposição sem cortar pontos obrigatórios', () => {
     const pontos = Array.from({ length: 24 }, (_, i) => ({ ...ponto('PARADA', String(i), -8, -35, i + 1), chave: String(i) }));
     assert.equal(r.pontosParaDirecoes(gps, pontos).length, 25);
     pontos.push({ ...pontos[0], chave: '25' });
     const antes = JSON.stringify(pontos);
-    assert.throws(() => r.pontosParaDirecoes(gps, pontos), /26 pontos.*limite de 25.*Nenhum ponto obrigatório/);
+    const todos=r.pontosParaDirecoes(gps,pontos);
+    const trechos=r.dividirPontosParaDirecoes(todos);
+    assert.deepEqual(plain(trechos.map(t=>t.length)),[25,2]);
+    assert.deepEqual(plain(trechos.flatMap((t,i)=>i?t.slice(1):t)),plain(todos));
     assert.equal(JSON.stringify(pontos), antes);
 });
 

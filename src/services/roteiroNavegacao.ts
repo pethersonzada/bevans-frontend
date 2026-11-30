@@ -76,11 +76,17 @@ export const LIMITE_WAYPOINTS_MAPBOX = 25;
 export function pontosParaDirecoes(posicao: CoordenadaRoteiro, pendentes: PontoNavegacao[]): CoordenadaRoteiro[] {
     validarPontoRoteiro(posicao);
     pendentes.forEach(validarPontoRoteiro);
-    const pontos = [posicao, ...pendentes];
-    if (pontos.length > LIMITE_WAYPOINTS_MAPBOX) throw new Error(
-        `Rota com ${pontos.length} pontos excede o limite de ${LIMITE_WAYPOINTS_MAPBOX} do Mapbox. Nenhum ponto obrigatório foi removido. Navegação indisponível.`
-    );
-    return pontos;
+    return [posicao, ...pendentes];
+}
+
+// Compartilha somente o último ponto de cada trecho com o início do seguinte.
+export function dividirPontosParaDirecoes(pontos: CoordenadaRoteiro[]): CoordenadaRoteiro[][] {
+    if (pontos.length < 2) throw new Error('São necessários dois pontos para navegar.');
+    pontos.forEach(validarPontoRoteiro);
+    const trechos: CoordenadaRoteiro[][] = [];
+    for (let inicio=0; inicio<pontos.length-1; inicio+=LIMITE_WAYPOINTS_MAPBOX-1)
+        trechos.push(pontos.slice(inicio,inicio+LIMITE_WAYPOINTS_MAPBOX));
+    return trechos;
 }
 
 export function validarRespostaDirecoes(dados: any, quantidade: number): void {

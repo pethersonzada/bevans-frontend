@@ -696,9 +696,9 @@ test('trip requests send only the backend contract and distinguish 400 from conf
         apiFetch: async (path, options) => { calls.push({ path, ...options }); return new Response('{}', { status }); },
     } }, { URLSearchParams });
     await service.iniciarViagem(7, 'IDA');
-    await service.encerrarViagem(7);
+    await service.encerrarViagem(7, 11);
     assert.deepEqual(JSON.parse(calls[0].body), { turmaId: 7, sentido: 'IDA', modalidade: 'PRIVADA' });
-    assert.equal(calls[1].path, '/rota/encerrar?turmaId=7');
+    assert.equal(calls[1].path, '/rota/encerrar?turmaId=7&viagemId=11');
     assert.equal(calls[1].body, undefined);
     status = 400;
     await assert.rejects(service.iniciarViagem(7, 'IDA'), error => error.status === 400);
@@ -718,7 +718,7 @@ test('restart never starts a trip if ending the previous one failed', async () =
         apiFetch: async path => { paths.push(path); return new Response('{}', { status: 503 }); },
     } });
     await assert.rejects(service.reiniciarViagem(7, 'VOLTA', 11), error => error.etapa === 'encerrar');
-    assert.deepEqual(paths, ['/rota/encerrar?turmaId=7']);
+    assert.deepEqual(paths, ['/rota/encerrar?turmaId=7&viagemId=11']);
 });
 
 test('telemetry skips offline, inactive, missing turma and another account, without replaying old points', async () => {

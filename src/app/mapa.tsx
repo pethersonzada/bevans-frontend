@@ -32,10 +32,10 @@ import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConcl
 import { validCoordinates } from '../services/location';
 import { ensureNavigationLocation, NavigationLocationError } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, LIMITE_WAYPOINTS_MAPBOX, pontosParaDirecoes, validarRespostaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, dividirPontosParaDirecoes, LIMITE_WAYPOINTS_MAPBOX, pontosParaDirecoes, validarRespostaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
-import { encerrarViagemConferida } from '../services/viagens';
+import { concluirIdaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
 
 import { CabecalhoMapa } from '../components/mapa/CabecalhoMapa';
@@ -589,9 +589,31 @@ export default function Mapa() {
         indicesWaypoints: number[];
     }> {
         if (pontos.length > LIMITE_WAYPOINTS_MAPBOX) {
-            throw new Error(
-                `Limite de ${LIMITE_WAYPOINTS_MAPBOX} pontos excedido (${pontos.length} fornecidos)`
-            );
+            const coordenadas: Coordenada[] = [], manobras: Manobra[] = [], pontosAjustados: LatLng[] = [], indicesWaypoints: number[] = [];
+            const trechos = dividirPontosParaDirecoes(pontos);
+            const execucao = execucaoRef.current;
+            for (let i = 0; i < trechos.length; i++) {
+                if (!montadoRef.current || execucaoRef.current !== execucao) throw new Error('A execução mudou durante a consulta.');
+                const trecho = trechos[i];
+                const ultimo = coordenadas.at(-1);
+                // Solicita o início seguinte na coordenada viária exata onde terminou o anterior.
+                const entrada = ultimo ? [{ longitude: ultimo[0], latitude: ultimo[1] }, ...trecho.slice(1)] : trecho;
+                const parte = await buscarRotaMapbox(entrada);
+                if (!montadoRef.current || execucaoRef.current !== execucao) throw new Error('A execução mudou durante a consulta.');
+                const primeiro = parte.coordenadas[0];
+                if (ultimo && distanciaMetros({ longitude: ultimo[0], latitude: ultimo[1] },
+                    { longitude: primeiro[0], latitude: primeiro[1] }) > 1)
+                    throw new Error('Mapbox retornou trechos desconectados. Atualize a navegação.');
+                const deslocamento = ultimo ? coordenadas.length - 1 : 0;
+                coordenadas.push(...parte.coordenadas.slice(ultimo ? 1 : 0));
+                pontosAjustados.push(...parte.pontosAjustados.slice(ultimo ? 1 : 0));
+                indicesWaypoints.push(...parte.indicesWaypoints.slice(ultimo ? 1 : 0).map(indice => indice + deslocamento));
+                manobras.push(...parte.manobras.filter(a => i === trechos.length - 1 || a.tipo !== 'arrive')
+                    .map(a => ({ ...a, indiceRota: a.indiceRota + deslocamento })));
+            }
+            if (indicesWaypoints.length !== pontos.length) throw new Error('O roteiro dividido perdeu pontos obrigatórios.');
+            return { routeGeoJSON: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coordenadas } },
+                coordenadas, manobras, pontosAjustados, indicesWaypoints };
         }
 
         if (!MAPBOX_TOKEN) {
@@ -1171,13 +1193,21 @@ export default function Mapa() {
             setParadasRestantes(0);
             execucaoRef.current = null;
             chegadaRef.current = null; setChegada(null);
-            setPainelOperacional(null); setFeedbackParada('');
+            setPainelOperacional(null); setFeedbackParada(''); setConclusaoManual(null);
             setErroNavegacao(null);
             let direcaoDefinitiva: Sentido =
                 (sentido as Sentido) || 'ida';
 
             setLocalizacaoBloqueada(false);
-            if (!await ensureNavigationLocation(() => ativo)) return;
+            try {
+                if (!await ensureNavigationLocation(() => ativo)) return;
+            } catch (error) {
+                if (!ativo) return;
+                setLocalizacaoBloqueada(error instanceof NavigationLocationError && error.reason === 'blocked');
+                setErroRede(errorMessage(error));
+                await carregarGaragemERota(direcaoDefinitiva, null, () => ativo);
+                return;
+            }
 
             let posicaoInicial: LatLng | null = null;
 
@@ -1212,7 +1242,7 @@ export default function Mapa() {
 
             if (!posicaoInicial) {
                 setErroRede('Não foi possível obter uma posição para iniciar a navegação. Confira se o GPS está ligado.');
-                setLoading(false);
+                await carregarGaragemERota(direcaoDefinitiva, null, () => ativo);
                 return;
             }
 
@@ -1392,7 +1422,7 @@ export default function Mapa() {
 
     async function carregarGaragemERota(
         direcaoUsada: Sentido,
-        posicaoInicial: LatLng,
+        posicaoInicial: LatLng | null,
         vigente: () => boolean
     ) {
         let garagemCarregada: LatLng | null = null;
@@ -1548,7 +1578,7 @@ export default function Mapa() {
         setDirecaoAtual(direcaoUsada);
         direcaoAtualRef.current = direcaoUsada;
 
-        await carregarGeometriaRota(
+        if (posicaoInicial) await carregarGeometriaRota(
             rotaCarregada.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)),
             posicaoInicial
         );
@@ -1613,10 +1643,7 @@ export default function Mapa() {
                 }
             }
             if (execucao.privadaConfirmada && execucao.sentido === 'IDA') {
-                await apiRequest<void>(`/operacoes/VIAGEM/${execucao.viagemId}/concluir-ida`, {
-                    method: 'POST',
-                    ...(motivo !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo }) } : {}),
-                });
+                await concluirIdaConferida(turmaIdParam, execucao.viagemId, motivo);
             } else {
                 await encerrarViagemConferida(turmaIdParam, execucao.viagemId);
             }
@@ -1743,6 +1770,27 @@ export default function Mapa() {
         return { type: 'FeatureCollection' as const, features: [...linha.features, ...van] };
     }, [coordenadasRota, limiteVisual, quadroVisual, localizacao]);
 
+    const modalEncerramento = conclusaoManual && <AppModal visible transparent animationType="fade" onRequestClose={() => { if (!finalizando) setConclusaoManual(null); }}>
+                <View style={styles.conclusaoOverlay}>
+                    <View style={styles.conclusaoCard}>
+                        <Text style={styles.conclusaoTitulo}>Encerrar fora da área de chegada</Text>
+                        <Text style={styles.conclusaoTexto}>{conclusaoManual.distanciaMetros === null
+                            ? 'O GPS não conseguiu confirmar sua proximidade com a faculdade.'
+                            : `Você está a aproximadamente ${Math.round(conclusaoManual.distanciaMetros)} m da faculdade, fora do raio de 200 m.`}</Text>
+                        <Text style={styles.conclusaoTexto}>Todos os passageiros já foram resolvidos. Informe onde ou por que a viagem terminou. O motivo e a localização disponível ficarão registrados.</Text>
+                        <TextInput style={styles.conclusaoInput} accessibilityLabel="Motivo do encerramento" placeholder="Ex.: desembarque na entrada lateral"
+                            placeholderTextColor="#94A3B8" multiline maxLength={500} value={motivoConclusao} onChangeText={setMotivoConclusao} editable={!finalizando} />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirmar encerramento manual" disabled={finalizando || !motivoConclusao.trim()}
+                            style={[styles.conclusaoBotao, (finalizando || !motivoConclusao.trim()) && styles.paradaDesabilitado]} onPress={confirmarConclusaoManual}>
+                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Encerrando…' : 'Encerrar viagem'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" disabled={finalizando} onPress={() => setConclusaoManual(null)} style={styles.conclusaoVoltar}>
+                            <Text style={styles.conclusaoTexto}>Voltar</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </AppModal>;
+
     if (loading) {
         return (
             <View style={styles.loadingContainer}>
@@ -1760,6 +1808,19 @@ export default function Mapa() {
                     onPress={() => { void Linking.openSettings().catch(error => Alert.alert('Erro', errorMessage(error))); }}>
                     <Text style={{ color: theme.colors.map.text }}>Abrir configurações de localização</Text>
                 </TouchableOpacity>}
+                {viagemAtiva && execucaoRef.current && (
+                    <View style={styles.conclusaoCard}>
+                        <Text style={styles.conclusaoTitulo}>Controle da viagem</Text>
+                        <Text style={styles.conclusaoTexto}>A navegação está indisponível, mas você pode conferir os passageiros e encerrar pela API.</Text>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver passageiros" style={styles.conclusaoVoltar} onPress={abrirConfiguracoesPassageiros}>
+                            <Text style={styles.conclusaoTexto}>Ver passageiros</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Encerrar viagem sem navegação" disabled={finalizando} style={styles.conclusaoBotao} onPress={handleEncerrarViagem}>
+                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Consultando…' : 'Encerrar viagem'}</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
+                {modalEncerramento}
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar ao início" style={{ minHeight: 48, justifyContent: 'center' }}
                     onPress={() => router.replace('/(tabs)/home')}>
                     <Text style={{ color: theme.colors.map.text }}>Voltar ao início</Text>
@@ -2021,26 +2082,7 @@ export default function Mapa() {
                 </MapboxGL.ShapeSource>
             </MapboxGL.MapView>
 
-            {conclusaoManual && <AppModal visible transparent animationType="fade" onRequestClose={() => { if (!finalizando) setConclusaoManual(null); }}>
-                <View style={styles.conclusaoOverlay}>
-                    <View style={styles.conclusaoCard}>
-                        <Text style={styles.conclusaoTitulo}>Encerrar fora da área de chegada</Text>
-                        <Text style={styles.conclusaoTexto}>{conclusaoManual.distanciaMetros === null
-                            ? 'O GPS não conseguiu confirmar sua proximidade com a faculdade.'
-                            : `Você está a aproximadamente ${Math.round(conclusaoManual.distanciaMetros)} m da faculdade, fora do raio de 200 m.`}</Text>
-                        <Text style={styles.conclusaoTexto}>Todos os passageiros já foram resolvidos. Informe onde ou por que a viagem terminou. O motivo e a localização disponível ficarão registrados.</Text>
-                        <TextInput style={styles.conclusaoInput} accessibilityLabel="Motivo do encerramento" placeholder="Ex.: desembarque na entrada lateral"
-                            placeholderTextColor="#94A3B8" multiline maxLength={500} value={motivoConclusao} onChangeText={setMotivoConclusao} editable={!finalizando} />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirmar encerramento manual" disabled={finalizando || !motivoConclusao.trim()}
-                            style={[styles.conclusaoBotao, (finalizando || !motivoConclusao.trim()) && styles.paradaDesabilitado]} onPress={confirmarConclusaoManual}>
-                            <Text style={styles.conclusaoBotaoTexto}>{finalizando ? 'Encerrando…' : 'Encerrar viagem'}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" disabled={finalizando} onPress={() => setConclusaoManual(null)} style={styles.conclusaoVoltar}>
-                            <Text style={styles.conclusaoTexto}>Voltar</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </AppModal>}
+            {modalEncerramento}
             <ControlesViagem
                 distanciaRestante={distanciaRestante}
                 etaMinutos={etaMinutos}
