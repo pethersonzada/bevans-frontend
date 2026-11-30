@@ -93,12 +93,16 @@ test('mais de 25 waypoints consulta trechos viários sobrepostos e mantém todos
     h.unmount();
 });
 
-test('falha da geometria mantém controle e permite encerramento manual da ida', async () => {
+test('falha da geometria permite encerramento coletivo da ida sem abrir controle', async () => {
     const h=harness({dados:fixture('PORTA_A_PORTA','IDA'),estados:{11:'DESEMBARCADO'},statusCampos:{modalidade:'PRIVADA'},mapboxStatus:503});
     h.render();await flush();const tree=h.render();
     assert.equal(nodes(tree).some(n=>n.type==='Map'),false);
     await nodes(tree).find(n=>n.props.accessibilityLabel==='Encerrar viagem sem navegação').props.onPress();
-    assert.ok(nodes(h.render()).some(n=>n.type==='Modal'));
+    await flush();
+    assert.equal(h.conclusoes.length,1);
+    assert.equal(h.conclusoes[0].coletivo,true);
+    assert.equal(nodes(h.render()).some(n=>n.type==='Modal'),false);
+    assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });
 
