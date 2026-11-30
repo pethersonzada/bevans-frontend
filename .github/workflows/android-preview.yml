@@ -1,0 +1,55 @@
+name: Android Preview APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CI: 'true'
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_GEOAPIFY_API_KEY: ${{ secrets.EXPO_PUBLIC_GEOAPIFY_API_KEY || vars.EXPO_PUBLIC_GEOAPIFY_API_KEY }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validar credenciais e preparar Firebase
+        shell: bash
+        env:
+          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN em Actions secrets"; exit 1; }
+          test -n "$FIREBASE_CONFIG" || { echo "::error::Configure GOOGLE_SERVICES_JSON com o JSON original em Actions secrets"; exit 1; }
+          test -n "$EXPO_PUBLIC_GEOAPIFY_API_KEY" || { echo "::error::Configure EXPO_PUBLIC_GEOAPIFY_API_KEY em Actions secrets ou variables"; exit 1; }
+          umask 077
+          printf '%s' "$FIREBASE_CONFIG" > "$RUNNER_TEMP/google-services.json"
+          node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/google-services.json","utf8")); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")) throw new Error("Firebase incompatível com com.bevans.app")'
+          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+      - name: Instalar dependências
+        run: npm ci
+      - name: Gerar APK com EAS local e assinatura remota
+        run: npx --yes eas-cli@latest build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/bevans-preview.apk"
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bevans-preview
+          path: ${{ runner.temp }}/bevans-preview.apk
+          if-no-files-found: error
+          retention-days: 7
