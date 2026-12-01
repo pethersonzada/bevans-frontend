@@ -15,7 +15,37 @@ export type Direcoes = {
     duracoes: (number | null)[];
 };
 
-export type OrigemDirecoes = { rumo: number | null; precisao: number };
+export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: boolean };
+
+export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
+export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede';
+export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
+type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
+
+export class ErroDirecoes extends Error {
+    constructor(public readonly codigo: Exclude<CodigoDirecoes, 'Ok'>, public readonly tentarAposMs = 0) {
+        const mensagens = {
+            NoRoute: 'O Mapbox não encontrou um caminho viário entre os pontos do roteiro.',
+            NoSegment: 'O Mapbox não encontrou via roteável para um ou mais pontos do roteiro.',
+            InvalidInput: 'O Mapbox recusou os parâmetros do roteiro.',
+            SemAcesso: 'O acesso ao serviço de direções do Mapbox foi recusado.',
+            Limite: 'Limite de consultas do Mapbox atingido. Aguardando para tentar novamente.',
+            Servidor: 'Serviço de direções temporariamente indisponível.',
+            RespostaInvalida: 'O Mapbox retornou uma geometria ou sequência de paradas incompleta.',
+            Rede: 'Falha de conexão com o serviço de direções.',
+        };
+        super(mensagens[codigo]);
+    }
+}
+
+function pontoCoordenada(coordenada: Coordenada): LatLng {
+    return { longitude: coordenada[0], latitude: coordenada[1] };
+}
+
+function coordenadaValida(c: unknown): c is Coordenada {
+    return Array.isArray(c) && c.length === 2 && c.every(Number.isFinite) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+}
 
 function indiceSequencial(coordenadas: Coordenada[], alvo: Coordenada, inicio: number, fim: number) {
     let melhor = inicio;
@@ -33,7 +63,7 @@ function indiceSequencial(coordenadas: Coordenada[], alvo: Coordenada, inicio: n
 }
 
 export async function buscarDirecoes(
-    pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes,
+    pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes, registrar?: RegistrarTentativa,
 ): Promise<Direcoes> {
     if (!token) throw new Error('Token do Mapbox ausente.');
     const coordenadas: Coordenada[] = [], manobras: Manobra[] = [], indicesWaypoints: number[] = [];
@@ -42,18 +72,16 @@ export async function buscarDirecoes(
         if (signal.aborted) throw new Error('Consulta de direções cancelada.');
         const ultimo = coordenadas.at(-1);
         const entrada = ultimo ? [{ longitude: ultimo[0], latitude: ultimo[1] }, ...trecho.slice(1)] : trecho;
-        const restricao = ultimo ? { rumo: null, precisao: 3 } : origem;
-        const parte = await buscarTrecho(entrada, token, signal, restricao);
+        const restricao = ultimo ? { rumo: null, precisao: 3, conexao: true } : origem;
+        const parte = await buscarTrecho(entrada, token, signal, restricao, registrar);
         if (signal.aborted) throw new Error('Consulta de direções cancelada.');
         const primeiro = parte.coordenadas[0];
-        if (ultimo && distanciaMetros({ longitude: ultimo[0], latitude: ultimo[1] },
-            { longitude: primeiro[0], latitude: primeiro[1] }) > 1) {
-            throw new Error('Mapbox retornou trechos desconectados. Atualize a navegação.');
+        if (ultimo && distanciaMetros(pontoCoordenada(ultimo), pontoCoordenada(primeiro)) > 2) {
+            throw new ErroDirecoes('RespostaInvalida');
         }
         const deslocamento = ultimo ? coordenadas.length - 1 : 0;
         coordenadas.push(...parte.coordenadas.slice(ultimo ? 1 : 0));
         indicesWaypoints.push(...parte.indicesWaypoints.slice(ultimo ? 1 : 0).map(indice => indice + deslocamento));
-        if (ultimo && manobras.at(-1)?.tipo === 'arrive') manobras.pop();
         manobras.push(...parte.manobras.map(manobra => ({ ...manobra, indiceRota: manobra.indiceRota + deslocamento })));
         duracoes.push(...parte.duracoes);
     }
@@ -66,51 +94,126 @@ type Step = { geometry?: { coordinates?: Coordenada[] }; maneuver?: {
 } };
 type Leg = { steps?: Step[]; duration?: number };
 
-async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes): Promise<Direcoes> {
+async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes,
+    registrar?: RegistrarTentativa): Promise<Direcoes> {
     const waypoints = pontos.map(p => `${p.longitude},${p.latitude}`).join(';');
-    const lacunas = ';'.repeat(pontos.length - 1);
-    const raio = origem ? `&radiuses=${Math.max(6, Math.min(30, Math.ceil(origem.precisao * 1.8)))}${lacunas}` : '';
-    const rumo = origem?.rumo != null ? `&bearings=${Math.round(origem.rumo) % 360},45${lacunas}` : '';
     const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${waypoints}` +
-        `?geometries=geojson&overview=full&steps=true&language=pt-BR&access_token=${encodeURIComponent(token)}`;
-    async function consultar(restricaoRumo: string) {
-        const resposta = await fetch(url + raio + restricaoRumo, { signal });
-        // Não exponha URL, token nem coordenadas em mensagens de erro.
-        if (!resposta.ok && resposta.status !== 422) throw new Error(`Direções indisponíveis (HTTP ${resposta.status}).`);
-        return resposta.json();
+        `?geometries=geojson&overview=full&steps=true&language=pt-BR&continue_straight=false&access_token=${encodeURIComponent(token)}`;
+    const etapas: { etapa: EtapaDirecoes; params: string; raio?: number }[] = [];
+    if (origem) {
+        const raio = origem.conexao ? 6 : Math.max(25, Math.min(100, Math.ceil(origem.precisao * 2.2)));
+        const radiuses = `&radiuses=${[raio, ...pontos.slice(1).map(() => 'unlimited')].join(';')}`;
+        if (origem.rumo != null && Number.isFinite(origem.rumo)) {
+            const bearing = ((Math.round(origem.rumo) % 360) + 360) % 360;
+            etapas.push({ etapa: 'rumo-e-raio', params: `${radiuses}&bearings=${bearing},60${';'.repeat(pontos.length - 1)}`, raio });
+        }
+        etapas.push({ etapa: 'raio', params: radiuses, raio });
     }
-    let dados = await consultar(rumo);
-    if (rumo && ['NoSegment', 'NoRoute'].includes(dados?.code)) dados = await consultar('');
-    if (dados?.code !== 'Ok') throw new Error('O Mapbox não encontrou um trajeto viário para a posição atual e as paradas.');
-    validarRespostaDirecoes(dados, pontos.length);
+    etapas.push({ etapa: 'padrao', params: '' });
+
+    for (let i = 0; i < etapas.length; i++) {
+        const { etapa, params, raio } = etapas[i];
+        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
+        const inicio = Date.now();
+        let resposta: Response;
+        try {
+            resposta = await fetch(url + params, { signal });
+        } catch {
+            if (signal.aborted) throw new Error('Consulta de direções cancelada.');
+            registrar?.({ etapa, codigo: 'Rede', raio, ms: Date.now() - inicio });
+            throw new ErroDirecoes('Rede');
+        }
+        const dados = await resposta.json().catch(() => null);
+        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
+        const http = resposta.status;
+        const codigo: CodigoDirecoes = http === 429 ? 'Limite' : http === 401 || http === 403 ? 'SemAcesso' :
+            http >= 500 ? 'Servidor' : dados?.code === 'NoRoute' || dados?.code === 'NoSegment' || dados?.code === 'InvalidInput'
+                ? dados.code : resposta.ok && dados?.code === 'Ok' ? 'Ok' : 'RespostaInvalida';
+        registrar?.({ etapa, codigo, http, raio, ms: Date.now() - inicio });
+        if (codigo === 'Ok') {
+            try {
+                validarRespostaDirecoes(dados, pontos.length);
+                return interpretarGeometria(dados);
+            } catch {
+                registrar?.({ etapa, codigo: 'RespostaInvalida', http, raio, ms: Date.now() - inicio });
+                throw new ErroDirecoes('RespostaInvalida');
+            }
+        }
+        if ((codigo === 'NoRoute' || codigo === 'NoSegment') && i < etapas.length - 1) continue;
+        // Só o formato básico permite saber se InvalidInput veio de uma opção.
+        if (codigo === 'InvalidInput' && i < etapas.length - 1) {
+            i = etapas.length - 2;
+            continue;
+        }
+        const retryAfter = resposta.headers.get('Retry-After');
+        const atraso = Number(retryAfter);
+        const msEspera = Number.isFinite(atraso) ? atraso * 1000 : Date.parse(retryAfter ?? '') - Date.now();
+        const espera = codigo === 'Limite' ? Math.max(15000, Math.min(300000, msEspera || 0)) :
+            codigo === 'SemAcesso' || codigo === 'InvalidInput' || codigo === 'RespostaInvalida' ? 30000 : 0;
+        throw new ErroDirecoes(codigo, espera);
+    }
+    throw new ErroDirecoes('RespostaInvalida');
+}
+
+function lerManobra(passo: Step, indiceRota: number): Manobra | null {
+    const m = passo.maneuver;
+    if (!m || !coordenadaValida(m.location) || typeof m.instruction !== 'string' || !m.instruction ||
+        typeof m.type !== 'string' || m.type === 'depart') return null;
+    return { instrucao: m.instruction, tipo: m.type + (typeof m.modifier === 'string' ? '_' + m.modifier : ''),
+        coordenada: m.location, indiceRota };
+}
+
+function montarPelosPassos(legs: Leg[], waypoints: Coordenada[], duracoes: Direcoes['duracoes']): Direcoes | null {
+    if (!legs.every(leg => leg.steps?.length && leg.steps.every(step =>
+        step.geometry?.coordinates?.length && step.geometry.coordinates.every(coordenadaValida)))) return null;
+    const coordenadas: Coordenada[] = [legs[0].steps![0].geometry!.coordinates![0]], manobras: Manobra[] = [], indicesWaypoints = [0];
+    if (distanciaMetros(pontoCoordenada(coordenadas[0]), pontoCoordenada(waypoints[0])) > 4) {
+        throw new Error('Origem não corresponde à primeira perna.');
+    }
+    for (let i = 0; i < legs.length; i++) {
+        for (const passo of legs[i].steps!) {
+            const pontos = passo.geometry!.coordinates!;
+            if (distanciaMetros(pontoCoordenada(coordenadas.at(-1)!), pontoCoordenada(pontos[0])) > 3) {
+                throw new Error('Passos desconectados.');
+            }
+            const manobra = lerManobra(passo, coordenadas.length - 1);
+            if (manobra) manobras.push(manobra);
+            coordenadas.push(...pontos.slice(1));
+        }
+        if (distanciaMetros(pontoCoordenada(coordenadas.at(-1)!), pontoCoordenada(waypoints[i + 1])) > 4) {
+            throw new Error('Perna termina fora da parada.');
+        }
+        indicesWaypoints.push(coordenadas.length - 1);
+    }
+    if (coordenadas.length === 1) coordenadas.push(coordenadas[0]);
+    return { coordenadas, manobras, indicesWaypoints, duracoes };
+}
+
+function interpretarGeometria(dados: { routes: { geometry: { coordinates: Coordenada[] }; legs: Leg[] }[];
+    waypoints: { location: Coordenada }[] }): Direcoes {
     const coordenadas: Coordenada[] = dados.routes[0].geometry.coordinates;
     const legs: Leg[] = dados.routes[0].legs;
-    const manobras: Manobra[] = [], duracoes: Direcoes['duracoes'] = [], indicesWaypoints = [0];
+    const duracoes = legs.map(({ duration }) => typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? duration : null);
+    const waypoints = dados.waypoints.map(w => w.location);
+    const segmentada = montarPelosPassos(legs, waypoints, duracoes);
+    if (segmentada) return segmentada;
+    const manobras: Manobra[] = [], indicesWaypoints = [0];
     const ultimo = coordenadas.length - 1;
     let cursor = 0;
     for (let i = 0; i < legs.length; i++) {
-        const { steps, duration } = legs[i];
-        for (const passo of steps ?? []) {
-            const m = passo.maneuver;
-            const local = m?.location;
-            if (m && Array.isArray(local) && local.length === 2 && local.every(Number.isFinite) && typeof m.instruction === 'string') {
-                cursor = indiceSequencial(coordenadas, local, cursor, ultimo);
-                if (m.type !== 'depart' && (m.type !== 'arrive' || i === legs.length - 1)) {
-                    manobras.push({ instrucao: m.instruction, tipo: m.type + (m.modifier ? '_' + m.modifier : ''),
-                        coordenada: local, indiceRota: cursor });
-                }
-            }
-            // Quando a rota repassa pela mesma rua, avance na sequência dos vértices
-            // de cada instrução. O próximo ponto pode ter coordenadas iguais.
-            for (const vertice of passo.geometry?.coordinates?.slice(1) ?? []) {
-                const seguinte = coordenadas[cursor + 1];
-                if (seguinte?.[0] === vertice[0] && seguinte[1] === vertice[1]) cursor++;
-            }
+        const limite = i === legs.length - 1 ? ultimo : indiceSequencial(coordenadas, waypoints[i + 1], cursor, ultimo);
+        if (distanciaMetros(pontoCoordenada(coordenadas[limite]), pontoCoordenada(waypoints[i + 1])) > 8) {
+            throw new Error('Parada não corresponde à geometria.');
         }
-        cursor = i === legs.length - 1 ? ultimo
-            : indiceSequencial(coordenadas, dados.waypoints[i + 1].location, cursor, ultimo);
-        indicesWaypoints.push(cursor);
-        duracoes.push(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? duration : null);
+        for (const passo of legs[i].steps ?? []) {
+            const local = passo.maneuver?.location;
+            if (!coordenadaValida(local)) continue;
+            cursor = indiceSequencial(coordenadas, local, cursor, limite);
+            const manobra = lerManobra(passo, cursor);
+            if (manobra) manobras.push(manobra);
+        }
+        cursor = limite;
+        indicesWaypoints.push(limite);
     }
     return { coordenadas, manobras, indicesWaypoints, duracoes };
 }

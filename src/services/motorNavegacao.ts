@@ -11,6 +11,10 @@ const GPS_TOLERANCIA_VISUAL_FUTURO_MS = 5000;
 const PRECISAO_MOTOR_METROS = 65;
 const PRECISAO_VISUAL_METROS = 5000;
 export const ANIMACAO_MAXIMA_MS = 320;
+export const PRECISAO_DIRECOES_METROS = 55;
+const PRECISAO_ORIENTACAO_METROS = 50;
+const PRAZO_CONTINUIDADE_MS = 5500;
+const PRAZO_ESTIMATIVA_MS = 3200;
 
 export type AmostraBruta = {
     timestamp: number;
@@ -29,12 +33,31 @@ export type MotivoGps = 'coordenada' | 'timestamp-invalido' | 'duplicada' | 'for
 type Desvio = 'fora' | 'contramao';
 
 type Movimento = { rumo: number | null; velocidade: number | null; emMovimento: boolean };
+export type MotivoOrientacao = 'sem-geometria' | 'precisao' | 'sem-segmento' | 'rumo-incompativel' |
+    'ambiguo' | 'aguardando-continuidade' | 'desvio-lateral' | 'rumo-oposto' | 'alinhado' | 'estimado';
+type Orientacao = { metros: number; aproximada: boolean };
+type Referencia = { metros: number; instante: number };
+type Analise = {
+    estado: EstadoGps;
+    motivo: MotivoOrientacao;
+    candidato: Candidato | null;
+    distancia: number | null;
+    angulo: number | null;
+    indicio: Desvio | null;
+    tempo: number;
+    exato: boolean;
+};
 type JanelaRota = { medidas: MedidasRota; inicio: number; fim: number };
 type Resultado = {
     amostra: AmostraValidada;
     pontoFiltrado: LatLng;
     movimento: Movimento;
     estado: EstadoGps;
+    orientacao: Orientacao | null;
+    motivoOrientacao: MotivoOrientacao;
+    distanciaLateral: number | null;
+    anguloComVia: number | null;
+    rumoDirecoes: number | null;
     projecao: Projecao | null;
     desvio: Desvio | null;
     evidenciasDesde: number | null;
@@ -81,11 +104,12 @@ function rumoEntre(a: LatLng, b: LatLng) {
 }
 
 type Candidato = Projecao & { metros: number; angulo: number; custo: number };
-function buscarSegmentos(rota: JanelaRota, amostra: AmostraValidada, rumo: number | null, referencia: number | null) {
+
+function buscarSegmentos(rota: JanelaRota, amostra: AmostraValidada, rumo: number | null,
+    referencia: number | null, alcance: number) {
     const { medidas: { coordenadas, acumuladas }, inicio, fim } = rota;
     const candidatos: Candidato[] = [];
     const limite = Math.min(fim - 1, coordenadas.length - 2);
-    const alcance = 55;
     let primeiro = Math.max(0, inicio);
     if (referencia !== null) {
         let ultimo = limite + 1;
@@ -100,43 +124,71 @@ function buscarSegmentos(rota: JanelaRota, amostra: AmostraValidada, rumo: numbe
         if (acumuladas[indice + 1] - acumuladas[indice] < 0.2) continue;
         const [lngA, latA] = coordenadas[indice], [lngB, latB] = coordenadas[indice + 1];
         const proj = projetarNoSegmento(amostra.ponto, { longitude: lngA, latitude: latA }, { longitude: lngB, latitude: latB });
-        if (proj.distancia > Math.max(20, 2 * amostra.precisao)) continue;
+        if (proj.distancia > Math.max(22, Math.min(68, 2 * amostra.precisao))) continue;
         const metros = metrosProjetados(rota.medidas, { ...proj, indice });
         if (referencia !== null && Math.abs(metros - referencia) > alcance) continue;
         const angulo = rumo === null ? 0 : diferencaAngular(rumo, proj.bearing);
-        candidatos.push({ ...proj, indice, metros, angulo, custo: proj.distancia + angulo * 0.095 });
+        const continuidade = referencia === null ? 0 : Math.min(8, Math.abs(metros - referencia) * 0.08);
+        candidatos.push({ ...proj, indice, metros, angulo, custo: proj.distancia + angulo * 0.11 + continuidade });
     }
     return candidatos.sort((a, b) => a.custo - b.custo);
 }
 
-function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Movimento, referencia: number | null) {
-    // Waypoints coincidentes podem criar uma perna sem extensão. A chegada
-    // ainda pertence à parada oficial e não é inferida por desvio da linha.
+function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Movimento,
+    referencia: Referencia | null): Analise {
+    const rumo = movimento.emMovimento ? movimento.rumo : null;
+    const segundos = referencia ? (amostra.instante - referencia.instante) / 1000 : 0;
+    const metroReferencia = referencia?.metros ?? null;
+    const alcance = Math.max(34, Math.min(135, (movimento.velocidade ?? 12) * segundos + amostra.precisao + 22));
+    const locais = buscarSegmentos(rota, amostra, rumo, metroReferencia, alcance);
+    const candidatos = locais.length || referencia === null ? locais : buscarSegmentos(rota, amostra, rumo, null, alcance);
+    let menorDistancia = candidatos.reduce((menor, candidato) => Math.min(menor, candidato.distancia), Infinity);
     const { acumuladas, coordenadas } = rota.medidas;
     if (acumuladas[rota.fim] - acumuladas[rota.inicio] < 0.2) {
         const [longitude, latitude] = coordenadas[rota.fim];
-        const fora = distanciaMetros(amostra.ponto, { longitude, latitude }) > Math.max(12, amostra.precisao * 1.5);
-        return { projecao: null, indicio: fora ? 'fora' : null, estado: fora ? 'fora' : 'incerto', tempo: 650 } as const;
+        menorDistancia = distanciaMetros(amostra.ponto, { longitude, latitude });
     }
-    const rumo = movimento.emMovimento ? movimento.rumo : null;
-    const locais = buscarSegmentos(rota, amostra, rumo, referencia);
-    const candidatos = locais.length || referencia === null ? locais : buscarSegmentos(rota, amostra, rumo, null);
-    const distancia = candidatos.reduce((menor, candidato) => Math.min(menor, candidato.distancia), Infinity);
-    const raioAlinhamento = Math.min(7, Math.max(3, amostra.precisao * 0.8));
-    const melhor = candidatos.find(c => c.angulo <= 55 && c.distancia <= raioAlinhamento);
-    const deslocamentoBrusco = melhor && referencia !== null && Math.abs(melhor.metros - referencia) > 55;
-    const ambiguo = melhor && candidatos.some(c => c !== melhor && c.angulo <= 55 &&
-        c.distancia <= Math.max(raioAlinhamento, amostra.precisao) &&
-        Math.abs(c.metros - melhor.metros) > 18 && c.custo - melhor.custo <= 4);
-    if (melhor && !deslocamentoBrusco && !ambiguo) return { projecao: melhor, indicio: null, estado: 'alinhado', tempo: 0 } as const;
-    if (!melhor && rumo !== null && candidatos.some(c => c.distancia <= Math.max(7, amostra.precisao) && c.angulo >= 130) &&
-        !candidatos.some(c => c.distancia <= Math.max(7, amostra.precisao) && c.angulo < 80)) {
-        return { projecao: null, indicio: 'contramao', estado: 'contramao', tempo: 650 } as const;
+    const distancia = Number.isFinite(menorDistancia) ? menorDistancia : null;
+    const base = { distancia, angulo: null, candidato: null, indicio: null, tempo: 0, exato: false } as const;
+
+    if (amostra.precisao > PRECISAO_ORIENTACAO_METROS) return { ...base, estado: 'degradado', motivo: 'precisao' };
+    const fora = menorDistancia > Math.max(12, amostra.precisao * 1.3);
+    const faixa = Math.min(32, Math.max(7, amostra.precisao * 0.85 + 3));
+    const provavel = movimento.emMovimento && menorDistancia > Math.max(7, amostra.precisao * 0.95) &&
+        menorDistancia > faixa;
+    if (fora || provavel) return { ...base, estado: fora ? 'fora' : 'incerto', motivo: 'desvio-lateral',
+        indicio: 'fora', tempo: fora ? 650 : 1800 };
+
+    const faixaSentido = Math.max(7, Math.min(22, amostra.precisao * 0.8));
+    const proximoOposto = candidatos.find(c => c.distancia <= faixaSentido && c.angulo >= 130);
+    const direcaoCompativel = candidatos.some(c => c.distancia <= faixaSentido && c.angulo < 80);
+    if (rumo !== null && proximoOposto && !direcaoCompativel) {
+        return { ...base, angulo: proximoOposto.angulo, estado: 'contramao', motivo: 'rumo-oposto',
+            indicio: 'contramao', tempo: 650 };
     }
-    const fora = distancia > Math.max(12, amostra.precisao * 1.5);
-    const provavel = movimento.emMovimento && distancia > Math.max(7, amostra.precisao * 1.5);
-    return { projecao: null, indicio: fora || provavel ? 'fora' : null, estado: fora ? 'fora' : 'incerto',
-        tempo: fora ? 650 : 1800 } as const;
+
+    const melhor = candidatos.find(c => c.angulo <= 72 && c.distancia <= faixa);
+    if (!melhor) {
+        const motivo = menorDistancia > faixa ? 'sem-segmento' : 'rumo-incompativel';
+        return { ...base, estado: amostra.precisao > 35 ? 'degradado' : 'incerto', motivo, angulo: candidatos[0]?.angulo ?? null };
+    }
+    const ambiguo = candidatos.some(c => c !== melhor && c.angulo <= 72 && c.distancia <= faixa &&
+        Math.abs(c.metros - melhor.metros) > Math.max(18, amostra.precisao * 0.75) &&
+        c.custo - melhor.custo <= Math.max(4, amostra.precisao * 0.25));
+    if (ambiguo) return { ...base, angulo: melhor.angulo, estado: 'incerto', motivo: 'ambiguo' };
+
+    if (referencia && movimento.emMovimento && referencia.metros - melhor.metros > Math.max(12, amostra.precisao * 0.65)) {
+        return { ...base, angulo: melhor.angulo, estado: 'contramao', motivo: 'rumo-oposto',
+            indicio: 'contramao', tempo: 650 };
+    }
+    const salto = referencia !== null && Math.abs(melhor.metros - referencia.metros) > alcance;
+    if (salto) return { ...base, angulo: melhor.angulo, estado: 'incerto', motivo: 'aguardando-continuidade' };
+
+    // A faixa de orientação jamais é usada para mover o veículo.
+    const raioVisual = Math.min(7, Math.max(3, amostra.precisao * 0.8));
+    const exato = amostra.precisao <= 20 && melhor.distancia <= raioVisual && melhor.angulo <= 55;
+    return { ...base, angulo: melhor.angulo, candidato: melhor, estado: exato ? 'alinhado' : 'incerto',
+        motivo: exato ? 'alinhado' : 'aguardando-continuidade', exato };
 }
 
 export function criarMotorNavegacao() {
@@ -147,7 +199,9 @@ export function criarMotorNavegacao() {
     let filtrado: LatLng | null = null;
     let rumoFisico: number | null = null;
     let janela: JanelaRota | null = null;
-    let progresso: number | null = null;
+    let progresso: Referencia | null = null;
+    let candidatoAnterior: Referencia | null = null;
+    let ultimoRumoMedido: number | null = null;
     let inicioDesvio: { tipo: Desvio; instante: number } | null = null;
 
     function perderSinal() {
@@ -157,6 +211,8 @@ export function criarMotorNavegacao() {
         filtrado = null;
         rumoFisico = null;
         progresso = null;
+        candidatoAnterior = null;
+        ultimoRumoMedido = null;
         inicioDesvio = null;
     }
 
@@ -190,25 +246,32 @@ export function criarMotorNavegacao() {
             suspeita = null;
             ultimoInstante = amostra.instante;
             if (janela?.medidas !== rota?.medidas || janela?.inicio !== rota?.inicio || janela?.fim !== rota?.fim) {
-                const novoTrecho = janela?.medidas !== rota?.medidas;
                 inicioDesvio = null;
-                if (novoTrecho) progresso = null;
+                progresso = null;
+                candidatoAnterior = null;
             }
             janela = rota;
 
-            const precisa = amostra.precisao <= 20;
-            if (!ancora || amostra.instante - ancora.instante > 2600) ancora = anterior ?? amostra;
+            const precisa = amostra.precisao <= PRECISAO_ORIENTACAO_METROS;
+            const janelaRumoMs = amostra.rumoSensor === null ? 6000 : 2600;
+            if (!ancora || amostra.instante - ancora.instante > janelaRumoMs) ancora = anterior ?? amostra;
             const distAncora = distanciaMetros(ancora.ponto, amostra.ponto);
             const segundos = (amostra.instante - ancora.instante) / 1000;
             const minimoMovimento = amostra.velocidade !== null && amostra.velocidade < 1 ? 7 : 3;
-            const deslocou = precisa && ancora.precisao <= 20 && segundos > 0 && segundos <= 3 &&
-                distAncora >= Math.max(minimoMovimento, (ancora.precisao + amostra.precisao) * 0.55) && distAncora / segundos >= 1.2;
+            const deslocou = precisa && ancora.precisao <= PRECISAO_ORIENTACAO_METROS && segundos > 0 && segundos <= janelaRumoMs / 1000 &&
+                distAncora >= Math.max(minimoMovimento, (ancora.precisao + amostra.precisao) * (amostra.rumoSensor === null ? 0.4 : 0.55)) && distAncora / segundos >= 1.2;
             const rumoDeslocamento = deslocou ? rumoEntre(ancora.ponto, amostra.ponto) : null;
             const velocidade = amostra.velocidade ?? (deslocou ? distAncora / segundos : null);
             const emMovimento = precisa && ((amostra.velocidade ?? 0) >= 1.7 || deslocou);
             const rumoSensor = emMovimento && (amostra.velocidade ?? 0) >= 2 ? amostra.rumoSensor : null;
             const rumoMedido = rumoDeslocamento !== null && rumoSensor !== null &&
-                diferencaAngular(rumoSensor, rumoDeslocamento) > 65 ? rumoDeslocamento : rumoSensor ?? rumoDeslocamento;
+                amostra.precisao <= 15 && segundos <= 1.6 && diferencaAngular(rumoSensor, rumoDeslocamento) > 65
+                ? rumoDeslocamento : rumoSensor ?? rumoDeslocamento;
+            const rumoDirecoes = rumoSensor !== null && rumoMedido !== null && ultimoRumoMedido !== null &&
+                amostra.precisao <= 18 && (amostra.velocidade ?? 0) >= 5 &&
+                diferencaAngular(rumoSensor, rumoMedido) <= 25 && diferencaAngular(rumoMedido, ultimoRumoMedido) <= 30
+                ? rumoMedido : null;
+            ultimoRumoMedido = rumoMedido;
             if (rumoMedido !== null) {
                 rumoFisico = rumoFisico === null || diferencaAngular(rumoFisico, rumoMedido) > 45
                     ? rumoMedido : interpolarHeading(rumoFisico, rumoMedido, 0.8);
@@ -220,25 +283,49 @@ export function criarMotorNavegacao() {
             if (!filtrado || emMovimento || distanciaFiltrada > jitter) filtrado = amostra.ponto;
             anterior = amostra;
             const movimento = { rumo: rumoMedido, velocidade, emMovimento };
-            const analise = rota && precisa ? analisarRota(rota, amostra, movimento, progresso) : null;
-            const estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
-            let projecao: Projecao | null = analise?.projecao ?? null;
-            if (projecao && rota) {
-                if (!emMovimento && filtrado !== amostra.ponto) {
+            if (progresso && amostra.instante - progresso.instante > PRAZO_CONTINUIDADE_MS) progresso = null;
+            const analise = rota ? analisarRota(rota, amostra, movimento, progresso) : null;
+            let estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
+            let motivoOrientacao: MotivoOrientacao = analise?.motivo ?? 'sem-geometria';
+            const candidato = analise?.candidato ?? null;
+            const compativel = candidato && candidatoAnterior && amostra.instante - candidatoAnterior.instante <= 3000 &&
+                candidato.metros >= candidatoAnterior.metros - 10 &&
+                Math.abs(candidato.metros - candidatoAnterior.metros) <= Math.max(25, (velocidade ?? 10) *
+                    (amostra.instante - candidatoAnterior.instante) / 1000 + amostra.precisao);
+            let orientacao: Orientacao | null = null;
+            let projecao: Projecao | null = null;
+            if (candidato && (analise?.exato || (compativel && (emMovimento || progresso)))) {
+                const metros = Math.max(progresso?.metros ?? 0, candidato.metros);
+                progresso = { metros, instante: amostra.instante };
+                orientacao = { metros, aproximada: !analise?.exato };
+                motivoOrientacao = analise?.exato ? 'alinhado' : 'estimado';
+                estado = 'alinhado';
+                projecao = analise?.exato ? candidato : null;
+                if (projecao && rota && !emMovimento && filtrado !== amostra.ponto) {
                     const [lngA, latA] = rota.medidas.coordenadas[projecao.indice];
                     const [lngB, latB] = rota.medidas.coordenadas[projecao.indice + 1];
                     projecao = { ...projetarNoSegmento(filtrado, { longitude: lngA, latitude: latA },
                         { longitude: lngB, latitude: latB }), indice: projecao.indice };
                 }
-                progresso = metrosProjetados(rota.medidas, projecao);
+            } else if (progresso && analise) {
+                const lapso = amostra.instante - progresso.instante;
+                const oscilacao = analise.estado === 'incerto' && analise.indicio === 'fora' &&
+                    !inicioDesvio && lapso <= 1600;
+                const estimavel = !analise.indicio && (analise.motivo === 'precisao' ||
+                    analise.motivo === 'rumo-incompativel' || candidato);
+                if (oscilacao || (estimavel && lapso <= PRAZO_ESTIMATIVA_MS)) {
+                    orientacao = { metros: progresso.metros, aproximada: true };
+                }
             }
+            candidatoAnterior = candidato ? { metros: candidato.metros, instante: amostra.instante } : null;
             const indicio = analise?.indicio ?? null;
             if (!indicio) inicioDesvio = null;
             else if (inicioDesvio?.tipo !== indicio) inicioDesvio = { tipo: indicio, instante: amostra.instante };
             const evidenciasDesde = inicioDesvio?.instante ?? null;
             const desvio = evidenciasDesde !== null && analise && amostra.instante - evidenciasDesde >= analise.tempo ? indicio : null;
             return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico },
-                projecao, estado, desvio, evidenciasDesde, intervaloMs };
+                projecao, estado, desvio, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
+                distanciaLateral: analise?.distancia ?? null, anguloComVia: analise?.angulo ?? null };
         },
     };
 }

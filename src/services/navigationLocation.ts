@@ -73,7 +73,7 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
     let leiturasPendentes = 0;
     let tokenLeitura = 0;
     let ultimaLeituraAssinatura = -Infinity;
-    let ultimoFixPreciso = -Infinity;
+    let ultimoFixUtil = -Infinity;
     let ultimaSonda = -Infinity;
     let inicioAssinatura = -Infinity;
     let errosAbertura = 0;
@@ -91,7 +91,7 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
         const qualidade = eventos.aoReceber(loc, fonte, permissao);
         if (fonte === 'cache' || qualidade === 'rejeitada' || Date.now() - loc.timestamp >= GPS_EXPIRA_MS) return;
         if (fonte === 'assinatura') ultimaLeituraAssinatura = performance.now();
-        if (qualidade === 'navegacao') ultimoFixPreciso = performance.now();
+        if (qualidade === 'navegacao') ultimoFixUtil = performance.now();
         eventos.aoMudarAquisicao('recebendo');
     }
 
@@ -236,7 +236,7 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
             }
         }
         abrirAssinatura();
-        if (agora - ultimoFixPreciso >= GPS_EXPIRA_MS &&
+        if (agora - ultimoFixUtil >= GPS_EXPIRA_MS &&
             (assinaturaSilenciosa || agora - ultimaSonda >= SONDA_COM_SINAL_LIMITADO_MS)) lerPosicaoAtual();
         const restante = RECUPERACAO_MS - (agora - Math.max(inicioAssinatura, ultimaLeituraAssinatura));
         const ateAbrir = proximaAbertura - performance.now();
@@ -256,7 +256,7 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
         clearTimeout(timer);
         fecharAssinatura();
         permissao = null;
-        ultimoFixPreciso = -Infinity;
+        ultimoFixUtil = -Infinity;
         ultimaLeituraAssinatura = -Infinity;
         ultimaSonda = -Infinity;
         inicioAssinatura = -Infinity;

@@ -1,13 +1,16 @@
-import type { MotivoGps } from './motorNavegacao';
+import type { MotivoGps, MotivoOrientacao } from './motorNavegacao';
 import type { FonteGps } from './navigationLocation';
+import type { CodigoDirecoes, EtapaDirecoes } from './direcoesNavegacao';
 
-type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'publicacao';
+type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'directions-tentativa' | 'confianca' | 'publicacao';
 type Resultado = 'ok' | 'cancelada' | 'erro' | 'fora' | 'contramao' |
-    'permissao-aproximada' | 'somente-cache' | MotivoGps;
+    'permissao-aproximada' | 'somente-cache' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
+type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number | null;
+    velocidadeKmh?: number; orientacaoEstimada?: boolean; etapaDirecoes?: EtapaDirecoes; http?: number; raioM?: number };
 
-export function medirNavegacao(etapa: Etapa, duracaoMs: number, resultado: Resultado = 'ok', fonte?: FonteGps) {
+export function medirNavegacao(etapa: Etapa, duracaoMs: number, resultado: Resultado = 'ok', fonte?: FonteGps, detalhes?: Detalhes) {
     if (process.env.EXPO_PUBLIC_NAV_DIAGNOSTICS === '1') {
         console.info('[BeVans navegação]', { etapa, ms: Number.isFinite(duracaoMs) ? Math.max(0, Math.round(duracaoMs)) : null,
-            resultado, ...(fonte ? { fonte } : {}) });
+            resultado, ...(fonte ? { fonte } : {}), ...detalhes });
     }
 }
