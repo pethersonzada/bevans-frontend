@@ -143,8 +143,8 @@ test('Directions limita o snap da origem, transmite rumo e usa duração das per
     } });
     const resposta = await service.buscarDirecoes([ponto(0, 0), ponto(100, 0), ponto(200, 0)],
         'sintetico', ac.signal, { rumo: 270, precisao: 5 });
-    assert.match(urls[0], /bearings=270,45;;/);
-    assert.match(urls[0], /radiuses=9;;/);
+    assert.match(urls[0], /bearings=270,60;;/);
+    assert.match(urls[0], /radiuses=25;unlimited;unlimited/);
     assert.doesNotMatch(urls[1], /bearings=/);
     const medidas = geo.medirRota(resposta.coordenadas);
     assert.equal(service.estimarSegundosRestantes(resposta.duracoes, resposta.indicesWaypoints.slice(1),
@@ -429,5 +429,180 @@ test('reconexão refaz o snapshot sem cancelar o watcher ou apagar o marcador', 
     assert.equal(h.gps().remocoesGps, 0);
     assert.equal(marcadorGps(h).geometry.coordinates[0], marcador);
     assert.equal(h.direcoes.length, 1);
+    h.unmount();
+});
+
+test('trajeto urbano contínuo nas duas velocidades mantém orientação estimada com GPS de 22–49 m', () => {
+    const medidas = geo.medirRota(Array.from({ length: 101 }, (_, i) => coords(i * 20, 0)));
+    const ruído = [8, 13, -10, 16, -14, 18, 11, -9, 15, 10];
+    const precisões = [22, 29, 28, 36, 40, 49, 24, 27, 43, 31];
+    const intervalos = [630, 740, 670, 1100, 690, 920, 620];
+    for (const velocidade of [14 / 3.6, 30 / 3.6]) {
+        const m = motor.criarMotorNavegacao();
+        const rota = janela(medidas);
+        let instante = 100000, x = 25, ultimo = 0;
+        for (let i = 0; i < 210; i++) {
+            const ms = intervalos[i % intervalos.length];
+            instante += ms;
+            x += velocidade * ms / 1000;
+            const leitura = m.processar(gps(x + Math.sin(i) * 2, ruído[i % ruído.length], instante,
+                { speed: velocidade, accuracy: precisões[i % precisões.length], heading: i % 9 === 0 ? null : 90 }),
+            instante + (i % 15) * 12, rota);
+            assert.equal(leitura.projecao, null, `GPS moderado não desloca o marcador (fix ${i})`);
+            assert.equal(leitura.desvio, null, `Sem recálculo por jitter (fix ${i})`);
+            if (i < 3) continue;
+            assert.ok(leitura.orientacao?.aproximada, `orientação ausente no fix ${i}`);
+            assert.ok(leitura.orientacao.metros >= ultimo);
+            assert.ok(Math.abs(leitura.orientacao.metros - x) < 25);
+            ultimo = leitura.orientacao.metros;
+        }
+    }
+});
+
+test('orientação estimada expira após ruído prolongado e é retomada com fixes coerentes', () => {
+    const amostra = replay();
+    amostra(25, 0);
+    assert.ok(amostra(33, 0).orientacao);
+    const imprecisa = amostra(41, 8, { accuracy: 60 }, 1000);
+    assert.equal(imprecisa.orientacao?.aproximada, true);
+    assert.equal(imprecisa.projecao, null);
+    const semOrientacao = amostra(68, 10, { accuracy: 61 }, 2600);
+    assert.equal(semOrientacao.orientacao, null);
+    assert.equal(semOrientacao.motivoOrientacao, 'precisao');
+    amostra(79, 13, { accuracy: 29 }, 1200);
+    const recuperada = amostra(86, 9, { accuracy: 24 });
+    assert.equal(recuperada.orientacao?.aproximada, true);
+    assert.equal(recuperada.projecao, null);
+});
+
+test('o rumo opcional do Directions só é enviado após direção estável e precisão suficiente', () => {
+    const amostra = replay();
+    assert.equal(amostra(10, 0).rumoDirecoes, null);
+    assert.equal(amostra(17, 0).rumoDirecoes, 90);
+    assert.equal(amostra(24, 10, { accuracy: 38 }).rumoDirecoes, null);
+    const volta = amostra(17, 10, { accuracy: 28, heading: 270, speed: 30 / 3.6 });
+    assert.equal(volta.movimento.rumo, 270);
+    assert.equal(volta.orientacao, null);
+    assert.equal(volta.projecao, null);
+});
+
+test('retorno a 14 km/h sem rumo do sensor suspende instruções antes de consolidar recuo', () => {
+    const amostra = replay();
+    for (let x = 30; x <= 70; x += 4) amostra(x, 2, { speed: 14 / 3.6, accuracy: 24, heading: 90 }, 1000);
+    const passos = [];
+    for (let x = 66; x >= 42; x -= 4) passos.push(amostra(x, 2, { speed: 14 / 3.6, accuracy: 24, heading: null }, 1000));
+    const ultima = passos.at(-1);
+    assert.equal(ultima.desvio, 'contramao');
+    assert.equal(ultima.orientacao, null);
+    assert.equal(ultima.projecao, null);
+});
+
+function mockDirections(fetch) {
+    return load('src/services/direcoesNavegacao.ts', {
+        './geometriaNavegacao': geo, './roteiroNavegacao': roteiro,
+    }, { fetch });
+}
+
+function viaSimples(coordenadas) {
+    return { code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: coordenadas },
+        legs: coordenadas.slice(1).map(() => ({ duration: 90 })) }],
+    waypoints: coordenadas.map(location => ({ location })) };
+}
+
+test('NoSegment e NoRoute relaxam rumo e raio em ordem e preservam o roteiro', async () => {
+    const urls = [], tentativas = [];
+    const service = mockDirections(async url => {
+        urls.push(new URL(url));
+        if (urls.length === 1) return Response.json({ code: 'NoSegment' });
+        if (urls.length === 2) return Response.json({ code: 'NoRoute' });
+        return Response.json(viaSimples([coords(0, 0), coords(100, 0), coords(150, 0)]));
+    });
+    const r = await service.buscarDirecoes([ponto(0, 0), ponto(100, 0), ponto(150, 0)], 'teste',
+        new AbortController().signal, { rumo: 90, precisao: 33 }, t => tentativas.push(t));
+    assert.deepEqual(urls.map(u => u.searchParams.get('bearings')), ['90,60;;', null, null]);
+    assert.deepEqual(urls.map(u => u.searchParams.get('radiuses')), ['73;unlimited;unlimited', '73;unlimited;unlimited', null]);
+    assert.equal(new Set(urls.map(u => u.pathname)).size, 1);
+    assert.deepEqual(tentativas.map(t => t.codigo), ['NoSegment', 'NoRoute', 'Ok']);
+    assert.deepEqual(Array.from(r.indicesWaypoints), [0, 1, 2]);
+});
+
+test('InvalidInput tenta direto o formato padrão e 429 respeita Retry-After sem consultas extras', async () => {
+    const urls = [], tentativas = [];
+    const service = mockDirections(async url => {
+        urls.push(new URL(url));
+        return urls.length === 1 ? Response.json({ code: 'InvalidInput', message: 'detalhe interno' }, { status: 422 })
+            : Response.json({}, { status: 429, headers: { 'Retry-After': '45' } });
+    });
+    await assert.rejects(service.buscarDirecoes([ponto(0, 0), ponto(100, 0)], 'teste',
+        new AbortController().signal, { rumo: 90, precisao: 25 }, t => tentativas.push(t)),
+    e => e.codigo === 'Limite' && e.tentarAposMs === 45000 && !e.message.includes('detalhe interno'));
+    assert.equal(urls[1].searchParams.has('radiuses'), false);
+    assert.deepEqual(tentativas.map(t => t.codigo), ['InvalidInput', 'Limite']);
+});
+
+test('falha de conexão, 403 e 503 evitam tentativas que apenas removeriam restrições', async () => {
+    for (const [status, codigo] of [[null, 'Rede'], [403, 'SemAcesso'], [503, 'Servidor']]) {
+        let chamadas = 0;
+        const service = mockDirections(async () => {
+            chamadas++;
+            if (status === null) throw new Error('conexão falhou');
+            return Response.json({}, { status });
+        });
+        await assert.rejects(service.buscarDirecoes([ponto(0, 0), ponto(100, 0)], 'teste',
+            new AbortController().signal, { rumo: 90, precisao: 25 }), e => e.codigo === codigo);
+        assert.equal(chamadas, 1);
+    }
+});
+
+test('geometria por passos aponta para a visita certa quando uma coordenada aparece duas vezes', async () => {
+    const [a, b, c, d] = [coords(0, 0), coords(40, 0), coords(95, 0), coords(10, 20)];
+    const passo = (type, geometry) => ({ geometry: { coordinates: geometry }, maneuver: {
+        type, instruction: 'Passo ' + type, location: geometry[0],
+    } });
+    const service = mockDirections(async () => Response.json({ code: 'Ok', routes: [{
+        geometry: { type: 'LineString', coordinates: [a, b, c, b, d] },
+        legs: [{ duration: 120, steps: [passo('depart', [a, b, c]), passo('turn', [c, b]), passo('arrive', [b, b])] },
+            { duration: 60, steps: [passo('depart', [b, d]), passo('arrive', [d, d])] }],
+    }], waypoints: [a, b, d].map(location => ({ location })) }));
+    const r = await service.buscarDirecoes([ponto(0, 0), ponto(40, 0), ponto(10, 20)], 'teste', new AbortController().signal);
+    assert.ok(r.indicesWaypoints[1] > 2);
+    assert.equal(r.manobras[1].tipo, 'arrive');
+    assert.ok(r.manobras[1].indiceRota > 2);
+    assert.equal(r.manobras.at(-1).tipo, 'arrive');
+    assert.deepEqual(Array.from(r.duracoes), [120, 60]);
+});
+
+test('tela mantém manobra, distância e ETA enquanto o marcador segue GPS fora da tolerância de encaixe', async () => {
+    const dados = fixture('PORTA_A_PORTA', 'IDA');
+    Object.assign(dados[1], ponto(160, 0));
+    Object.assign(dados[2], ponto(270, 0));
+    const h = harness({ dados, primeiraAmostra: false, mapboxHandler: (coordenadas, tentativa) => {
+        if (tentativa === 1) return Response.json({ code: 'NoSegment' });
+        const payload = viaSimples(coordenadas);
+        payload.routes[0].legs = coordenadas.slice(1).map((location, i) => ({ duration: 90, steps: [{
+            geometry: { coordinates: [coordenadas[i], location] }, maneuver: { type: 'depart', location: coordenadas[i], instruction: 'Saia' },
+        }, { geometry: { coordinates: [location, location] }, maneuver: { type: 'arrive', location, instruction: 'Chegue à parada' } }] }));
+        return Response.json(payload);
+    } });
+    h.render(); await flush(); h.render();
+    h.tick(ponto(0, 0), { advance: 700, accuracy: 28, speed: 4, heading: 90 }); await flush();
+    h.tick(ponto(12, 10), { advance: 900, accuracy: 32, speed: 4, heading: 90 });
+    h.frame(320);
+    h.tick(ponto(18, 12), { advance: 800, accuracy: 36, speed: 4, heading: 90 });
+    h.frame(160);
+    const interpolada = marcadorGps(h).geometry.coordinates;
+    assert.ok(interpolada[0] > ponto(12, 10).longitude && interpolada[0] < ponto(18, 12).longitude);
+    h.frame(160);
+    assert.equal(marcadorGps(h).geometry.coordinates[1], ponto(18, 12).latitude);
+    const tela = telaGps(h);
+    assert.equal(tela.find(n => n.type === 'Maneuver').props.manobraAtual.instrucao, 'Chegue à parada');
+    const controles = tela.find(n => n.type === 'Controls').props;
+    assert.ok(controles.distanciaRestante > 200);
+    assert.ok(controles.etaMinutos > 0);
+    assert.match(mensagemGps(h), /Orientação estimada/);
+    assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'confianca' && d[2] === 'estimado' && d[4].lateralM > 7));
+    assert.equal(h.direcoes.length, 2);
+    assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'directions-tentativa' && d[2] === 'NoSegment'));
+    assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'directions-tentativa' && d[2] === 'Ok' && d[4].etapaDirecoes === 'padrao'));
     h.unmount();
 });
