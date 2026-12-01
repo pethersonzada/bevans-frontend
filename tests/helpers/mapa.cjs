@@ -32,7 +32,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             const coords = url.split('/driving/')[1].split('?')[0].split(';').map(p => p.split(',').map(Number));
             direcoes.push(coords);
             if (mapboxHandler) {
-                const resposta = mapboxHandler(coords, direcoes.length);
+                const resposta = mapboxHandler(coords, direcoes.length, url);
                 if (!(resposta instanceof Promise)) return resposta;
                 return new Promise((resolve, reject) => {
                     const abortar = () => reject(Error('Consulta cancelada'));
