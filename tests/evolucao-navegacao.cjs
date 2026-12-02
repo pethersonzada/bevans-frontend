@@ -75,3 +75,27 @@ test('revisão oficial troca a próxima parada e mantém a linha antiga atenuada
     assert.equal(h.direcoes.length,2);
     h.unmount();
 });
+
+test('editor apresenta a fonte viária e aceita a proposta exibida sem recalcular', async () => {
+    const { harness, nodes } = require('./helpers/excursoes.cjs');
+    const chamadas = [];
+    const chaves = ['ORIGEM','PASSAGEIRO:42','PASSAGEIRO:11','DESTINO'];
+    const ordem = {versao:'proposta-confirmada',origem:'SUGERIDA_OFICIAL',fonteSugestao:'VIARIA',
+        preferenciaSalva:false,emMovimento:false,sugerida:chaves, itens:chaves.map((chave,i)=>({
+            chave,nome:'Ponto '+i,identificacao:'Parada',estado:'PREVISTA',editavel:i>0&&i<3
+        }))};
+    const h = harness('src/components/EditorOrdemRoteiro.tsx',{extras:{'../config/api':{
+        apiRequest:async(path,opts)=>{chamadas.push([path,opts]);return opts.method==='PUT'?null:ordem;}, errorMessage:e=>e.message
+    }}});
+    let fechou = false;
+    const props = {path:'/operacoes/planejamento/3/IDA/ordem',previa:true,onClose:()=>{fechou=true;}};
+    h.render('EditorOrdemRoteiro',props); await new Promise(setImmediate);
+    const tela = h.render('EditorOrdemRoteiro',props);
+    assert.ok(JSON.stringify(tela).includes('Sugestão oficial por custo viário'));
+    const aceitar = nodes(tela).find(n=>n.props.accessibilityRole==='button' &&
+        n.props.children?.props?.children==='Manter ordem proposta');
+    aceitar.props.onPress(); await new Promise(setImmediate);
+    assert.equal(chamadas.length,2);
+    assert.deepEqual(JSON.parse(chamadas[1][1].body),{versao:'proposta-confirmada',chaves,acao:'SALVAR'});
+    assert.equal(fechou,true); h.unmount();
+});

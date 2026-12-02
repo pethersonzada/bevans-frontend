@@ -95,7 +95,9 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
             <Text style={styles.titulo}>Ordem das paradas</Text>
             {ordem?.origem === 'RASCUNHO_DESATUALIZADO' &&
                 <Text accessibilityLiveRegion="polite" style={styles.secundario}>A lista de passageiros mudou. Revise e salve a nova ordem.</Text>}
-            {ordem?.origem === 'SUGERIDA_LOCAL' && <Text style={styles.secundario}>Sugestão local por distância. A partida automática pode usar custo viário.</Text>}
+            {(ordem?.fonteSugestao === 'APROXIMADA' || ordem?.origem === 'SUGERIDA_LOCAL') &&
+                <Text style={styles.secundario}>Sugestão aproximada por distância em linha reta. Custo viário indisponível.</Text>}
+            {ordem?.fonteSugestao === 'VIARIA' && <Text style={styles.secundario}>Sugestão oficial por custo viário.</Text>}
             {(ordem?.emMovimento || emMovimento) && <Text accessibilityLiveRegion="polite" style={styles.secundario}>Pare a van e atualize a ordem para editar.</Text>}
             {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
             {!ordem && !erro && <ActivityIndicator color={theme.colors.primary}/>}
@@ -124,7 +126,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
                 {previa && ordem && acao('Usar otimização automática na partida', () => void confirmar('AUTOMATICA'), bloqueado)}
                 {previa && ordem?.preferenciaSalva && ordem.origem !== 'PREFERIDA' &&
                     acao('Usar rota preferida', () => void confirmar('USAR_PREFERIDA'), bloqueado)}
-                {previa && ordem?.origem === 'SUGERIDA_LOCAL' && acao('Manter ordem proposta', () => { atualizar(ordem.itens); void confirmar('SALVAR'); }, bloqueado)}
+                {previa && ordem && ['SUGERIDA_LOCAL', 'SUGERIDA_OFICIAL'].includes(ordem.origem) && acao('Manter ordem proposta', () => { atualizar(ordem.itens); void confirmar('SALVAR'); }, bloqueado)}
                 {ordem && acao('Salvar alterações', () => void confirmar('SALVAR'), bloqueado)}
                 {ordem && acao('Salvar como rota preferida', () => void confirmar('PREFERIDA'), bloqueado)}
             </View>
