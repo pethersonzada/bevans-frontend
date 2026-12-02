@@ -6,7 +6,7 @@ Base `93981c6`. O contrato de geocodificação, monitoramento de Directions e pr
 
 - Na Home do motorista, escolha o sentido e use **Editar ordem** antes de iniciar. Na operação pública flexível, a edição fica ao lado da revisão do trecho. Na navegação e no controle ativo, abra **Editar ordem das paradas**.
 - A lista virtualizada reutiliza Reanimated para transições e usa a alça com PanResponder. A rolagem acompanha o arraste nas bordas. As setas acessíveis movem uma posição. Pontos bloqueados permanecem visíveis, com posição e estado. Salvar envia chaves e versão uma vez. Restaurar a sugestão antes de salvar é uma ação local.
-- Ao detectar movimento recente na navegação, a interface bloqueia o editor. O backend também verifica a telemetria atual antes de aceitar escrita. Conflitos pedem atualização e mantêm a edição visível. O editor não aciona Matrix nem Directions durante arraste. Após salvar nova ordem, o mapa consulta o snapshot pela revisão operacional e só aceita dados que correspondam ao painel.
+- Ao detectar movimento recente na navegação, a interface bloqueia o editor. O backend também verifica a telemetria atual antes de aceitar escrita. Conflitos pedem atualização e mantêm a edição visível. Ao abrir o editor, o backend fornece a proposta oficial já calculada quando válida. A interface identifica sugestão viária ou aproximada. **Manter ordem proposta** salva exatamente a sequência exibida. O arraste opera apenas na lista local, sem Matrix ou Directions. Após salvar nova ordem, o mapa consulta o snapshot pela revisão operacional e só aceita dados que correspondam ao painel.
 
 ## Linha azul, GPS e câmera
 
