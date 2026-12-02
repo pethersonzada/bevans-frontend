@@ -93,6 +93,8 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
     return <Modal visible onRequestClose={() => { if (!salvando.current) onClose(); }}>
         <SafeAreaView style={styles.tela}>
             <Text style={styles.titulo}>Ordem das paradas</Text>
+            {ordem?.origem === 'RASCUNHO_DESATUALIZADO' &&
+                <Text accessibilityLiveRegion="polite" style={styles.secundario}>A lista de passageiros mudou. Revise e salve a nova ordem.</Text>}
             {ordem?.origem === 'SUGERIDA_LOCAL' && <Text style={styles.secundario}>Sugestão local por distância. A partida automática pode usar custo viário.</Text>}
             {(ordem?.emMovimento || emMovimento) && <Text accessibilityLiveRegion="polite" style={styles.secundario}>Pare a van e atualize a ordem para editar.</Text>}
             {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
