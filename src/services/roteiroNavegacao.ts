@@ -59,7 +59,7 @@ export function assinaturaRoteiro(execucao: ExecucaoRoteiro, pontos: PontoNavega
     return JSON.stringify([...identidade, pontos]);
 }
 
-export function chaveCacheRoteiro(tipo: 'visitadas' | 'geometria', execucao: ExecucaoRoteiro): string {
+export function chaveCacheRoteiro(tipo: 'visitadas', execucao: ExecucaoRoteiro): string {
     const modalidade = execucao.rotaPublicaId === undefined ? '' : `:PUBLICA:${execucao.rotaPublicaId}`;
     return `@bevans:roteiro:v5:${tipo}:${encodeURIComponent(execucao.usuarioId)}:${execucao.turmaId}:${execucao.viagemId}:${execucao.sentido}${modalidade}`;
 }
@@ -102,22 +102,8 @@ export function validarRespostaDirecoes(dados: any, quantidade: number): void {
     }
 }
 
-export type ParadaGeometria = { chave: string; nome: string; ponto: CoordenadaRoteiro; indiceRota: number };
-export type GeometriaRoteiro = {
-    assinatura: string; pendentes: string[]; paradas: ParadaGeometria[];
-    coordenadas: [number, number][]; geoJson: any; manobras: unknown[];
-};
-
-export function geometriaCompativel(cache: GeometriaRoteiro | null, assinatura: string, pendentes: PontoNavegacao[]): boolean {
-    if (!cache || cache.assinatura !== assinatura || !Array.isArray(cache.paradas) || !Array.isArray(cache.manobras) ||
-        JSON.stringify(cache.pendentes) !== JSON.stringify(pendentes.map(p => p.chave)) ||
-        cache.paradas.length !== pendentes.length || !Array.isArray(cache.coordenadas) || cache.coordenadas.length < 2 ||
-        !cache.coordenadas.every(c => Array.isArray(c) && c.length === 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])) ||
-        JSON.stringify(cache.geoJson?.features?.[0]?.geometry?.coordinates) !== JSON.stringify(cache.coordenadas)) return false;
-    return cache.paradas.every((p, i) => p && p.chave === pendentes[i].chave &&
-        p.ponto?.latitude === pendentes[i].latitude && p.ponto?.longitude === pendentes[i].longitude &&
-        Number.isInteger(p.indiceRota) && p.indiceRota >= (i ? cache.paradas[i - 1].indiceRota : 0) &&
-        p.indiceRota < cache.coordenadas.length);
+export function filtrarGeometriasLegadas(chaves: readonly string[]) {
+    return chaves.filter(chave => /^@bevans:roteiro:v[45]:geometria:/.test(chave));
 }
 
 type LinhaGeoJson = { type: 'FeatureCollection'; features: [{

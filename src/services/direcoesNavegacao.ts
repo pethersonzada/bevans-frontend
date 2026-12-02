@@ -19,12 +19,12 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Cancelada';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
 export class ErroDirecoes extends Error {
-    constructor(public readonly codigo: Exclude<CodigoDirecoes, 'Ok'>, public readonly tentarAposMs = 0) {
+    constructor(public readonly codigo: Exclude<CodigoDirecoes, 'Ok' | 'Cancelada'>, public readonly tentarAposMs = 0) {
         const mensagens = {
             NoRoute: 'O Mapbox não encontrou um caminho viário entre os pontos do roteiro.',
             NoSegment: 'O Mapbox não encontrou via roteável para um ou mais pontos do roteiro.',
@@ -119,36 +119,45 @@ async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal
         try {
             resposta = await fetch(url + params, { signal });
         } catch {
+            registrar?.({ etapa, codigo: signal.aborted ? 'Cancelada' : 'Rede', raio, ms: Date.now() - inicio });
             if (signal.aborted) throw new Error('Consulta de direções cancelada.');
-            registrar?.({ etapa, codigo: 'Rede', raio, ms: Date.now() - inicio });
             throw new ErroDirecoes('Rede');
         }
-        const dados = await resposta.json().catch(() => null);
-        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
         const http = resposta.status;
-        const codigo: CodigoDirecoes = http === 429 ? 'Limite' : http === 401 || http === 403 ? 'SemAcesso' :
-            http >= 500 ? 'Servidor' : dados?.code === 'NoRoute' || dados?.code === 'NoSegment' || dados?.code === 'InvalidInput'
-                ? dados.code : resposta.ok && dados?.code === 'Ok' ? 'Ok' : 'RespostaInvalida';
-        registrar?.({ etapa, codigo, http, raio, ms: Date.now() - inicio });
+        // Limites e falhas de autenticação/servidor já são conhecidos pelo cabeçalho.
+        // Um corpo lento ou inválido não deve esconder o período de espera.
+        const falhaHttp = http === 429 ? 'Limite' : http === 401 || http === 403 ? 'SemAcesso' :
+            http >= 500 ? 'Servidor' : null;
+        const dados = falhaHttp ? null : await resposta.json().catch(() => null);
+        const reportar = (codigo: CodigoDirecoes) => registrar?.({ etapa, codigo, http, raio, ms: Date.now() - inicio });
+        if (signal.aborted) {
+            reportar('Cancelada');
+            throw new Error('Consulta de direções cancelada.');
+        }
+        const codigo: Exclude<CodigoDirecoes, 'Cancelada'> = falhaHttp ?? (dados?.code === 'NoRoute' || dados?.code === 'NoSegment' || dados?.code === 'InvalidInput'
+            ? dados.code : resposta.ok && dados?.code === 'Ok' ? 'Ok' : 'RespostaInvalida');
         if (codigo === 'Ok') {
             try {
                 validarRespostaDirecoes(dados, pontos.length);
-                return interpretarGeometria(dados);
+                const resultado = interpretarGeometria(dados);
+                reportar('Ok');
+                return resultado;
             } catch {
-                registrar?.({ etapa, codigo: 'RespostaInvalida', http, raio, ms: Date.now() - inicio });
-                throw new ErroDirecoes('RespostaInvalida');
+                reportar('RespostaInvalida');
+                throw new ErroDirecoes('RespostaInvalida', 30000);
             }
         }
+        reportar(codigo);
         if ((codigo === 'NoRoute' || codigo === 'NoSegment') && i < etapas.length - 1) continue;
         // Só o formato básico permite saber se InvalidInput veio de uma opção.
         if (codigo === 'InvalidInput' && i < etapas.length - 1) {
             i = etapas.length - 2;
             continue;
         }
-        const retryAfter = resposta.headers.get('Retry-After');
-        const atraso = Number(retryAfter);
-        const msEspera = Number.isFinite(atraso) ? atraso * 1000 : Date.parse(retryAfter ?? '') - Date.now();
-        const espera = codigo === 'Limite' ? Math.max(15000, Math.min(300000, msEspera || 0)) :
+        const retryAfter = resposta.headers.get('Retry-After')?.trim() ?? '';
+        const msEspera = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+        const esperaServidor = Number.isFinite(msEspera) ? msEspera : 0;
+        const espera = codigo === 'Limite' ? Math.max(15000, esperaServidor) : codigo === 'Servidor' ? Math.max(0, esperaServidor) :
             codigo === 'SemAcesso' || codigo === 'InvalidInput' || codigo === 'RespostaInvalida' ? 30000 : 0;
         throw new ErroDirecoes(codigo, espera);
     }
@@ -231,12 +240,15 @@ export function posicaoPertoDoInicio(coordenadas: Coordenada[], posicao: LatLng,
 }
 
 export function estimarSegundosRestantes(duracoes: (number | null)[], limites: number[], acumuladas: number[], metros: number) {
-    if (duracoes.length !== limites.length || duracoes.some(d => d === null)) return null;
+    if (duracoes.length !== limites.length || !Number.isFinite(metros)) return null;
     let segundos = 0;
     for (let i = 0; i < limites.length; i++) {
         const inicio = acumuladas[i === 0 ? 0 : limites[i - 1]], fim = acumuladas[limites[i]];
-        if (fim <= metros || fim <= inicio) continue;
-        segundos += duracoes[i]! * (fim - Math.max(metros, inicio)) / (fim - inicio);
+        if (!Number.isFinite(inicio) || !Number.isFinite(fim) || fim < inicio) return null;
+        if (fim <= metros || fim === inicio) continue;
+        const duracao = duracoes[i];
+        if (duracao === null || !Number.isFinite(duracao) || duracao < 0) return null;
+        segundos += duracao * (fim - Math.max(metros, inicio)) / (fim - inicio);
     }
     return segundos;
 }

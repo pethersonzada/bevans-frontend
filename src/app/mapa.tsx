@@ -23,13 +23,12 @@ import { themedStyles } from '../styles/themedStyles';
 
 import { AsyncState } from '../components/AsyncState';
 import { apiFetch, apiRequest, errorMessage, readApiJson } from '../config/api';
-import { API_URL } from '../config/config';
 import { useAuth } from '../contexts/AuthContext';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
 import { iniciarLocalizacaoNavegacao, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, geometriaCompativel, pontosParaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, pontosParaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import {
@@ -98,27 +97,14 @@ type ParadaNavegacao = {
     indiceRota: number;
 };
 
-type GeometriaSalva = {
-    geoJson: any;
+type GeometriaAtiva = {
     coordenadas: [number, number][];
     manobras: Manobra[];
     paradas: ParadaNavegacao[];
-    assinatura: string;
-    duracoes?: (number | null)[];
-    pendentes: string[];
+    duracoes: (number | null)[];
 };
 
-const HEADERS_PADRAO = {
-    'Bypass-Tunnel-Reminder': 'true',
-};
-
-async function salvarCache<T>(chave: string, valor: T) {
-    try {
-        await AsyncStorage.setItem(chave, JSON.stringify(valor));
-    } catch {
-        // Falha no cache não deve interromper a navegação.
-    }
-}
+type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada';
 
 async function lerCache<T>(chave: string): Promise<T | null> {
     try {
@@ -259,7 +245,11 @@ export default function Mapa() {
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
-    const revalidarGeometriaRef = useRef(false);
+    const motivoPendenteRef = useRef<MotivoDirecoes | null>(null);
+    const tentativasDirecoesRef = useRef(0);
+    // A restrição externa vale mesmo se houver reconexão ou troca de viagem.
+    const esperaProvedorRef = useRef(0);
+    const erroDirecoesRef = useRef(false);
     const retentativaRef = useRef({ liberadaEm: 0, falhas: 0 });
     const chaveDesvioRef = useRef<number | null>(null);
     const appAtivoRef = useRef(true);
@@ -318,33 +308,12 @@ export default function Mapa() {
         turmaIdRef.current = turmaIdAtual;
     }, [turmaIdAtual]);
 
-    async function fetchComTimeout(
-        url: string,
-        options: RequestInit = {},
-        timeoutMs = 20000
-    ) {
+    async function consultarOperacao(path: string, timeoutMs = 20000) {
         const controller = new AbortController();
-
         controladoresAtivosRef.current.add(controller);
-
-        const timeoutId = setTimeout(
-            () => controller.abort(),
-            timeoutMs
-        );
-
         try {
-            if (!API_URL && !url.startsWith('https://api.mapbox.com/')) throw new Error('O endereço do servidor não está configurado.');
-            if (API_URL && url.startsWith(API_URL + '/')) {
-                return await apiFetch(url.slice(API_URL.length), {
-                    ...options, signal: controller.signal, timeoutMs,
-                });
-            }
-            return await fetch(url, {
-                ...options,
-                signal: controller.signal,
-            });
+            return await apiFetch(path, { signal: controller.signal, timeoutMs });
         } finally {
-            clearTimeout(timeoutId);
             controladoresAtivosRef.current.delete(controller);
         }
     }
@@ -352,6 +321,10 @@ export default function Mapa() {
     useEffect(() => {
         // Old queue entries have no identity/turma/trip context and must never be replayed.
         void AsyncStorage.removeItem('@bevans:fila_localizacoes').catch(() => { });
+        void AsyncStorage.getAllKeys().then(chaves => {
+            const legadas = filtrarGeometriasLegadas(chaves);
+            if (legadas.length) return AsyncStorage.multiRemove(legadas);
+        }).catch(() => {});
         const unsubscribe = NetInfo.addEventListener(state => {
             const available = state.isConnected !== false && state.isInternetReachable !== false;
             const reconectou = available && !onlineRef.current;
@@ -366,6 +339,7 @@ export default function Mapa() {
                     retentativaRef.current = { liberadaEm: 0, falhas: 0 };
                     setErroRede(null);
                     if (erroSnapshotRef.current) recarregarSnapshotRef.current?.();
+                    else if (!medidasRotaRef.current || erroDirecoesRef.current) solicitarRotaSeNecessaria('reconexao');
                 }
             }
         });
@@ -519,8 +493,7 @@ export default function Mapa() {
         )).length;
     }
 
-    function aplicarGeometria(cache: GeometriaSalva) {
-        const { coordenadas, manobras, paradas, duracoes } = cache;
+    function aplicarGeometria({ coordenadas, manobras, paradas, duracoes }: GeometriaAtiva) {
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
         setCoordenadasRota(coordenadas);
         coordenadasRotaRef.current = coordenadas;
@@ -625,8 +598,8 @@ export default function Mapa() {
                     setParadasRestantes(pendentes.filter(p => p.tipo !== 'DESTINO').length);
                 }
                 if (pendentes.length) {
-                    const posicao = posicaoUtilizavel();
-                    if (posicao) void carregarGeometriaRota(pendentes, posicao);
+                    if (mudou) retentativaRef.current = { liberadaEm: 0, falhas: 0 };
+                    solicitarRotaSeNecessaria(mudou ? 'parada-confirmada' : null);
                 } else {
                     indiceParadaVisualRef.current = null;
                     medidasRotaRef.current = null;
@@ -829,7 +802,9 @@ export default function Mapa() {
             ultimoRumoConfiavelRef.current = null;
             rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
-            revalidarGeometriaRef.current = false;
+            motivoPendenteRef.current = null;
+            erroDirecoesRef.current = false;
+            tentativasDirecoesRef.current = 0;
             setEstadoGps('buscando');
             setOrientacaoEstimada(false);
             setMotivoOrientacao('sem-geometria');
@@ -945,7 +920,8 @@ export default function Mapa() {
                     amostra.precisao, amostra.velocidade === null ? Infinity : amostra.velocidade * 3.6, amostra.instante, agora);
                 setChegada(chegadaRef.current);
             }
-            animarParaNovaPosicao(estado === 'alinhado' && !movimento.emMovimento && projecao ? pontoFiltrado : amostra.ponto,
+            const fixEmRepouso = !movimento.emMovimento && estado !== 'fora' && estado !== 'contramao';
+            animarParaNovaPosicao(fixEmRepouso ? pontoFiltrado : amostra.ponto,
                 projecao, movimento.rumo, amostra.instante, intervaloMs,
                 movimento.emMovimento && estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral');
 
@@ -976,7 +952,7 @@ export default function Mapa() {
                 diferencaAngular(rumo, pedido.rumo) > 100 && distanciaMetros(amostra.ponto, pedido.ponto) > 12) {
                 direcoesRef.current?.abort();
             }
-            solicitarRotaSeNecessaria(desvio !== null);
+            solicitarRotaSeNecessaria(desvio);
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
@@ -1056,12 +1032,7 @@ export default function Mapa() {
                 throw new Error('Usuário não autenticado');
             }
 
-            const resTurmas = await fetchComTimeout(
-                `${API_URL}/turmas/motorista/${user.id}`,
-                {
-                    headers: HEADERS_PADRAO,
-                }
-            );
+            const resTurmas = await consultarOperacao(`/turmas/motorista/${user.id}`);
 
             if (!resTurmas.ok) {
                 throw new Error(
@@ -1086,10 +1057,7 @@ export default function Mapa() {
             if (idSolicitado !== null && (!Number.isSafeInteger(idSolicitado) || idSolicitado <= 0)) throw new Error('Turma invalida.');
             const candidatas = idSolicitado !== null ? turmas.filter((item: { id: number }) => Number(item.id) === idSolicitado) : turmas;
             for (const turma of candidatas) {
-                const resStatus = await fetchComTimeout(
-                    `${API_URL}/rota/status-atual?turmaId=${turma.id}`,
-                    { headers: HEADERS_PADRAO }, 6000
-                );
+                const resStatus = await consultarOperacao(`/rota/status-atual?turmaId=${turma.id}`, 6000);
                 const status = await readApiJson<any>(resStatus);
                 if (status?.status === 'ATIVA') {
                     if (!Number.isSafeInteger(status.viagemId) || status.viagemId <= 0) throw new Error('Viagem ativa sem identificador válido.');
@@ -1198,31 +1166,23 @@ export default function Mapa() {
 
         if (montadoRef.current && vigente()) {
             setLoading(false);
-            const execucao = execucaoRef.current;
-            if (!onlineRef.current && execucao) {
-                const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
-                const cache = await lerCache<GeometriaSalva>(chaveCacheRoteiro('geometria', execucao));
-                if (vigente() && execucao === execucaoRef.current && !onlineRef.current && !medidasRotaRef.current &&
-                    cache && geometriaCompativel(cache, assinaturaRef.current, pendentes)) {
-                    aplicarGeometria(cache);
-                    revalidarGeometriaRef.current = true;
-                }
-            }
-            solicitarRotaSeNecessaria(false);
+            solicitarRotaSeNecessaria(null);
         }
     }
 
-    function solicitarRotaSeNecessaria(desvio: boolean) {
+    function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null) {
+        if (motivo === 'manual' || motivo === 'reconexao' || motivo === 'parada-confirmada') motivoPendenteRef.current = motivo;
         if (!execucaoRef.current || !onlineRef.current || !appAtivoRef.current || encerrandoRef.current ||
-            (direcoesRef.current && !direcoesRef.current.signal.aborted) || Date.now() < retentativaRef.current.liberadaEm ||
-            (medidasRotaRef.current && !desvio && !revalidarGeometriaRef.current)) return;
+            (direcoesRef.current && !direcoesRef.current.signal.aborted) ||
+            Date.now() < Math.max(retentativaRef.current.liberadaEm, esperaProvedorRef.current) ||
+            (medidasRotaRef.current && !motivo && !motivoPendenteRef.current)) return;
         const origem = posicaoUtilizavel();
         if (!origem) return;
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
-        if (pendentes.length) void carregarGeometriaRota(pendentes, origem);
+        if (pendentes.length) void carregarGeometriaRota(pendentes, origem, motivo ?? motivoPendenteRef.current ?? 'inicial');
     }
 
-    async function carregarGeometriaRota(pendentes: PontoNavegacao[], origem: AmostraValidada) {
+    async function carregarGeometriaRota(pendentes: PontoNavegacao[], origem: AmostraValidada, motivo: MotivoDirecoes) {
         const execucao = execucaoRef.current;
         const assinatura = assinaturaRef.current;
         if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current) return;
@@ -1234,7 +1194,8 @@ export default function Mapa() {
         const vigente = () => montadoRef.current && appAtivoRef.current && direcoesRef.current === controller &&
             execucao === execucaoRef.current && assinatura === assinaturaRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
-        const timeout = setTimeout(() => controller.abort(), pendentes.length > 24 ? 23000 : 12000);
+        let expirou = false;
+        const timeout = setTimeout(() => { expirou = true; controller.abort(); }, pendentes.length > 24 ? 23000 : 12000);
         const rumo = ultimoRumoConfiavelRef.current;
         const aproximacao = { rumo: rumoDirecoesRef.current, precisao: origem.precisao };
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
@@ -1243,7 +1204,8 @@ export default function Mapa() {
             const { coordenadas, manobras, indicesWaypoints, duracoes } = await buscarDirecoes(
                 pontosParaDirecoes(origem.ponto, pendentes), MAPBOX_TOKEN, controller.signal, aproximacao,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
-                    { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio }));
+                    { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
+                        consultasDirecoes: execucao === execucaoRef.current ? ++tentativasDirecoesRef.current : undefined }));
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
             if (agora) {
@@ -1261,32 +1223,29 @@ export default function Mapa() {
                 chave: p.chave, nome: p.nome, ponto: { latitude: p.latitude, longitude: p.longitude },
                 indiceRota: indicesWaypoints[i + 1],
             }));
-            const salvo = { geoJson: linhaNavegacao(coordenadas, 'rota'), coordenadas, manobras,
-                paradas, assinatura, pendentes: chaves, duracoes };
-            aplicarGeometria(salvo);
-            revalidarGeometriaRef.current = false;
+            aplicarGeometria({ coordenadas, manobras, paradas, duracoes });
+            motivoPendenteRef.current = null;
+            erroDirecoesRef.current = false;
             retentativaRef.current = { liberadaEm: Date.now() + 1800, falhas: 0 };
             setErroNavegacao(null);
             medirNavegacao('directions', Date.now() - inicio);
-            void salvarCache(chaveCacheRoteiro('geometria', execucao), salvo);
         } catch (error) {
+            if (error instanceof ErroDirecoes && error.tentarAposMs > 0 &&
+                (error.codigo === 'Limite' || error.codigo === 'Servidor' || error.codigo === 'SemAcesso')) {
+                esperaProvedorRef.current = Math.max(esperaProvedorRef.current, Date.now() + error.tentarAposMs);
+            }
             if (!vigente() || !onlineRef.current) return;
+            if (controller.signal.aborted && !expirou) {
+                medirNavegacao('directions', Date.now() - inicio, 'cancelada');
+                return;
+            }
             const falhas = retentativaRef.current.falhas + 1;
             const espera = Math.min(30000, 2500 * 2 ** (falhas - 1));
             retentativaRef.current = { falhas, liberadaEm: Date.now() + Math.max(espera,
                 error instanceof ErroDirecoes ? error.tentarAposMs : 0) };
+            erroDirecoesRef.current = true;
             medirNavegacao('directions', Date.now() - inicio, 'erro');
-            if (!medidasRotaRef.current) {
-                const cache = await lerCache<GeometriaSalva>(chaveCacheRoteiro('geometria', execucao));
-                if (!vigente() || !onlineRef.current) return;
-                if (cache && geometriaCompativel(cache, assinatura, pendentes)) {
-                    aplicarGeometria(cache);
-                    revalidarGeometriaRef.current = true;
-                    setErroNavegacao(`Usando trajeto salvo. ${errorMessage(error, 'Aguardando atualização das direções.')}`);
-                    return;
-                }
-            }
-            setErroNavegacao(controller.signal.aborted ? 'O serviço de direções demorou. Tentando novamente.' :
+            setErroNavegacao(expirou ? 'O serviço de direções demorou. Tentando novamente.' :
                 errorMessage(error, 'Não foi possível montar a rota.'));
         } finally {
             clearTimeout(timeout);
@@ -1412,16 +1371,18 @@ export default function Mapa() {
         limiteVisual === null ? [] : coordenadasRota.slice(limiteVisual), 'rota-futura'
     ), [coordenadasRota, limiteVisual]);
 
+    const progressoVisual = quadroVisual?.progresso ?? progressoLinhaRef.current;
+    const linhaAtual = useMemo(() => linhaNavegacao(
+        coordenadasRestantesDoTrecho(coordenadasRota, progressoVisual, limiteVisual), 'rota-atual'
+    ), [coordenadasRota, progressoVisual, limiteVisual]);
     const navegacaoGeoJSON = useMemo(() => {
-        const progresso = quadroVisual?.progresso ?? progressoLinhaRef.current;
-        const linha = linhaNavegacao(coordenadasRestantesDoTrecho(coordenadasRota, progresso, limiteVisual), 'rota-atual');
         const posicao = quadroVisual?.posicao;
         const van = posicao ? [{
             type: 'Feature' as const, properties: { tipo: quadroVisual?.heading == null ? 'van-sem-rumo' : 'van', heading: quadroVisual?.heading ?? 0, incerta: qualidadeVisual !== 'atual' },
             geometry: { type: 'Point' as const, coordinates: [posicao.longitude, posicao.latitude] },
         }] : [];
-        return { type: 'FeatureCollection' as const, features: [...linha.features, ...van] };
-    }, [coordenadasRota, limiteVisual, quadroVisual, qualidadeVisual]);
+        return { type: 'FeatureCollection' as const, features: [...linhaAtual.features, ...van] };
+    }, [linhaAtual, quadroVisual, qualidadeVisual]);
 
     const erroGps = aquisicaoGps === 'blocked' || aquisicaoGps === 'denied' || aquisicaoGps === 'services'
         ? new NavigationLocationError(aquisicaoGps).message : null;
@@ -1596,7 +1557,7 @@ export default function Mapa() {
                 )}
                 {!loading && execucaoRef.current && erroNavegacao && !recalculandoRota && online && (
                     <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
-                        onPress={() => { revalidarGeometriaRef.current = true; solicitarRotaSeNecessaria(false); }}>
+                        onPress={() => solicitarRotaSeNecessaria('manual')}>
                         <Text style={styles.paradaAviso}>Tentar atualizar o trajeto</Text>
                     </TouchableOpacity>
                 )}
