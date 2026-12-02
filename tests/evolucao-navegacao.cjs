@@ -99,3 +99,15 @@ test('editor apresenta a fonte viária e aceita a proposta exibida sem recalcula
     assert.deepEqual(JSON.parse(chamadas[1][1].body),{versao:'proposta-confirmada',chaves,acao:'SALVAR'});
     assert.equal(fechou,true); h.unmount();
 });
+
+test('edição operacional usa os próprios cartões e não oferece edição prévia da viagem privada', () => {
+    const fs = require('node:fs');
+    const controle = fs.readFileSync('src/app/controle-viagem.tsx','utf8');
+    const home = fs.readFileSync('src/app/home-motorista.tsx','utf8');
+    const mapa = fs.readFileSync('src/app/mapa.tsx','utf8');
+    assert.match(controle,/EditorOrdemInline/);
+    assert.match(controle,/renderCartao=\{linha\}/);
+    assert.doesNotMatch(controle,/<EditorOrdemRoteiro/);
+    assert.doesNotMatch(home,/text: 'Editar ordem'/);
+    assert.match(mapa,/finalidade: 'editar-ordem'/);
+});
