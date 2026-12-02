@@ -8,8 +8,11 @@ export function profileToUser(profile: unknown): SessionUser {
     const data = profile as Record<string, unknown> | null;
     const id = data?.id;
     if (!((typeof id === 'number' || typeof id === 'string') && /^[1-9]\d*$/.test(String(id))) ||
-        !['PASSAGEIRO', 'ALUNO', 'MOTORISTA'].includes(String(data?.tipo))) {
+        !['PASSAGEIRO', 'RESPONSAVEL', 'MOTORISTA'].includes(String(data?.tipo))) {
         throw new ApiError('O perfil da conta é inválido. Entre em contato com o suporte.', 'invalid-response');
+    }
+    if (data?.tipo === 'RESPONSAVEL') {
+        throw new ApiError('O perfil de responsável ainda não está disponível neste aplicativo. Utilize o canal web quando habilitado.', 'invalid-response');
     }
     return {
         id: String(id),

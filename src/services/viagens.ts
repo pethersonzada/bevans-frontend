@@ -126,7 +126,12 @@ export async function reiniciarViagem(turmaId: number, sentido: 'IDA' | 'VOLTA',
         const operacao = await apiRequest<{ contadores: { naVan: number } }>(`/operacoes/VIAGEM/${viagemEsperada}`);
         if (!operacao?.contadores || !Number.isSafeInteger(operacao.contadores.naVan) || operacao.contadores.naVan !== 0) throw new Error('A troca exige operação disponível e nenhum passageiro embarcado. Registre os desembarques reais no controle da viagem.');
         etapa = 'encerrar';
-        await encerrarViagem(turmaId, viagemEsperada);
+        if (atual.modalidade === 'PRIVADA' && atual.sentido === 'IDA') {
+            // O backend exige chegada por GPS e resolução dos passageiros; não inventar motivo manual.
+            await concluirIdaConferida(turmaId, viagemEsperada);
+        } else {
+            await encerrarViagem(turmaId, viagemEsperada);
+        }
         encerrada = true;
         onAnteriorEncerrada?.();
         etapa = 'iniciar';
@@ -149,7 +154,7 @@ export async function enviarPosicaoVan(viagemId: number, latitude: number, longi
         throw new Error('Coordenadas da van inválidas.');
     }
     if (!amostra || !Number.isFinite(amostra.precisao) || amostra.precisao < 0) throw new Error('Precisão GPS indisponível.');
-    const response = await apiFetch(`/viagens/${viagemId}/localizacao`, { method: 'PUT', signal, timeoutMs: 8000,
+    const response = await apiFetch(`/viagens/${viagemId}/localizacao`, { method: 'PUT', signal, timeoutMs: 8000, affectsData: false,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ latitude, longitude, ...amostra, amostraId: `gps-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
     });

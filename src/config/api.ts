@@ -97,8 +97,13 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
                 expiredListeners.forEach(listener => listener());
                 throw new ApiError('Sua sessão expirou. Entre novamente.', 'session', 401);
             }
+            // A resposta é materializada antes de encerrar o deadline. Todos os consumidores desta API usam texto/JSON.
+            const body = await response.text();
+            assertSession();
             if (response.ok && (affectsData ?? !['GET', 'HEAD', 'OPTIONS'].includes((requestOptions.method || 'GET').toUpperCase()))) dataRevision++;
-            return response;
+            return new Response([204, 205, 304].includes(response.status) ? null : body, {
+                status: response.status, statusText: response.statusText, headers: response.headers,
+            });
         };
         return await Promise.race([execute(), aborted]);
     } catch (error) {
