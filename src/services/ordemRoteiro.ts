@@ -1,7 +1,7 @@
 import { apiRequest } from '../config/api';
 
 export type ItemOrdem = { chave: string; nome: string; identificacao: string; estado: string; editavel: boolean };
-export type OrdemRoteiro = { versao: string; origem: string; emMovimento: boolean; preferenciaSalva: boolean; itens: ItemOrdem[]; sugerida: string[] };
+export type OrdemRoteiro = { versao: string; origem: string; emMovimento: boolean; preferenciaSalva: boolean; fonteSugestao?: 'VIARIA' | 'APROXIMADA' | 'ORDEM_UNICA' | 'ORIGINAL'; itens: ItemOrdem[]; sugerida: string[] };
 export type AcaoOrdem = 'SALVAR' | 'PREFERIDA' | 'AUTOMATICA' | 'USAR_PREFERIDA';
 
 export function moverOrdem(itens: ItemOrdem[], chave: string, alvo: number): ItemOrdem[] {
