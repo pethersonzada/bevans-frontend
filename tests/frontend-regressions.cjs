@@ -1531,3 +1531,15 @@ test('presença em viagem ativa mantém resumo, fecha rascunho e bloqueia confir
     assert.equal(buttons(h.render(null,'Aguardando estado oficial.')).length,0);
     assert.ok(buttons(h.render(saved)).length>0);
 });
+
+ test('presença usa opções claras, resumo compacto e preserva os quatro estados',()=>{
+ const h=presenceHarness();h.render(null);const form=h.render(null);
+ const radios=buttons(form).filter(b=>b.props.accessibilityRole==='radio');
+ assert.deepEqual(radios.map(b=>b.props.accessibilityLabel),['Ida','Volta','Ambos','Não vou']);
+ assert.ok(elements(form).some(n=>n.props?.children==='Ida e volta'));
+ const saved={status:'AMBOS',enderecoIda:{id:1,apelido:'Casa'},enderecoVolta:{id:2,apelido:'Trabalho'}};
+ h.render(saved);const resumo=h.render(saved);assert.ok(elements(resumo).some(n=>n.props?.children==='Registrada'));
+ assert.ok(elements(resumo).some(n=>n.props?.children==='Casa'));assert.ok(elements(resumo).some(n=>n.props?.children==='Trabalho'));
+ assert.equal(buttons(resumo).length,2);
+ assert.equal(buttons(h.render(saved,'Viagem ativa')).length,0);
+ });
