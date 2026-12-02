@@ -675,3 +675,16 @@ test('tela mantém manobra, distância e ETA enquanto o marcador segue GPS fora 
     assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'directions-tentativa' && d[2] === 'Ok' && d[4].etapaDirecoes === 'padrao'));
     h.unmount();
 });
+
+test('desvio grande em repouso exige persistência antes da recuperação', () => {
+    const amostra = replay();
+    for (let i = 0; i < 3; i++) assert.equal(amostra(15,65,{speed:0,heading:null}).desvio,null);
+    assert.equal(amostra(15,65,{speed:0,heading:null}).desvio,'fora');
+    const imprecisa = replay();
+    for (let i = 0; i < 6; i++) assert.equal(imprecisa(15,65,{speed:0,accuracy:40,heading:null}).desvio,null);
+});
+test('GPS deve estar na próxima perna obrigatória', () => {
+    const medidas = geo.medirRota([coords(0,0),coords(100,0),coords(200,0)]);
+    assert.equal(geo.posicaoCompativelComTrecho(medidas,1,2,ponto(105,0),5),true);
+    assert.equal(geo.posicaoCompativelComTrecho(medidas,1,2,ponto(10,0),5),false);
+});
