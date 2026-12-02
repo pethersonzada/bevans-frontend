@@ -158,7 +158,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                         <View key={label} style={styles.driverStat} accessible accessibilityLabel={`${label}: ${total}`}><Text style={styles.driverStatValue}>{total}</Text><Text style={styles.driverSecondary}>{label}</Text></View>
                     ))}
                 </View>
-                {!!naVan.length && !voltaPrivada && <>
+                {!!naVan.length && (!voltaPrivada || cancelamento) && <>
                     <Text accessibilityRole="header" style={styles.driverSection}>Desembarques necessários</Text>
                     {naVan.map(r => linha(r))}
                 </>}
