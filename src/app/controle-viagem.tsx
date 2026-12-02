@@ -1,3 +1,4 @@
+import { EditorOrdemRoteiro } from '../components/EditorOrdemRoteiro';
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 ﻿import { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,6 +30,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
         catch (e) { throw new Error(mensagemErroOperacao(e,'consulta')); }
     }, 10000);
     const execucao=useRemoteResource(tipo==='EXCURSAO'&&motorista&&excursaoId?`snapshot-excursao:${excursaoId}:${id}`:false,signal=>buscarExecucaoExcursao(Number(excursaoId),Number(id),signal),10000);
+    const [editandoOrdem, setEditandoOrdem] = useState(false);
     const [finalizada,setFinalizada]=useState(false);
     const operacaoBloqueada=finalizada||(tipo==='EXCURSAO'&&motorista&&(!execucao.data||execucao.data.estado!=='EM_ANDAMENTO'));
     const [busy, setBusy] = useState(false), [feedback, setFeedback] = useState('');
@@ -130,6 +132,9 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                     <Ionicons name="refresh-outline" size={22} color={theme.colors.text} />
                 </Pressable>
             </View>
+            {!cancelamento && !operacaoBloqueada && operacao && botao('Editar ordem das paradas', () => setEditandoOrdem(true), !!confirmacao)}
+            {editandoOrdem && <EditorOrdemRoteiro path={`/operacoes/VIAGEM/${id}/ordem`}
+                onClose={() => setEditandoOrdem(false)} onSaved={reload}/>}
             {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.driverSecondary}>{feedback}</Text>}
             {error ? <AsyncState message={error} onRetry={reload} /> : !operacao ? <AsyncState loading /> : <>
                 <View style={[styles.driverNotice, quantidadeNaVan > 0 && !operacaoBloqueada && { borderColor: theme.colors.danger }]}>

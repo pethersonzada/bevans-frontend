@@ -56,7 +56,19 @@ export function conferirSnapshotRoteiro(pontos: PontoNavegacao[], operacao: Pain
 export function assinaturaRoteiro(execucao: ExecucaoRoteiro, pontos: PontoNavegacao[]): string {
     const identidade = [execucao.usuarioId, execucao.turmaId, execucao.viagemId, execucao.sentido];
     if (execucao.rotaPublicaId !== undefined) identidade.push('PUBLICA', execucao.rotaPublicaId);
-    return JSON.stringify([...identidade, pontos]);
+    return resumoRoteiro(JSON.stringify([...identidade, pontos]));
+}
+
+// Identificador compacto para detectar mudanças. O cache não grava nomes ou
+// coordenadas e não substitui a validação do painel autenticado.
+function resumoRoteiro(texto: string): string {
+    let a = 2166136261, b = 0x9e3779b9;
+    for (let i = 0; i < texto.length; i++) {
+        const unidade = texto.charCodeAt(i);
+        a = Math.imul(a ^ unidade, 16777619);
+        b = Math.imul(b ^ unidade, 2246822519);
+    }
+    return `v6:${(a >>> 0).toString(16)}:${(b >>> 0).toString(16)}`;
 }
 
 export function chaveCacheRoteiro(tipo: 'visitadas', execucao: ExecucaoRoteiro): string {
@@ -67,7 +79,9 @@ export function chaveCacheRoteiro(tipo: 'visitadas', execucao: ExecucaoRoteiro):
 // Só aceita progresso contíguo do mesmo snapshot. Cache desconhecido nunca elimina pontos.
 export function restaurarVisitadas(dados: unknown, assinatura: string, pontos: PontoNavegacao[]): Set<string> {
     const cache = dados as { assinatura?: string; chaves?: unknown[] } | null;
-    if (!cache || cache.assinatura !== assinatura || !Array.isArray(cache.chaves) ||
+    const antiga = typeof cache?.assinatura === 'string' && cache.assinatura.startsWith('[')
+        ? resumoRoteiro(cache.assinatura) : null;
+    if (!cache || (cache.assinatura !== assinatura && antiga !== assinatura) || !Array.isArray(cache.chaves) ||
         cache.chaves.length > pontos.length || cache.chaves.some((chave, i) => chave !== pontos[i].chave)) return new Set();
     return new Set(cache.chaves as string[]);
 }
