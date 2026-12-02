@@ -30,7 +30,6 @@ import { AsyncState } from '../components/AsyncState';
 import { globalStyles } from '../styles/globalStyles';
 import { theme } from '../styles/theme';
 
-import { CardTurmaPassageiro } from '../components/cards/CardTurmaPassageiro';
 import { MapaRadarPassageiro } from '../components/passageiro/MapaRadarPassageiro';
 import { PresencaTurma } from '../components/passageiro/PresencaTurma';
 import type { ConfirmacaoPresenca } from '../types/presenca';
@@ -73,7 +72,7 @@ export default function HomePassageiro() {
 
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
     const [posicaoVan, setPosicaoVan] = useState<RadarFix | null>(null);
-    const alturaRadar = Math.max(150, Math.min(205, useWindowDimensions().height * .24));
+    const alturaRadar = Math.max(224, Math.min(320, useWindowDimensions().height * .36));
     const gpsExpiryTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
     const [statusViagem, setStatusViagem] = useState('CARREGANDO');
     const statusViagemRef = useRef('CARREGANDO');
@@ -339,7 +338,8 @@ export default function HomePassageiro() {
         if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => setStatusGps('AGUARDANDO'), Math.max(0,posicaoVan.expiresAt-Date.now()));
         return () => { if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current); };
     }, [posicaoVan]);
-    const centroMapa = useMemo(() => minhaLocalizacao || posicaoVan, [minhaLocalizacao, posicaoVan]);
+    const radarAoVivo = statusViagem === 'ATIVA' && statusGps === 'ONLINE' && !!posicaoVan && posicaoVan.expiresAt > Date.now();
+    const centroMapa = useMemo(() => posicaoVan || minhaLocalizacao, [minhaLocalizacao, posicaoVan]);
 
     if (!loading && erroCarga && turmasPassageiro.length === 0) {
         return <View style={[globalStyles.container, styles.center]}><AsyncState message={erroCarga} onRetry={refresh} /></View>;
@@ -354,18 +354,20 @@ export default function HomePassageiro() {
     }
 
     return (
-        <View style={globalStyles.container}>
+        <View style={styles.container}>
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
             <HeaderHome nome={user.nome} />
 
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}
-                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}>
                 {erroCarga && <AsyncState message={erroCarga} onRetry={refresh} />}
                 {turmasPassageiro.length > 0 && (
                     <CardsTurmasPassageiro
                         turmas={turmasPassageiro}
                         turmaSelecionadaId={turmaSelecionadaId}
+                        refreshing={refreshing}
+                        onRefresh={refresh}
                         onSelecionarTurma={item => {
                             if (item.id === turmaSelecionadaRef.current) return;
                             dadosRequestRef.current++;
@@ -404,30 +406,28 @@ export default function HomePassageiro() {
                 )}
 
 
-                <CardTurmaPassageiro turma={turma} />
-
                 {turma ? (
                     <>
                         <View style={styles.radarHeader}>
                             <Text style={styles.sectionTitle}>Radar da Van</Text>
                             <View style={[
                                 styles.statusBadge,
-                                statusGps === 'ONLINE' ? styles.badgeOnline : styles.badgeOffline
+                                radarAoVivo ? styles.badgeOnline : styles.badgeOffline
                             ]}>
                                 <View style={[
                                     styles.statusDot,
-                                    statusGps === 'ONLINE' ? styles.dotOnline : styles.dotOffline
+                                    radarAoVivo ? styles.dotOnline : styles.dotOffline
                                 ]} />
                                 <Text style={[
                                     styles.statusBadgeText,
-                                    statusGps === 'ONLINE' ? styles.textOnline : styles.textOffline
+                                    radarAoVivo ? styles.textOnline : styles.textOffline
                                 ]}>
-                                    {statusGps}
+                                    {statusViagem === 'CARREGANDO' ? 'Consultando' : statusViagem === 'INDETERMINADO' ? 'Indisponível' : statusViagem === 'INATIVA' ? 'Sem viagem' : radarAoVivo ? 'Ao vivo' : 'Sem sinal'}
                                 </Text>
                             </View>
                         </View>
 
-                        <View style={[styles.radarCard,{height:alturaRadar}]}>
+                        <View style={[styles.radarCard,{height:statusViagem === 'ATIVA' && posicaoVan ? alturaRadar : 180}]}>
                             {statusViagem === 'CARREGANDO' ? (
                                 <AsyncState loading title="Consultando a viagem" message="Verificando o estado atual da van." />
                             ) : statusViagem === 'INDETERMINADO' ? (
@@ -437,11 +437,11 @@ export default function HomePassageiro() {
                                     <View style={styles.busIconContainer}>
                                         <Ionicons name="bus-outline" size={36} color={theme.colors.textLight} />
                                     </View>
-                                    <Text style={styles.cadeadoTitulo}>A van está na garagem</Text>
+                                    <Text style={styles.cadeadoTitulo}>Nenhuma viagem ativa</Text>
                                     <Text style={styles.cadeadoSubtitulo}>O radar será ativado quando a viagem começar.</Text>
                                 </View>
                             ) : centroMapa && posicaoVan ? (
-                                <MapaRadarPassageiro centroMapa={centroMapa} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} atual={statusGps === 'ONLINE' && posicaoVan.expiresAt > Date.now()} />
+                                <MapaRadarPassageiro key={`${turmaSelecionadaId}:${viagemAtivaRef.current ?? 'sem-viagem'}`} centroMapa={centroMapa} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} atual={radarAoVivo} />
                             ) : (
                                 <View style={styles.center}>
                                     <AsyncState status="empty" title="Viagem em andamento; localização indisponível" message="Aguardando uma localização recente da van. O radar tenta atualizar automaticamente." />
@@ -453,28 +453,19 @@ export default function HomePassageiro() {
                             <View style={styles.statusViagemCard}>
                                 <View style={styles.statusViagemHeader}>
                                     <View style={styles.statusViagemTitleBox}>
-                                        <View style={styles.analyticsIconBox}>
-                                            <Ionicons name="analytics" size={18} color={theme.colors.primary} />
-                                        </View>
-                                        <Text style={styles.statusViagemTitle}>Status da Viagem</Text>
+                                        <Ionicons name="navigate-outline" size={18} color={theme.colors.primary}/>
+                                        <Text style={styles.statusViagemTitle}>Sua viagem</Text>
                                     </View>
                                     <View style={styles.emCursoBadge}>
                                         <Text style={styles.emCursoText}>EM CURSO</Text>
                                     </View>
                                 </View>
-
                                 <View style={styles.filaBox}>
-                                    <Text style={styles.filaLabel}>Seu embarque</Text>
-                                    <Text style={styles.filaValue}>
+                                    <Text accessibilityLiveRegion="polite" style={styles.filaValue}>
                                         {erroOperacao || mensagemMinhaOperacao(minhaOperacao)}
                                     </Text>
-                                </View>
-
-                                <View style={styles.avisoBox}>
-                                    <Ionicons name="navigate-circle" size={20} color={theme.colors.primary} style={styles.avisoIcon} />
-                                    <Text style={styles.avisoText}>
-                                        A van está na estrada recolhendo os passageiros. Fique pronto no local!
-                                    </Text>
+                                    {minhaOperacao?.estado === 'AGUARDANDO' && !erroOperacao &&
+                                        <Text style={styles.filaLabel}>Acompanhe a posição da van no radar.</Text>}
                                 </View>
                             </View>
                         )}
@@ -504,6 +495,7 @@ export default function HomePassageiro() {
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.colors.background },
     center: {
         flex: 1,
         justifyContent: 'center',
@@ -513,8 +505,9 @@ const styles = themedStyles(() => StyleSheet.create({
         flex: 1,
     },
     scrollContent: {
-        padding: theme.spacing.md,
-        gap: theme.spacing.md,
+        padding: 20,
+        paddingBottom: 24,
+        gap: 14,
     },
     bannerAlerta: {
         flexDirection: 'row',
@@ -640,16 +633,11 @@ const styles = themedStyles(() => StyleSheet.create({
 
     statusViagemCard: {
         backgroundColor: theme.colors.surface,
-        padding: theme.spacing.lg,
+        padding: 14,
         borderRadius: theme.borderRadius.lg,
         borderWidth: 1,
         borderColor: theme.colors.border,
-        gap: theme.spacing.md,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 2,
+        gap: 8,
     },
     statusViagemHeader: {
         flexDirection: 'row',
@@ -683,23 +671,14 @@ const styles = themedStyles(() => StyleSheet.create({
         color: theme.colors.success,
         letterSpacing: 0.5,
     },
-    filaBox: {
-        backgroundColor: theme.colors.background,
-        padding: theme.spacing.md,
-        borderRadius: theme.borderRadius.md,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-    },
+    filaBox: { gap: 4, paddingVertical: 4 },
     filaLabel: {
         fontSize: theme.typography.size.small,
         color: theme.colors.textLight,
-        marginBottom: 4,
-        fontWeight: '600',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        lineHeight: 18,
     },
     filaValue: {
-        fontSize: 20,
+        fontSize: 17,
         fontWeight: theme.typography.weight.bold,
         color: theme.colors.primary,
         letterSpacing: -0.5,

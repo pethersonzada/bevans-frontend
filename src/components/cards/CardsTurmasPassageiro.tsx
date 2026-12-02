@@ -1,167 +1,112 @@
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { AppModal } from '../AppModal';
 import { themedStyles } from '../../styles/themedStyles';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
-import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { filterTurmas } from '../../services/turmaSearch';
 import { theme } from '../../styles/theme';
 
 type TurmaPassageiro = {
-    id: number;
-    nome?: string;
-    turno?: string;
-    codigoConvite?: string;
-    codigo?: string;
-    origemNome?: string;
-    destinoNome?: string;
+    id: number; nome?: string; turno?: string; codigoConvite?: string; codigo?: string;
+    origemNome?: string; destinoNome?: string;
 };
-
 type Props = {
     turmas: TurmaPassageiro[];
     turmaSelecionadaId: number | null;
+    refreshing?: boolean;
+    onRefresh: () => void;
     onSelecionarTurma: (turma: TurmaPassageiro) => void;
     onEntrarTurma: () => void;
 };
-
-export function CardsTurmasPassageiro({ turmas, turmaSelecionadaId, onSelecionarTurma, onEntrarTurma }: Props) {
-    useThemeRevision();
-    const [pesquisa, setPesquisa] = useState('');
-    const resultados = useMemo(() => filterTurmas(turmas, pesquisa), [turmas, pesquisa]);
-
-    return (
-        <View style={styles.container}>
-            <View style={styles.headerRow}>
-                <Text style={styles.sectionTitle}>Minhas turmas</Text>
-            </View>
-            {turmas.length > 0 && (
-                <TextInput
-                    accessibilityLabel="Pesquisar turma pelo nome ou código"
-                    style={styles.search}
-                    placeholder="Pesquisar turma ou código"
-                    placeholderTextColor={theme.colors.textLight}
-                    value={pesquisa}
-                    onChangeText={setPesquisa}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    returnKeyType="search"
-                    onSubmitEditing={() => {
-                        if (pesquisa.trim() && resultados.length === 1) onSelecionarTurma(resultados[0]);
-                    }}
-                />
-            )}
-            {resultados.length === 0 && pesquisa.trim() ? (
-                <View style={styles.empty}>
-                    <Text style={styles.emptyText}>Nenhuma turma encontrada.</Text>
-                    <TouchableOpacity onPress={() => setPesquisa('')} accessibilityRole="button">
-                        <Text style={styles.actionText}>Limpar pesquisa</Text>
-                    </TouchableOpacity>
-                </View>
-            ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-                    {resultados.map(turma => {
-                        const selecionada = turma.id === turmaSelecionadaId;
-                        const titulo = turma.nome?.trim() ||
-                            (turma.origemNome && turma.destinoNome
-                                ? `${turma.origemNome} ➔ ${turma.destinoNome}`
-                                : turma.destinoNome || 'Turma sem nome');
-                        return (
-                            <TouchableOpacity
-                                key={turma.id}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: selecionada }}
-                                accessibilityLabel={`Selecionar turma ${titulo}`}
-                                style={[styles.turmaCard, selecionada && styles.turmaCardSelecionada]}
-                                onPress={() => onSelecionarTurma(turma)}
-                                activeOpacity={0.8}
-                            >
-                                <View style={[styles.iconWrapper, selecionada && styles.iconWrapperSelecionada]}>
-                                    <Ionicons name="bus" size={20} color={selecionada ? theme.colors.surface : theme.colors.primary} />
-                                </View>
-                                <Text numberOfLines={1} style={[styles.turmaNome, selecionada && styles.turmaNomeSelecionada]}>{titulo}</Text>
-                                <Text numberOfLines={1} style={[styles.turmaTurno, selecionada && styles.turmaTurnoSelecionada]}>{turma.turno || 'Turno Geral'}</Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Entrar em outra turma"
-                        onPress={onEntrarTurma}
-                        style={styles.cardEntrarTurma}
-                        activeOpacity={0.8}
-                    >
-                        <Ionicons name="add" size={52} color={theme.colors.primary} />
-                        <Text style={styles.entrarText}>Entrar em turma</Text>
-                    </TouchableOpacity>
-                </ScrollView>
-            )}
-        </View>
-    );
+function nomeTurma(t: TurmaPassageiro) {
+    return t.nome?.trim() || (t.origemNome && t.destinoNome ? t.origemNome + ' ➔ ' + t.destinoNome : t.destinoNome || 'Turma sem nome');
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-    container: { marginBottom: theme.spacing.lg },
-    headerRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: theme.spacing.md,
-        paddingHorizontal: theme.spacing.xs,
-    },
-    sectionTitle: {
-        fontSize: theme.typography.size.regular,
-        fontWeight: theme.typography.weight.bold,
-        color: theme.colors.text,
-    },
-    search: {
-        minHeight: 48,
-        paddingHorizontal: theme.spacing.md,
-        marginBottom: theme.spacing.sm,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        borderRadius: theme.borderRadius.md,
-        color: theme.colors.text,
-        backgroundColor: theme.colors.surface,
-        fontSize: theme.typography.size.regular,
-    },
-    scrollContent: { gap: theme.spacing.sm, paddingRight: theme.spacing.md },
-    turmaCard: {
-        width: 150,
-        backgroundColor: theme.colors.surface,
-        padding: theme.spacing.md,
-        borderRadius: theme.borderRadius.lg,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        gap: theme.spacing.xs,
-    },
-    turmaCardSelecionada: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
-    iconWrapper: {
-        width: 36, height: 36, borderRadius: 18,
-        backgroundColor: `${theme.colors.primary}15`,
-        justifyContent: 'center', alignItems: 'center', marginBottom: 4,
-    },
-    iconWrapperSelecionada: { backgroundColor: 'rgba(255, 255, 255, 0.2)' },
-    turmaNome: {
-        fontSize: theme.typography.size.regular,
-        fontWeight: theme.typography.weight.bold,
-        color: theme.colors.text,
-    },
-    turmaNomeSelecionada: { color: theme.colors.surface },
-    turmaTurno: { fontSize: theme.typography.size.small, color: theme.colors.textLight },
-    turmaTurnoSelecionada: { color: theme.colors.surface },
-    cardEntrarTurma: {
-        width: 150,
-        minHeight: 130,
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.borderRadius.lg,
-        borderWidth: 2,
-        borderStyle: 'dashed',
-        borderColor: theme.colors.primary,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 4,
-    },
-    entrarText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' },
-    empty: { padding: theme.spacing.md, gap: theme.spacing.sm },
-    emptyText: { color: theme.colors.textLight },
-    actionText: { color: theme.colors.primary, fontWeight: '700' },
+export function CardsTurmasPassageiro({turmas,turmaSelecionadaId,refreshing,onRefresh,onSelecionarTurma,onEntrarTurma}:Props) {
+    useThemeRevision();
+    const insets = useSafeAreaInsets();
+    const [aberto,setAberto] = useState(false);
+    const [pesquisa,setPesquisa] = useState('');
+    const selecionada = turmas.find(t=>t.id===turmaSelecionadaId);
+    const resultados = useMemo(()=>filterTurmas(turmas,pesquisa),[turmas,pesquisa]);
+    const fechar = () => { setAberto(false); setPesquisa(''); };
+    const selecionar = (turma:TurmaPassageiro) => { fechar(); onSelecionarTurma(turma); };
+    if (!selecionada) return null;
+    return <View style={styles.turmaBar}>
+        <View style={styles.cabecalho}>
+            <View style={styles.flex}>
+                <Text style={styles.label}>TURMA ATUAL</Text>
+                <Text style={styles.nome}>{nomeTurma(selecionada)}</Text>
+                <Text style={styles.turno}>{selecionada.turno || 'Turno geral'}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Atualizar informações" disabled={refreshing}
+                style={styles.iconButton} onPress={onRefresh}>
+                {refreshing ? <ActivityIndicator color={theme.colors.primary}/> : <Ionicons name="refresh-outline" size={22} color={theme.colors.primary}/>}
+            </Pressable>
+        </View>
+        <View style={styles.acoes}>
+            <Pressable accessibilityRole="button" style={styles.trocar} onPress={()=>{setPesquisa('');setAberto(true);}}>
+                <Text style={styles.trocarTexto}>Trocar turma</Text>
+                <Ionicons name="chevron-down" size={17} color={theme.colors.background}/>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.entrar} onPress={onEntrarTurma}>
+                <Ionicons name="add" size={21} color={theme.colors.primary}/>
+                <Text style={styles.entrarTexto}>Entrar em turma</Text>
+            </Pressable>
+        </View>
+        <AppModal visible={aberto} animationType="fade" transparent onRequestClose={fechar}>
+            <View style={styles.overlay}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Fechar seleção de turma" onPress={fechar} style={styles.backdrop}/>
+                <View style={[styles.sheet,{paddingBottom:Math.max(20,insets.bottom+12)}]}>
+                    <View style={styles.cabecalho}>
+                        <Text accessibilityRole="header" style={[styles.nome,styles.flex]}>Trocar turma</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Fechar turmas" onPress={fechar} style={styles.iconButton}>
+                            <Ionicons name="close" size={24} color={theme.colors.text}/>
+                        </Pressable>
+                    </View>
+                    {turmas.length > 1 && <TextInput accessibilityLabel="Pesquisar turma pelo nome ou código" style={styles.search}
+                        placeholder="Pesquisar turma ou código" placeholderTextColor={theme.colors.textLight} value={pesquisa}
+                        onChangeText={setPesquisa} autoCorrect={false} autoCapitalize="none" returnKeyType="search"
+                        onSubmitEditing={()=>{if(pesquisa.trim()&&resultados.length===1)selecionar(resultados[0]);}}/>}
+                    <ScrollView keyboardShouldPersistTaps="handled">
+                        {resultados.map(t=>{
+                            const atual=t.id===turmaSelecionadaId;
+                            return <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={'Selecionar turma '+nomeTurma(t)}
+                                accessibilityState={{selected:atual}} style={[styles.opcao,atual&&styles.opcaoAtiva]} onPress={()=>selecionar(t)}>
+                                <View style={styles.flex}>
+                                    <Text style={styles.opcaoNome}>{nomeTurma(t)}</Text>
+                                    <Text style={styles.turno}>{t.turno || 'Turno geral'}</Text>
+                                </View>
+                                <Ionicons name={atual?'checkmark-circle':'chevron-forward'} size={21} color={atual?theme.colors.primary:theme.colors.textLight}/>
+                            </Pressable>;
+                        })}
+                        {!resultados.length&&<Text style={styles.turno}>Nenhuma turma encontrada.</Text>}
+                    </ScrollView>
+                </View>
+            </View>
+        </AppModal>
+    </View>;
+}
+const styles=themedStyles(()=>StyleSheet.create({
+    turmaBar:{gap:14,paddingVertical:4,paddingBottom:12},
+    cabecalho:{flexDirection:'row',alignItems:'center',gap:8},
+    flex:{flex:1,minWidth:0,gap:4},
+    label:{color:theme.colors.textLight,fontSize:11,fontWeight:'700',letterSpacing:.8},
+    nome:{fontSize:23,fontWeight:'700',color:theme.colors.text,marginTop:5},
+    turno:{fontSize:14,color:theme.colors.textLight,marginTop:3},
+    acoes:{flexDirection:'row',gap:10},
+    trocar:{flex:1,minHeight:46,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,borderRadius:12,backgroundColor:theme.colors.primary},
+    trocarTexto:{fontSize:14,fontWeight:'700',color:theme.colors.background},
+    entrar:{flex:1,minHeight:46,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,borderRadius:12,borderWidth:1,borderColor:theme.colors.border,backgroundColor:theme.colors.surface},
+    entrarTexto:{fontSize:14,fontWeight:'700',color:theme.colors.primary},
+    iconButton:{width:46,height:46,borderRadius:12,borderWidth:1,borderColor:theme.colors.border,backgroundColor:theme.colors.surface,justifyContent:'center',alignItems:'center'},
+    overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.45)'},
+    backdrop:{...StyleSheet.absoluteFillObject},
+    sheet:{maxHeight:'85%',backgroundColor:theme.colors.surface,borderTopLeftRadius:24,borderTopRightRadius:24,padding:20,gap:12},
+    search:{minHeight:48,paddingHorizontal:14,borderWidth:1,borderColor:theme.colors.border,borderRadius:12,color:theme.colors.text,backgroundColor:theme.colors.background,fontSize:16},
+    opcao:{flexDirection:'row',alignItems:'center',minHeight:68,paddingHorizontal:14,paddingVertical:10,gap:12,borderRadius:10},
+    opcaoAtiva:{backgroundColor:theme.colors.subtle},
+    opcaoNome:{fontSize:16,fontWeight:'700',color:theme.colors.text},
 }));
