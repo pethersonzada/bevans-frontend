@@ -157,7 +157,7 @@ function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Mov
     const provavel = movimento.emMovimento && menorDistancia > Math.max(7, amostra.precisao * 0.95) &&
         menorDistancia > faixa;
     if (fora || provavel) return { ...base, estado: fora ? 'fora' : 'incerto', motivo: 'desvio-lateral',
-        indicio: 'fora', tempo: fora ? 650 : 1800 };
+        indicio: movimento.emMovimento ? 'fora' : null, tempo: fora ? 650 : 1800 };
 
     const faixaSentido = Math.max(7, Math.min(22, amostra.precisao * 0.8));
     const proximoOposto = candidatos.find(c => c.distancia <= faixaSentido && c.angulo >= 130);
