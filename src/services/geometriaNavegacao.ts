@@ -159,3 +159,17 @@ export function projetarNoSegmento(
         bearing,
     };
 }
+
+export function posicaoCompativelComTrecho(medidas: MedidasRota, inicio: number, fim: number,
+    posicao: LatLng, precisao: number): boolean {
+    const raio = Math.max(25, precisao * 2);
+    const ponto = (indice: number): LatLng => ({
+        longitude: medidas.coordenadas[indice][0], latitude: medidas.coordenadas[indice][1],
+    });
+    if (inicio < 0 || fim < inicio || fim >= medidas.coordenadas.length) return false;
+    if (inicio === fim) return distanciaMetros(posicao, ponto(inicio)) <= raio;
+    for (let i = inicio; i < fim; i++) {
+        if (projetarNoSegmento(posicao, ponto(i), ponto(i + 1)).distancia <= raio) return true;
+    }
+    return false;
+}
