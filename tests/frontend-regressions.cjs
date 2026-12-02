@@ -1284,6 +1284,30 @@ test('address search uses one field and passes approximate streets to the map wi
     render.unmount();
 });
 
+test('address search keeps provider attribution visible and can refine a number', async () => {
+    const changes = [], precisao = {...enderecoFixture, numero:'12', precisao:'endereco'};
+    const render = componentHarness('src/components/EnderecoSearchInput.tsx', 'default', {
+        'react-native': { StyleSheet: { create: v=>v }, Text:'Text', TextInput:'Input', View:'View',
+            ScrollView:'Scroll', TouchableOpacity:'Button', ActivityIndicator:'Spinner' },
+        './AsyncState': { AsyncState: 'AsyncState' },
+        '../services/enderecoSearch': { pesquisarEnderecos: async () => [enderecoFixture],
+            localizarNumero: async (base, numero) => { assert.equal(base,enderecoFixture); assert.equal(numero,'12'); return precisao; } },
+    });
+    const props = {onSelecionar:p=>changes.push(p)};
+    elements(render(props)).find(n=>n.type==='Input').props.onChangeText('Rua Central');
+    render(props);
+    await new Promise(resolve=>setTimeout(resolve,480));
+    const lista = elements(render(props));
+    assert.deepEqual(lista.filter(n=>n.props.accessibilityRole==='link').map(n=>n.props.children), ['Geoapify','OpenStreetMap']);
+    lista.find(n=>n.props.accessibilityLabel===enderecoFixture.nome).props.onPress();
+    elements(render(props)).find(n=>n.props.accessibilityLabel==='Número do imóvel').props.onChangeText('12');
+    elements(render(props)).find(n=>n.props.accessibilityLabel==='Número do imóvel').props.onSubmitEditing();
+    await new Promise(setImmediate);
+    assert.equal(changes.at(-1),precisao);
+    assert.equal(elements(render(props)).filter(n=>n.props.accessibilityRole==='link').length,2);
+    render.unmount();
+});
+
 function addressMapHarness(changes, saved = true) {
     const render = componentHarness('src/components/EnderecoMapaPicker.tsx', 'default', {
         '@rnmapbox/maps': { __esModule: true, default: { MapView: 'Map', Camera: 'Camera', PointAnnotation: 'Pin', StyleURL: { Dark: 'dark' }, setAccessToken() {} } },
