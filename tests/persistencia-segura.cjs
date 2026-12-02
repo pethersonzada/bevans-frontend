@@ -1,11 +1,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const ts=require('typescript');
 const texto=fs.readFileSync(require('node:path').join(__dirname,'../src/config/persistenciaSeguraFirebase.ts'),'utf8');
-const result=ts.transpileModule(texto,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+const result=ts.transpileModule(texto,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}});
 assert.equal(result.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
 const secure=new Map(),legacy=new Map();let falhar=false;
 const s={AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY:1,getItemAsync:async k=>secure.get(k)??null,setItemAsync:async(k,v)=>{assert.match(k,/^[A-Za-z0-9._-]+$/);assert.ok(Buffer.byteLength(v,'utf8')<=2048);if(falhar&&/\.1\.0$/.test(k))throw Error('falha simulada');secure.set(k,v)},deleteItemAsync:async k=>{secure.delete(k)}};
 const a={getItem:async k=>legacy.get(k)??null,removeItem:async k=>{legacy.delete(k)}};
-const exportsObj={};vm.runInNewContext(result.outputText,{exports:exportsObj,require:n=>n==='expo-secure-store'?s:{default:a},Map,Promise,Error});
+const exportsObj={};vm.runInNewContext(result.outputText,{exports:exportsObj,require:n=>{if(n==='expo-secure-store')return s;if(n==='@react-native-async-storage/async-storage')return {__esModule:true,default:a};throw Error('Import inesperado: '+n)},Map,Promise,Error});
 const adapter=exportsObj.persistenciaSeguraFirebase;
 require('node:test').test('persistência segura migra, segmenta e apaga credenciais',async()=>{let key='firebase:authUser:teste:[DEFAULT]',original='🔐á'.repeat(1000);legacy.set(key,original);assert.equal(await adapter.getItem(key),original);assert.equal(legacy.has(key),false);falhar=true;await assert.rejects(adapter.setItem(key,'novo'));assert.equal(await adapter.getItem(key),original);falhar=false;await adapter.setItem(key,'novo');assert.equal(await adapter.getItem(key),'novo');await adapter.removeItem(key);assert.equal(await adapter.getItem(key),null);assert.equal(secure.size,0);});
