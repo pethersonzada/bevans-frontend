@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
-function load(file,mocks){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Date,require:n=>{if(n.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(n.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(n.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(n.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};return mocks[n];}});return exports;}
+function load(file,mocks){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Date,process:{env:{}},requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},require:n=>{if(n.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(n.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(n.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(n.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};return mocks[n];}});return exports;}
 const jsx=(type,props)=>({type,props});
 test('cabeçalho compartilhado reserva o sino e permite nome longo com Safe Area lateral',()=>{
  const theme=load('src/styles/theme.ts',{}).theme;
@@ -32,4 +32,36 @@ test('radar prioriza a van e mantém comando de recenter após interação manua
  assert.match(p,/e.gestures.isGestureActive/);
  assert.match(p,/Centralizar e acompanhar a van/);
  assert.match(p,/Última posição conhecida/);
+});
+
+test('radar compacto bloqueia gestos, oferece zoom por botões e libera gestos na tela cheia',()=>{
+ const theme=load('src/styles/theme.ts',{}).theme;
+ const slots=[];let cursor=0,commands=[];
+ const react={memo:fn=>fn,useState:init=>{const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}]},useRef:init=>{const i=cursor++;return slots[i]??(slots[i]={current:init});},useEffect(){}};
+ const mock={setAccessToken(){},MapView:'Map',Camera:'Camera',PointAnnotation:'Marker',StyleURL:{Light:'light',Dark:'dark'}};
+ const m=load('src/components/passageiro/MapaRadarPassageiro.tsx',{'react':react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{Modal:'Modal',Pressable:'Button',View:'View',Text:'Text',StyleSheet:{create:x=>x,hairlineWidth:1}},'react-native-safe-area-context':{SafeAreaView:'Safe'},'expo-router/react-navigation':{useIsFocused:()=>true},'@expo/vector-icons':{Ionicons:'Icon'},'@rnmapbox/maps':{__esModule:true,default:mock},'../../styles/theme':{theme},'../../services/radarVisual':{interpolarRadar:(_a,_b,n)=>n},'../../services/geometriaNavegacao':{distanciaMetros:()=>0}});
+ const pos={latitude:-8,longitude:-35,expiresAt:Date.now()+30000};
+ const nodes=n=>!n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];
+ const render=()=>{cursor=0;const tree=m.MapaRadarPassageiro({centroMapa:pos,posicaoVan:pos,minhaLocalizacao:null,atual:true});nodes(tree).find(n=>n.type==='Camera').props.ref.current={setCamera:x=>commands.push(x)};return tree;};
+ const button=(tree,label)=>nodes(tree).find(n=>n.props?.accessibilityLabel===label);
+ const map=tree=>nodes(tree).find(n=>n.type==='Map');
+ let tree=render();
+ assert.equal(map(tree).props.scrollEnabled,false);assert.equal(map(tree).props.zoomEnabled,false);
+ button(tree,'Aumentar zoom').props.onPress();button(tree,'Aumentar zoom').props.onPress();
+ assert.equal(commands.at(-1).zoomLevel,17);assert.equal(commands.at(-1).centerCoordinate,undefined);
+ tree=render();button(tree,'Diminuir zoom').props.onPress();assert.equal(commands.at(-1).zoomLevel,16);
+ button(tree,'Abrir mapa em tela cheia').props.onPress();tree=render();
+ assert.equal(tree.type,'Modal');assert.equal(map(tree).props.scrollEnabled,true);assert.equal(map(tree).props.zoomEnabled,true);
+ assert.equal(nodes(tree).find(n=>n.type==='Camera').props.defaultSettings.zoomLevel,16);
+ map(tree).props.onCameraChanged({gestures:{isGestureActive:true},properties:{zoom:12,center:[-35.1,-8.1]}});
+ tree=render();assert.equal(button(tree,'Centralizar e acompanhar a van').props.accessibilityState.selected,false);
+ button(tree,'Aumentar zoom').props.onPress();assert.equal(commands.at(-1).zoomLevel,13);
+ tree=render();tree.props.onRequestClose();tree=render();
+ assert.equal(map(tree).props.scrollEnabled,false);assert.equal(map(tree).props.zoomEnabled,false);
+ assert.equal(nodes(tree).find(n=>n.type==='Camera').props.defaultSettings.zoomLevel,13);
+ assert.equal(button(tree,'Centralizar e acompanhar a van').props.accessibilityState.selected,true);
+ for(let i=0;i<30;i++)button(render(),'Aumentar zoom').props.onPress();
+ assert.equal(commands.at(-1).zoomLevel,20);assert.equal(button(render(),'Aumentar zoom').props.disabled,true);
+ for(let i=0;i<30;i++)button(render(),'Diminuir zoom').props.onPress();
+ assert.equal(commands.at(-1).zoomLevel,5);assert.equal(button(render(),'Diminuir zoom').props.disabled,true);
 });
