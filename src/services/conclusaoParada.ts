@@ -2,6 +2,7 @@ import { conferirSnapshotRoteiro, restaurarVisitadas, type PontoNavegacao, type 
 import type { RegistroOperacional } from './operacoes';
 
 export type PainelParadas = Omit<PainelRoteiro, 'registros'> & {
+    ordemRevisao?: number;
     registros: (PainelRoteiro['registros'][number] & RegistroOperacional)[];
 };
 export type SituacaoPonto = 'DISTANTE' | 'PROXIMO' | 'CHEGOU';

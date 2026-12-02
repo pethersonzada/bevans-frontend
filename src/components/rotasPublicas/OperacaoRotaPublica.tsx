@@ -1,3 +1,4 @@
+import { EditorOrdemRoteiro } from '../EditorOrdemRoteiro';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -15,6 +16,7 @@ export function OperacaoRotaPublica({ rota, bloqueada, offline }: { rota: RotaPu
     useThemeRevision();
     const router=useRouter();
     const [revisao,setRevisao]=useState<RevisaoInicioPublico|null>(null),[erro,setErro]=useState(''),[busy,setBusy]=useState(false),[incerto,setIncerto]=useState(false);
+    const [ordem, setOrdem] = useState<'IDA' | 'VOLTA' | null>(null);
     const pending=useRef(false),mounted=useRef(true);
     useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
     const estado=useRemoteResource(`operacao-publica:${rota.id}`,()=>consultarEstadoViagem(rota.turmaId),15000);
@@ -29,6 +31,8 @@ export function OperacaoRotaPublica({ rota, bloqueada, offline }: { rota: RotaPu
         router.push(controle?{pathname:'/controle-viagem',params:{tipo:'VIAGEM',id:String(confirmada.viagemId)}}:{pathname:'/mapa',params:{modalidade:'PUBLICA',rotaId:String(rota.id),turmaId:String(rota.turmaId),viagemId:String(confirmada.viagemId),sentido:confirmada.sentido!.toLowerCase()}});
     };
     return <View style={{gap:16}}>
+        {ordem && <EditorOrdemRoteiro path={`/operacoes/planejamento/${rota.turmaId}/${ordem}/ordem?rotaPublicaId=${rota.id}`}
+            previa onClose={() => setOrdem(null)} onSaved={() => setRevisao(null)}/>}
         <Text style={ui.body}>Data para revisão: {dataLocal().split('-').reverse().join('/')} (relógio do aparelho). O servidor confirma a operação ao iniciar.</Text>
         {!!erro&&<Notice>{erro}</Notice>}
         {estado.error?<AsyncState message={estado.error} onRetry={estado.reload}/>:!estado.data?<RemoteLoading/>:null}
@@ -43,6 +47,9 @@ export function OperacaoRotaPublica({ rota, bloqueada, offline }: { rota: RotaPu
                 <Text style={ui.caption}>{horario?.slice(0,5)||'Horário não configurado'} · {rota.paradas.length} paradas cadastradas · {rota.modo==='FIXA'?'Fixa':'Flexível'}</Text>
                 {ativa?<><ActionButton title="Abrir navegação" variant="primary" disabled={busy||offline} onPress={()=>void run(()=>navegar(false))}/><ActionButton title="Controle de embarques" disabled={busy||offline} onPress={()=>void run(()=>navegar(true))}/></>:<>
                     {impedimento&&<Text style={ui.body}>{impedimento}</Text>}
+                    {!impedimento && rota.modo === 'FLEXIVEL' &&
+                        <ActionButton title={`Editar ordem ${sentido}`} disabled={busy||offline||incerto||!estado.data||!!estado.error}
+                            onPress={() => setOrdem(sentido)}/>}
                     {!impedimento&&<ActionButton title={`Revisar viagem ${sentido}`} disabled={busy||offline||incerto||!estado.data||!!estado.error} onPress={()=>void run(async()=>{const r=await revisarInicioPublico(rota,sentido);if(mounted.current)setRevisao(r);})}/>}
                 </>}
                 {revisao?.sentido===sentido && !ativa && !impedimento && estado.data?.status !== 'ATIVA' && <>

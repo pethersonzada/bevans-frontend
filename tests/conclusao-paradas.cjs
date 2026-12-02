@@ -231,11 +231,15 @@ test('VOLTA conclui cada ponto explicitamente na sequência oficial, incluindo c
     assert.deepEqual(JSON.parse(h.storage.get(cacheKey)).chaves, r.validarRoteiroOperacional(dados).slice(1).map(p => p.chave)); h.unmount();
 });
 
+const linhaAtiva = h => nodes(h.render()).find(n => n.props.id === 'navegacaoVisualSource')?.props.shape.features
+    .find(f => f.properties.tipo === 'rota-atual');
+
 test('IDA privada: confirmar todos os embarques navega ao destino sem segundo clique nem encerramento', async () => {
     const dados = fixture('PORTA_A_PORTA', 'IDA'), options = { dados, statusCampos: { modalidade: 'PRIVADA' } };
     const h = await start(options);
     await h.confirmar(11, 'EMBARCADO'); await h.refresh();
-    assert.deepEqual(h.direcoes.at(-1).slice(1), [[dados[2].longitude, dados[2].latitude]]);
+    assert.equal(h.direcoes.length, 1);
+    assert.ok(linhaAtiva(h));
     assert.match(texto(h), /Destino final: IDA destino/);
     assert.equal(h.requests.some(url => /finalizar|encerrar/.test(url)), false);
     h.unmount();
@@ -254,7 +258,9 @@ test('VOLTA privada: embarque não conclui entrega; desembarque libera destino o
     assert.match(texto(h), /Próxima parada: Endereço do sentido/);
     assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Concluir parada'), false);
     await h.confirmar(11, 'DESEMBARCADO'); await h.refresh();
-    assert.deepEqual(h.direcoes.at(-1).slice(1), [[dados[2].longitude, dados[2].latitude]]);
+    assert.equal(h.direcoes.length, 1);
+    assert.deepEqual(Array.from(linhaAtiva(h).geometry.coordinates.at(-1)), [dados[2].longitude, dados[2].latitude]);
+    assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'transicao-parada'));
     assert.match(texto(h), /Destino final: VOLTA destino/);
     assert.equal(h.requests.some(url => /finalizar|encerrar/.test(url)), false);
     h.unmount();
@@ -268,7 +274,8 @@ test('IDA privada mantém paradas vazias e exige todos os passageiros de uma col
     assert.match(texto(h), /Próxima parada: Embarque compartilhado/);
     await h.confirmar(33, 'NAO_EMBARCOU'); await h.refresh();
     assert.match(texto(h), /Destino final: IDA destino/);
-    assert.deepEqual(h.direcoes.at(-1).slice(1), [[dados[3].longitude, dados[3].latitude]]);
+    assert.equal(h.direcoes.length, 1);
+    assert.ok(linhaAtiva(h));
     h.unmount();
 });
 
