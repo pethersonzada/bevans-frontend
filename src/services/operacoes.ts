@@ -12,7 +12,7 @@ export function mensagemErroOperacao(error:unknown,contexto:'consulta'|'confirma
     if(e?.kind==='network')return contexto==='consulta'?'Sem conexão com o servidor. Atualize ao reconectar para consultar o estado atual.':'Sem conexão com o servidor. Nenhuma confirmação local foi assumida. Atualize ao reconectar.';
     return e?.message||'Não foi possível consultar a operação.';
 }
-export type RegistroOperacional={id:number;nome:string;estado:EstadoOperacional;versao:number;autor:string;atualizadoEm:string;ordem:number};
+export type RegistroOperacional={id:number;alunoId?:number;paradaId?:number|null;nome:string;estado:EstadoOperacional;versao:number;autor:string;atualizadoEm:string;ordem:number};
 export type Operacao={referenciaId:number;tipo:TipoOperacao;sentido:string;modalidade?:'PRIVADA'|'PUBLICA'|null;contadores:{esperados:number;aguardando:number;naVan:number;naoEmbarcaram:number;desembarcados:number};registros:RegistroOperacional[]};
 export function prefixoOperacao(tipo:string,id:string|number) {
     if(tipo!=='VIAGEM'&&tipo!=='EXCURSAO')throw new Error('Modalidade inválida.');return `/operacoes/${tipo}/${recursoId(id)}`;

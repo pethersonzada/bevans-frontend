@@ -1,4 +1,3 @@
-import { EditorOrdemRoteiro } from '../components/EditorOrdemRoteiro';
 import { Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -278,7 +277,6 @@ export default function Mapa() {
     const execucaoRef = useRef<ExecucaoRoteiro | null>(null);
     const assinaturaRef = useRef('');
     const ordemRevisaoRef = useRef(0);
-    const [editorOrdemAberto, setEditorOrdemAberto] = useState(false);
     const [trajetoIncompativel, setTrajetoIncompativel] = useState(false);
     const ultimaRecuperacaoParadaRef = useRef<{ chave: string; ponto: LatLng; instante: number } | null>(null);
     const ultimoBloqueioDirecoesRef = useRef<{ motivo: string; instante: number } | null>(null);
@@ -816,7 +814,7 @@ export default function Mapa() {
             erroSnapshotRef.current = false;
             visitadosRef.current = new Set();
             assinaturaRef.current = '';
-            ordemRevisaoRef.current = 0; ultimaRecuperacaoParadaRef.current = null; ultimoBloqueioDirecoesRef.current = null; setTrajetoIncompativel(false); setEditorOrdemAberto(false);
+            ordemRevisaoRef.current = 0; ultimaRecuperacaoParadaRef.current = null; ultimoBloqueioDirecoesRef.current = null; setTrajetoIncompativel(false);
             setCoordenadasRota([]);
             coordenadasRotaRef.current = [];
             medidasRotaRef.current = null;
@@ -1234,7 +1232,7 @@ export default function Mapa() {
             ultimaValidadaRef.current.precisao > PRECISAO_DIRECOES_METROS ? 'gps-impreciso' : 'gps-expirado' : 'sem-fix-validado');
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
-        const causa = motivoPendenteRef.current ?? motivo ?? 'inicial';
+        const causa = motivo ?? motivoPendenteRef.current ?? 'inicial';
         if (causa === 'fora' && parado) {
             const anterior = ultimaRecuperacaoParadaRef.current;
             if (anterior?.chave === pendentes[0].chave && agora - anterior.instante < 30000 &&
@@ -1568,11 +1566,6 @@ export default function Mapa() {
                 translucent
             />
 
-            {editorOrdemAberto && execucaoRef.current && <EditorOrdemRoteiro
-                path={`/operacoes/VIAGEM/${execucaoRef.current.viagemId}/ordem`}
-                emMovimento={velocidadeAtual >= 6 && !!posicaoUtilizavel()}
-                onClose={() => setEditorOrdemAberto(false)}
-                onSaved={() => void atualizarOperacao(new AbortController().signal)} />}
             <PainelManobra
                 onBack={() => router.replace('/(tabs)/home')}
                 online={online}
@@ -1612,7 +1605,7 @@ export default function Mapa() {
                 {viagemAtiva && online && execucaoRef.current && !confirmandoParada &&
                     <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
                         disabled={velocidadeAtual >= 6 && !!posicaoUtilizavel()}
-                        onPress={() => setEditorOrdemAberto(true)}>
+                        onPress={() => { const execucao = execucaoRef.current; if (execucao) router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(execucao.viagemId), finalidade: 'editar-ordem' } }); }}>
                         <Text style={styles.paradaAviso}>Editar ordem das paradas</Text>
                     </TouchableOpacity>}
                 {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede) && (
