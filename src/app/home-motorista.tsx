@@ -1,3 +1,4 @@
+import { EditorOrdemRoteiro } from '../components/EditorOrdemRoteiro';
 import { getThemeMode } from '../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -88,6 +89,7 @@ export default function HomeMotorista() {
     const { user } = useAuth();
     const router = useRouter();
 
+    const [ordemPrevia, setOrdemPrevia] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [erroCarga, setErroCarga] = useState<string | null>(null);
 
@@ -638,6 +640,10 @@ export default function HomeMotorista() {
                         onPress: liberar,
                     },
                     {
+                        text: 'Editar ordem',
+                        onPress: () => { liberar(); setOrdemPrevia(`/operacoes/planejamento/${id}/${sentido}/ordem`); },
+                    },
+                    {
                         text: 'Iniciar viagem',
                         onPress: async () => {
                             if (
@@ -824,6 +830,7 @@ export default function HomeMotorista() {
 
     return (
         <View style={styles.container}>
+            {ordemPrevia && <EditorOrdemRoteiro path={ordemPrevia} previa onClose={() => setOrdemPrevia(null)} />}
             <StatusBar
                 barStyle={
                     darkMode

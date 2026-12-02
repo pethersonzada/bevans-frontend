@@ -7,7 +7,7 @@ test('timeout de consulta não sugere confirmação enviada; escrita incerta con
  let consult;
  const h=harness('src/app/controle-viagem.tsx',{
   resources:(key,fn)=>{if(String(key).startsWith('operacao:'))consult=fn;return {data:null,error:'',reload(){}};},
-  extras:{'../services/operacoes':service,'../components/RastreamentoViagem':{RastreamentoViagem:'GPS'}},
+  extras:{'../components/EditorOrdemRoteiro':{EditorOrdemRoteiro:'Editor'},'../services/operacoes':service,'../components/RastreamentoViagem':{RastreamentoViagem:'GPS'}},
  });
  const tree=h.render('Painel',{tipo:'VIAGEM',id:'73',motorista:false});
  assert.ok(JSON.stringify(tree).includes('73'),'referência da execução aparece mesmo sem sentido no registro próprio');
