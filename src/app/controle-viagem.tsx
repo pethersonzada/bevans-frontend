@@ -1,7 +1,7 @@
-import { EditorOrdemRoteiro } from '../components/EditorOrdemRoteiro';
+import { EditorOrdemInline } from '../components/EditorOrdemRoteiro';
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, Text, Pressable, View, TextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,7 +30,10 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
         catch (e) { throw new Error(mensagemErroOperacao(e,'consulta')); }
     }, 10000);
     const execucao=useRemoteResource(tipo==='EXCURSAO'&&motorista&&excursaoId?`snapshot-excursao:${excursaoId}:${id}`:false,signal=>buscarExecucaoExcursao(Number(excursaoId),Number(id),signal),10000);
-    const [editandoOrdem, setEditandoOrdem] = useState(false);
+    const [editandoOrdem, setEditandoOrdem] = useState(finalidade === 'editar-ordem');
+    const [arrastando, setArrastando] = useState(false);
+    const scrollControle = useRef<ScrollView>(null);
+    const scrollY = useRef(0);
     const [finalizada,setFinalizada]=useState(false);
     const operacaoBloqueada=finalizada||(tipo==='EXCURSAO'&&motorista&&(!execucao.data||execucao.data.estado!=='EM_ANDAMENTO'));
     const [busy, setBusy] = useState(false), [feedback, setFeedback] = useState('');
@@ -42,7 +45,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
     const aoFinalizar=useCallback(()=>{bloqueada.current=true;setFinalizada(true);setConfirmacao(null);},[]);
     useEffect(() => () => { mounted.current = false; }, []);
     const alterar = async (acao: Acao) => {
-        if (pending.current||bloqueada.current) return;
+        if (pending.current||bloqueada.current||editandoOrdem) return;
         pending.current = true; setBusy(true); setFeedback('');
         try {
             await alterarEstadoOperacional(tipo, id, acao.registro, motorista, acao.estado, acao.correcao ? motivo.trim() : undefined);
@@ -51,14 +54,14 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
         finally { pending.current = false; if (mounted.current) { setConfirmacao(null); reload(); setBusy(false); } }
     };
     const solicitar = (registro: RegistroOperacional, estado: EstadoOperacional, correcao = false) => {
-        if(bloqueada.current || pending.current)return;
+        if(bloqueada.current || pending.current || editandoOrdem)return;
         const acao = { registro, estado, correcao };
         if (estado === 'EMBARCADO') void alterar(acao); else setConfirmacao(acao);
     };
     const voltaPrivada = motorista && tipo === 'VIAGEM' && !!data && 'registros' in data && data.modalidade === 'PRIVADA' && data.sentido === 'VOLTA';
     const registros = data ? ('registros' in data ? [...data.registros].sort((a,b) => a.ordem - b.ordem) : [data]) : [];
     const botao = (titulo: string, onPress: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} style={[styles.button, (disabled || busy) && styles.disabled]} onPress={onPress}><Text style={styles.buttonText}>{titulo}</Text></Pressable>;
-    const acaoOperacional=(titulo:string,onPress:()=>void,disabled=false)=>botao(titulo,onPress,disabled||operacaoBloqueada);
+    const acaoOperacional=(titulo:string,onPress:()=>void,disabled=false)=>botao(titulo,onPress,disabled||operacaoBloqueada||editandoOrdem);
     // O motorista precisa ver as pendências reais, não uma grade de ações inválidas.
     // A tela individual do passageiro e o controle de excursão mantêm seus fluxos.
     if (motorista && tipo === 'VIAGEM') {
@@ -67,24 +70,26 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
         const aguardando = registros.filter(r => r.estado === 'AGUARDANDO');
         const resolvidos = registros.filter(r => r.estado === 'DESEMBARCADO' || r.estado === 'NAO_EMBARCOU');
         const cancelamento = finalidade === 'cancelar';
+        const pendentes = voltaPrivada ? [...aguardando, ...naVan].sort((a,b) => a.ordem - b.ordem) : aguardando;
         const quantidadeNaVan = Math.max(naVan.length, operacao?.contadores.naVan ?? 0);
         const acaoPendente = (r: RegistroOperacional, estado: EstadoOperacional, correcao = false) => {
-            if (!operacaoBloqueada && !pending.current) setConfirmacao({ registro: r, estado, correcao });
+            if (!operacaoBloqueada && !pending.current && !editandoOrdem) setConfirmacao({ registro: r, estado, correcao });
         };
-        const linha = (r: RegistroOperacional) => {
+        const linha = (r: RegistroOperacional, posicao = r.ordem, alca?: ReactNode) => {
             const corrigindo = correcaoAberta === r.id;
             const acao = confirmacao?.registro.id === r.id ? confirmacao : null;
-            const indisponivel = operacaoBloqueada || busy || !!confirmacao;
+            const indisponivel = operacaoBloqueada || busy || !!confirmacao || editandoOrdem;
             return <View key={r.id} style={styles.driverCard}>
                 <View style={styles.driverRow}>
                     <View style={styles.driverFlex}>
-                        <Text style={styles.driverName}>{r.nome}</Text>
+                        <Text style={styles.driverName}>{posicao > 0 ? `${posicao}. ` : ''}{r.nome}</Text>
                         <Text style={[styles.driverSecondary, r.estado === 'EMBARCADO' && { color: theme.colors.danger }]}>
                             {voltaPrivada && r.estado === 'AGUARDANDO' ? 'Desembarque pendente' : rotulosEstado[r.estado]}
                         </Text>
                     </View>
+                    {alca}
                     {!operacaoBloqueada && <Pressable accessibilityRole="button" accessibilityLabel={`Corrigir registro de ${r.nome}`}
-                        disabled={busy || !!confirmacao} onPress={() => { setCorrecaoAberta(corrigindo ? null : r.id); setMotivo(''); }}
+                        disabled={busy || !!confirmacao || editandoOrdem} onPress={() => { setCorrecaoAberta(corrigindo ? null : r.id); setMotivo(''); }}
                         style={styles.driverGear}>
                         <Ionicons name="ellipsis-horizontal" size={22} color={theme.colors.textLight} />
                     </Pressable>}
@@ -119,7 +124,9 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                 </View>}
             </View>;
         };
-        return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.driverContent} keyboardShouldPersistTaps="handled">
+        return <SafeAreaView style={styles.screen}><ScrollView ref={scrollControle} scrollEnabled={!arrastando}
+            onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+            contentContainerStyle={styles.driverContent} keyboardShouldPersistTaps="handled">
             <View style={styles.driverHeader}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={() => router.back()} style={styles.driverGear}>
                     <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
@@ -128,13 +135,12 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                     <Text accessibilityRole="header" style={styles.title}>Controle da viagem</Text>
                     <Text style={styles.driverSecondary}>Viagem #{id}{operacao?.sentido ? ` · ${operacao.sentido === 'VOLTA' ? 'Volta' : 'Ida'}` : ''}</Text>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Atualizar passageiros" onPress={reload} disabled={busy} style={styles.driverGear}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Atualizar passageiros" onPress={reload} disabled={busy || editandoOrdem} style={styles.driverGear}>
                     <Ionicons name="refresh-outline" size={22} color={theme.colors.text} />
                 </Pressable>
             </View>
-            {!cancelamento && !operacaoBloqueada && operacao && botao('Editar ordem das paradas', () => setEditandoOrdem(true), !!confirmacao)}
-            {editandoOrdem && <EditorOrdemRoteiro path={`/operacoes/VIAGEM/${id}/ordem`}
-                onClose={() => setEditandoOrdem(false)} onSaved={reload}/>}
+            {!cancelamento && !operacaoBloqueada && operacao && !editandoOrdem &&
+                botao('Editar ordem das paradas', () => { setCorrecaoAberta(null); setConfirmacao(null); setEditandoOrdem(true); }, !!confirmacao)}
             {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.driverSecondary}>{feedback}</Text>}
             {error ? <AsyncState message={error} onRetry={reload} /> : !operacao ? <AsyncState loading /> : <>
                 <View style={[styles.driverNotice, quantidadeNaVan > 0 && !operacaoBloqueada && { borderColor: theme.colors.danger }]}>
@@ -152,13 +158,16 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                         <View key={label} style={styles.driverStat} accessible accessibilityLabel={`${label}: ${total}`}><Text style={styles.driverStatValue}>{total}</Text><Text style={styles.driverSecondary}>{label}</Text></View>
                     ))}
                 </View>
-                {!!naVan.length && <>
+                {!!naVan.length && (!voltaPrivada || cancelamento) && <>
                     <Text accessibilityRole="header" style={styles.driverSection}>Desembarques necessários</Text>
-                    {naVan.map(linha)}
+                    {naVan.map(r => linha(r))}
                 </>}
-                {!cancelamento && !!aguardando.length && <>
+                {!cancelamento && (!!pendentes.length || editandoOrdem) && <>
                     <Text accessibilityRole="header" style={styles.driverSection}>{voltaPrivada ? 'Entregas pendentes' : 'Embarques pendentes'}</Text>
-                    {aguardando.map(linha)}
+                    {editandoOrdem && !operacaoBloqueada ? <EditorOrdemInline path={`/operacoes/VIAGEM/${id}/ordem`}
+                        registros={pendentes} renderCartao={linha} scroll={scrollControle} scrollY={scrollY}
+                        onDrag={setArrastando} onClose={() => setEditandoOrdem(false)}
+                        onSaved={reload} /> : pendentes.map(r => linha(r))}
                 </>}
                 {cancelamento && !!aguardando.length && <Text style={styles.driverSecondary}>{aguardando.length} aguardando não bloqueiam o cancelamento.</Text>}
                 {!!resolvidos.length && <>
@@ -166,7 +175,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                         <Text style={styles.driverSection}>Registros concluídos ({resolvidos.length})</Text>
                         <Ionicons name={historicoAberto ? 'chevron-up' : 'chevron-down'} color={theme.colors.textLight} size={20} />
                     </Pressable>
-                    {historicoAberto && resolvidos.map(linha)}
+                    {historicoAberto && resolvidos.map(r => linha(r))}
                 </>}
                 {!registros.length && <AsyncState status="empty" title="Nenhum passageiro nesta operação" />}
             </>}
