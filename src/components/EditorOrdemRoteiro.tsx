@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ActivityIndicator, FlatList, Modal, ScrollView, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage } from '../config/api';
 import { consultarOrdem, moverOrdem, salvarOrdem, type AcaoOrdem, type ItemOrdem, type OrdemRoteiro } from '../services/ordemRoteiro';
+import type { RegistroOperacional } from '../services/operacoes';
 import { theme } from '../styles/theme';
 import { themedStyles } from '../styles/themedStyles';
 
@@ -176,3 +177,193 @@ const styles = themedStyles(() => StyleSheet.create({
     textoAcao:{fontWeight:'600',color:theme.colors.map.text}, secundario:{color:theme.colors.map.textLight},
     desativada:{opacity:.4},erro:{color:theme.colors.danger},
 }));
+
+
+type InlineProps = {
+    path: string;
+    registros: RegistroOperacional[];
+    renderCartao: (r: RegistroOperacional, posicao?: number, alca?: ReactNode) => ReactNode;
+    scroll: RefObject<ScrollView | null>;
+    scrollY: RefObject<number>;
+    onDrag: (ativo: boolean) => void;
+    onClose: () => void;
+    onSaved: () => void;
+};
+
+// A edição usa os cartões da operação e envia a permutação completa, incluindo
+// pontos bloqueados invisíveis. Os registros de uma parada compartilhada movem juntos.
+export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrollY, onDrag, onClose, onSaved }: InlineProps) {
+    const [ordem, setOrdem] = useState<OrdemRoteiro | null>(null);
+    const [itens, setItens] = useState<ItemOrdem[]>([]);
+    const [erro, setErro] = useState('');
+    const [ocupado, setOcupado] = useState(false);
+    const [ativo, setAtivo] = useState<string | null>(null);
+    const [tentativa, setTentativa] = useState(0);
+    const atual = useRef<ItemOrdem[]>([]);
+    const lista = useRef<View>(null);
+    const layout = useRef(new Map<string, { y: number; height: number }>());
+    const gesto = useRef<{ chave: string; y: number; listaY: number; scrollInicial: number; topo: number; fundo: number } | null>(null);
+    const frame = useRef<number | null>(null);
+    const request = useRef<AbortController | null>(null);
+    const salvando = useRef(false);
+
+    function atualizar(nova: ItemOrdem[]) { atual.current = nova; setItens(nova); }
+    function soltar() {
+        gesto.current = null;
+        if (frame.current !== null) cancelAnimationFrame(frame.current);
+        frame.current = null;
+        setAtivo(null);
+        onDrag(false);
+    }
+    useEffect(() => {
+        const controller = new AbortController();
+        request.current = controller;
+        setOrdem(null); setErro('');
+        void consultarOrdem(path, controller.signal).then(data => {
+            if (!controller.signal.aborted) { setOrdem(data); atualizar(data.itens); }
+        }).catch(e => { if (!controller.signal.aborted) setErro(errorMessage(e)); });
+        return () => {
+            controller.abort(); request.current?.abort();
+            if (frame.current !== null) cancelAnimationFrame(frame.current);
+            gesto.current = null; onDrag(false);
+        };
+    }, [path, tentativa]);
+
+    // A identidade é verificada além do índice: um painel de revisão diferente
+    // não pode associar um cartão à parada errada.
+    const grupos = new Map<string, RegistroOperacional[]>();
+    let consistente = true;
+    if (ordem) for (const registro of registros) {
+        const item = ordem.itens[registro.ordem];
+        const chave = registro.paradaId != null ? 'PARADA:' + registro.paradaId :
+            registro.alunoId != null ? 'PASSAGEIRO:' + registro.alunoId : null;
+        if (!item || !chave || item.chave !== chave) { consistente = false; continue; }
+        const grupo = grupos.get(chave) ?? [];
+        grupo.push(registro); grupos.set(chave, grupo);
+    }
+    const bloqueado = ocupado || !ordem || ordem.emMovimento || !consistente;
+    function mover(chave: string, alvo: number) {
+        const nova = moverOrdem(atual.current, chave, alvo);
+        if (nova !== atual.current) atualizar(nova);
+    }
+    function moverGesto() {
+        const g = gesto.current;
+        if (!g) return;
+        const y = g.y - g.listaY + scrollY.current - g.scrollInicial;
+        const indice = atual.current.findIndex(p => p.chave === g.chave);
+        const origem = layout.current.get(g.chave);
+        if (!origem || indice < 0) return;
+        // Cruza o centro de um cartão vizinho antes de trocar a posição.
+        const sentido = y < origem.y + origem.height / 2 ? -1 : 1;
+        let alvo = indice;
+        for (let i = indice + sentido; i >= 0 && i < atual.current.length; i += sentido) {
+            const item = atual.current[i], caixa = layout.current.get(item.chave);
+            if (!item.editavel || !caixa) break;
+            const centro = caixa.y + caixa.height / 2;
+            if (sentido < 0 ? y <= centro : y >= centro) alvo = i;
+            else break;
+        }
+        if (alvo !== indice) mover(g.chave, alvo);
+    }
+    function rolar() {
+        const g = gesto.current;
+        if (!g) return;
+        const passo = g.y < g.topo + 52 ? -8 : g.y > g.fundo - 52 ? 8 : 0;
+        if (passo) {
+            scroll.current?.scrollTo({ y: Math.max(0, scrollY.current + passo), animated: false });
+            moverGesto();
+        }
+        frame.current = requestAnimationFrame(rolar);
+    }
+    function iniciar(chave: string, y: number) {
+        if (bloqueado || gesto.current) return;
+        setAtivo(chave); onDrag(true);
+        const g = { chave, y, listaY: 0, scrollInicial: scrollY.current, topo: -Infinity, fundo: Infinity };
+        gesto.current = g;
+        lista.current?.measureInWindow((_x, listaY) => {
+            if (gesto.current !== g) return;
+            g.listaY = listaY; g.scrollInicial = scrollY.current;
+            scroll.current?.getNativeScrollRef()?.measureInWindow((_a, topo, _w, height) => {
+                if (gesto.current !== g) return;
+                g.topo = topo; g.fundo = topo + height;
+                frame.current = requestAnimationFrame(rolar);
+            });
+        });
+    }
+    async function salvar(acao: AcaoOrdem) {
+        if (!ordem || bloqueado || salvando.current || gesto.current) return;
+        salvando.current = true; setOcupado(true); setErro('');
+        const controller = new AbortController(); request.current = controller;
+        try {
+            await salvarOrdem(path, ordem, atual.current, acao, controller.signal);
+            if (!controller.signal.aborted) { onClose(); onSaved(); }
+        } catch (e) { if (!controller.signal.aborted) setErro(errorMessage(e)); }
+        finally { salvando.current = false; if (!controller.signal.aborted) setOcupado(false); }
+    }
+    const botao = (texto: string, acao: () => void, desativado = false) =>
+        <Pressable accessibilityRole="button" disabled={desativado} accessibilityState={{disabled:desativado}}
+            style={[styles.acao, desativado && styles.desativada]} onPress={acao}>
+            <Text style={styles.textoAcao}>{texto}</Text>
+        </Pressable>;
+
+    return <View style={{gap:12}}>
+        <Text style={styles.secundario}>Arraste pela alça no cartão. Confirme a nova sequência antes de continuar.</Text>
+        {ordem?.emMovimento && <Text style={styles.erro}>Pare a van e atualize a ordem para editar.</Text>}
+        {!consistente && <Text style={styles.erro}>A ordem mudou. Cancele e atualize o painel antes de editar.</Text>}
+        {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
+        {!ordem && !erro && <ActivityIndicator color={theme.colors.primary}/>}
+        <View ref={lista} collapsable={false} style={{gap:12}}>
+            {ordem && consistente ? itens.map((item, indice) => {
+                const grupo = grupos.get(item.chave);
+                if (!grupo?.length) return null;
+                return <Animated.View key={item.chave} layout={TRANSICAO}
+                    onLayout={e => { const {y,height} = e.nativeEvent.layout; layout.current.set(item.chave,{y,height}); }}
+                    style={[{gap:8}, ativo === item.chave && styles.ativa]}>
+                    {grupo.map((registro,i) => renderCartao(registro, indice,
+                        i === 0 && item.editavel && !bloqueado ? <AlcaInline nome={item.nome}
+                            subir={() => mover(item.chave,indice-1)} descer={() => mover(item.chave,indice+1)}
+                            iniciar={y => iniciar(item.chave,y)} mover={y => {
+                                if (gesto.current?.chave === item.chave && frame.current !== null) {
+                                    gesto.current.y = y; moverGesto();
+                                }
+                            }} soltar={soltar}/> : undefined))}
+                </Animated.View>;
+            }) : registros.map(r => renderCartao(r))}
+        </View>
+        <View style={styles.acoes}>
+            {botao('Cancelar', onClose, ocupado || !!ativo)}
+            {(!ordem || erro || ordem.emMovimento) && botao('Atualizar ordem', () => setTentativa(v=>v+1), ocupado || !!ativo)}
+            {botao('Restaurar ordem sugerida', () => {
+                if (!ordem) return;
+                const mapa = new Map(atual.current.map(p=>[p.chave,p]));
+                atualizar(ordem.sugerida.map(chave=>mapa.get(chave)!));
+            }, bloqueado || !!ativo)}
+            {botao('Salvar alterações', () => void salvar('SALVAR'), bloqueado || !!ativo)}
+            {botao('Salvar como rota preferida', () => void salvar('PREFERIDA'), bloqueado || !!ativo)}
+        </View>
+    </View>;
+}
+
+function AlcaInline(props: { nome: string; subir:()=>void; descer:()=>void;
+    iniciar:(y:number)=>void; mover:(y:number)=>void; soltar:()=>void }) {
+    const atual = useRef(props); atual.current = props;
+    const gestos = useMemo(() => PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: e => atual.current.iniciar(e.nativeEvent.pageY),
+        onPanResponderMove: (_,g) => atual.current.mover(g.moveY),
+        onPanResponderRelease: () => atual.current.soltar(),
+        onPanResponderTerminate: () => atual.current.soltar(),
+        onPanResponderTerminationRequest: () => false,
+    }), []);
+    return <View style={{flexDirection:'row',alignItems:'center'}}>
+        <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para cima'} onPress={props.subir}>
+            <Ionicons name="chevron-up" size={22} color={theme.colors.primary}/>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para baixo'} onPress={props.descer}>
+            <Ionicons name="chevron-down" size={22} color={theme.colors.primary}/>
+        </Pressable>
+        <View accessible accessibilityLabel={'Arrastar ' + props.nome} {...gestos.panHandlers} style={styles.alca}>
+            <Ionicons name="reorder-three" size={26} color={theme.colors.primary}/>
+        </View>
+    </View>;
+}

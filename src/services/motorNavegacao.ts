@@ -1,5 +1,5 @@
 import {
-    distanciaMetros, interpolarHeading, metrosProjetados, projetarNoSegmento,
+    distanciaMetros, interpolarHeading, metrosProjetados, projetarNoSegmento, posicaoCompativelComTrecho,
     type LatLng, type MedidasRota, type Projecao,
 } from './geometriaNavegacao';
 
@@ -158,7 +158,7 @@ function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Mov
         menorDistancia > faixa;
     // Em repouso, só um afastamento grande, preciso e persistente autoriza recuperação.
     const foraParado = !movimento.emMovimento && amostra.precisao <= 25 &&
-        menorDistancia > Math.max(25, 2 * amostra.precisao);
+        !posicaoCompativelComTrecho(rota.medidas, rota.inicio, rota.fim, amostra.ponto, amostra.precisao);
     if (fora || provavel) return { ...base, estado: fora ? 'fora' : 'incerto', motivo: 'desvio-lateral',
         indicio: movimento.emMovimento || foraParado ? 'fora' : null,
         tempo: foraParado ? 2100 : fora ? 650 : 1800 };
