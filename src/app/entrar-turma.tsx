@@ -17,7 +17,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
-import { globalStyles } from '../styles/globalStyles';
 import { theme } from '../styles/theme';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -67,17 +66,21 @@ export default function EntrarTurma() {
     };
 
     return (
-        <View style={globalStyles.container}>
+        <View style={styles.container}>
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
             
-            <View style={[styles.header, { paddingTop: insets.top + theme.spacing.xs }]}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton} activeOpacity={0.7}>
+            <View style={[styles.header, {
+                paddingTop: insets.top + theme.spacing.xs,
+                paddingLeft: insets.left + theme.spacing.md,
+                paddingRight: insets.right + theme.spacing.md,
+            }]}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={() => router.back()} style={styles.backButton} activeOpacity={0.7}>
                     <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Entrar em uma Turma</Text>
+                <Text accessibilityRole="header" style={styles.headerTitle}>Entrar em uma Turma</Text>
             </View>
 
-            <View style={styles.content}>
+            <View style={[styles.content, { paddingLeft: insets.left + theme.spacing.lg, paddingRight: insets.right + theme.spacing.lg, paddingBottom: insets.bottom + theme.spacing.lg }]}>
                 <View style={styles.iconBox}>
                     <View style={styles.iconCircle}>
                         <Ionicons name="key-outline" size={32} color={theme.colors.primary} />
@@ -118,8 +121,11 @@ export default function EntrarTurma() {
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: theme.colors.background,
+    },
     header: {
-        paddingHorizontal: theme.spacing.md,
         paddingBottom: theme.spacing.md,
         flexDirection: 'row',
         alignItems: 'center',
@@ -129,9 +135,14 @@ const styles = themedStyles(() => StyleSheet.create({
     },
     backButton: {
         marginRight: theme.spacing.sm,
-        padding: 4,
+        minWidth: 44,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     headerTitle: {
+        flex: 1,
+        minWidth: 0,
         fontSize: theme.typography.size.large,
         fontWeight: theme.typography.weight.bold,
         color: theme.colors.text,
