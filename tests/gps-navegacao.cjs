@@ -166,7 +166,15 @@ test('afastamento lateral menor exige persistência e tremor parado não produz 
 
 test('excursão publica somente fixes atuais no ID confirmado e retoma após perda da rede', async () => {
     let observer, rede, appState, cleanup, now = 100000, removidas = 0, precisaoPermissao = 'fine';
-    const env = { Date: class extends Date { static now() { return now; } } };
+    let proximoTimer = 0;
+    const intervalos = new Map(), esperas = new Map();
+    const env = {
+        Date: class extends Date { static now() { return now; } },
+        setInterval(fn, ms) { const id = ++proximoTimer; intervalos.set(id, { fn, ms }); return id; },
+        clearInterval(id) { intervalos.delete(id); },
+        setTimeout(fn, ms) { const id = ++proximoTimer; esperas.set(id, { fn, ms }); return id; },
+        clearTimeout(id) { esperas.delete(id); },
+    };
     const telemetria = load('src/services/telemetria.ts', { './viagens': {} }, env);
     const envios = [], avisos = [];
     const { useCompartilhamentoGps } = load('src/hooks/useCompartilhamentoGps.ts', {
@@ -186,6 +194,8 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
     useCompartilhamentoGps('EXCURSAO', '12', true, mensagem => avisos.push(mensagem));
     rede({ isConnected: true });
     await flush();
+    assert.equal(intervalos.size, 1);
+    assert.equal([...intervalos.values()][0].ms, 5000);
     observer(gps(0, 0, now - 10000));
     observer(gps(0, 0, now, { accuracy: 45 }));
     await flush();
@@ -198,6 +208,8 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
     assert.equal(envios[0].id, '12');
     assert.equal(envios[0].amostra.velocidade, 10);
     rede({ isConnected: false });
+    assert.equal(intervalos.size, 0);
+    assert.equal(esperas.size, 0);
     now += 7000;
     observer(gps(20, 0, now));
     assert.equal(removidas, 1);
@@ -207,16 +219,42 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
     observer(gps(25, 0, now));
     await flush();
     assert.equal(envios.length, 2);
-    appState('background');
+    assert.equal(intervalos.size, 1);
+    const assinaturaAntiga = observer;
+    now += 20000;
+    [...intervalos.values()][0].fn();
     assert.equal(removidas, 2);
+    assert.equal(intervalos.size, 0);
+    assert.equal(esperas.size, 1);
+    assert.match(avisos.at(-1), /Sem amostra GPS recente/);
+    assinaturaAntiga(gps(28, 0, now));
+    assert.equal(envios.length, 2);
+    const [idRetry, retry] = [...esperas.entries()][0];
+    assert.equal(retry.ms, 2000);
+    esperas.delete(idRetry);
+    now += retry.ms;
+    retry.fn();
+    await flush();
+    assert.notEqual(observer, assinaturaAntiga);
+    assert.equal(intervalos.size, 1);
+    observer(gps(31, 0, now));
+    await flush();
+    assert.equal(envios.length, 3);
+    appState('background');
+    assert.equal(removidas, 3);
+    assert.equal(intervalos.size, 0);
+    assert.equal(esperas.size, 0);
     precisaoPermissao = 'coarse';
     const anterior = observer;
     appState('active'); await flush();
     assert.equal(observer, anterior);
     assert.match(avisos.at(-1), /localização precisa/);
     observer(gps(29, 0, now + 9000)); await flush();
-    assert.equal(envios.length, 2);
+    assert.equal(envios.length, 3);
+    assert.equal(intervalos.size, 0);
+    assert.equal(esperas.size, 1);
     cleanup();
+    assert.equal(esperas.size, 0);
 });
 
 test('troca oficial de execução suspende a navegação antiga mesmo com GPS válido', async () => {
