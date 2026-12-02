@@ -237,6 +237,7 @@ const linhaAtiva = h => nodes(h.render()).find(n => n.props.id === 'navegacaoVis
 test('IDA privada: confirmar todos os embarques navega ao destino sem segundo clique nem encerramento', async () => {
     const dados = fixture('PORTA_A_PORTA', 'IDA'), options = { dados, statusCampos: { modalidade: 'PRIVADA' } };
     const h = await start(options);
+    chegar(h, dados[1]); await flush();
     await h.confirmar(11, 'EMBARCADO'); await h.refresh();
     assert.equal(h.direcoes.length, 1);
     assert.ok(linhaAtiva(h));
@@ -257,6 +258,7 @@ test('VOLTA privada: embarque não conclui entrega; desembarque libera destino o
     await h.confirmar(11, 'EMBARCADO'); await h.refresh();
     assert.match(texto(h), /Próxima parada: Endereço do sentido/);
     assert.equal(nodes(h.render()).some(n => n.props.accessibilityLabel === 'Concluir parada'), false);
+    chegar(h, dados[1]); await flush();
     await h.confirmar(11, 'DESEMBARCADO'); await h.refresh();
     assert.equal(h.direcoes.length, 1);
     assert.deepEqual(Array.from(linhaAtiva(h).geometry.coordinates.at(-1)), [dados[2].longitude, dados[2].latitude]);
@@ -272,6 +274,7 @@ test('IDA privada mantém paradas vazias e exige todos os passageiros de uma col
     assert.match(texto(h), /Próxima parada: Sem reservas/);
     await h.concluir(dados[1]); await h.refresh();
     assert.match(texto(h), /Próxima parada: Embarque compartilhado/);
+    chegar(h, dados[2]); await flush();
     await h.confirmar(33, 'NAO_EMBARCOU'); await h.refresh();
     assert.match(texto(h), /Destino final: IDA destino/);
     assert.equal(h.direcoes.length, 1);
@@ -469,5 +472,15 @@ test('encerramento coletivo resolve aguardando como não embarcou sem abrir cont
     assert.equal(h.official.registros.find(r=>r.alunoId===33).estado,'NAO_EMBARCOU');
     assert.equal(h.alerts.length, antes + 1);
     assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
+    h.unmount();
+});
+
+test('confirmação distante recupera Directions desde o GPS físico', async () => {
+    const dados = fixture('PORTA_A_PORTA', 'IDA');
+    const h = await start({dados,statusCampos:{modalidade:'PRIVADA'}});
+    const origem = h.direcoes[0][0];
+    await h.confirmar(11,'EMBARCADO'); await h.refresh();
+    assert.equal(h.direcoes.length,2);
+    assert.deepEqual(h.direcoes[1],[origem,[dados[2].longitude,dados[2].latitude]]);
     h.unmount();
 });
