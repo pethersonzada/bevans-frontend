@@ -65,3 +65,31 @@ test('radar compacto bloqueia gestos, oferece zoom por botões e libera gestos n
  for(let i=0;i<30;i++)button(render(),'Diminuir zoom').props.onPress();
  assert.equal(commands.at(-1).zoomLevel,5);assert.equal(button(render(),'Diminuir zoom').props.disabled,true);
 });
+
+test('entrada na turma tem cabeçalho de ponta a ponta com Safe Area interna e botão voltar acessível',()=>{
+ const theme=load('src/styles/theme.ts',{}).theme;
+ let voltou=0;
+ const m=load('src/app/entrar-turma.tsx',{
+  'react':{useState:v=>[v,()=>{}]},'react/jsx-runtime':{jsx,jsxs:jsx},
+  'react-native':{View:'View',Text:'Text',TextInput:'Input',TouchableOpacity:'Button',StatusBar:'StatusBar',ActivityIndicator:'Spinner',StyleSheet:{create:x=>x}},
+  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:24,left:12,right:18,bottom:20})},
+  '@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{useRouter:()=>({back:()=>voltou++})},
+  '../contexts/AppAlertContext':{useAppAlert:()=>({alert(){}})},
+  '../contexts/AuthContext':{useAuth:()=>({user:{id:1},isLoading:false})},
+  '../config/api':{},'../styles/theme':{theme},
+ });
+ const tree=m.default();
+ assert.equal(tree.props.style.flex,1);
+ assert.equal(tree.props.style.padding,undefined);
+ assert.equal(tree.props.style.paddingHorizontal,undefined);
+ const header=tree.props.children[1],content=tree.props.children[2];
+ assert.equal(header.props.style[1].paddingTop,24+theme.spacing.xs);
+ assert.equal(header.props.style[1].paddingLeft,12+theme.spacing.md);
+ assert.equal(header.props.style[1].paddingRight,18+theme.spacing.md);
+ assert.equal(header.props.children[1].props.style.flex,1);
+ assert.equal(header.props.children[0].props.accessibilityLabel,'Voltar');
+ header.props.children[0].props.onPress();
+ assert.equal(voltou,1);
+ assert.equal(content.props.style[1].paddingLeft,12+theme.spacing.lg);
+ assert.equal(content.props.style[1].paddingBottom,20+theme.spacing.lg);
+});
