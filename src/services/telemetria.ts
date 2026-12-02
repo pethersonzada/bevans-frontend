@@ -14,6 +14,10 @@ export function createPositionSender(ownerId: string, context: () => Context, pu
             if (!snapshot.mounted || !snapshot.online || !snapshot.active || !snapshot.viagemId ||
                 snapshot.userId !== ownerId || current) return false;
             const now=Date.now();
+            if (point.observadoEm != null) {
+                const idade = now - Date.parse(point.observadoEm);
+                if (!Number.isFinite(idade) || idade < -5000 || idade >= 30000) return false;
+            }
             if(lastViagem===snapshot.viagemId&&now-lastAttempt<5000)return false;
             lastAttempt=now;lastViagem=snapshot.viagemId;
             const controller = new AbortController();

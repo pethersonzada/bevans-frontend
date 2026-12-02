@@ -1350,7 +1350,7 @@ export default function Mapa() {
                 void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas', execucao)).catch(() => {});
                 setViagemAtiva(false);
             }
-            await AsyncStorage.multiRemove(['@vanbora:viagem_ativa', '@vanbora:viagem_ativa_' + motoristaIdParam]).catch(() => {});
+            await AsyncStorage.multiRemove(['@bevans:viagem_ativa', '@bevans:viagem_ativa_' + motoristaIdParam]).catch(() => {});
             if (montadoRef.current && focadaRef.current) router.replace('/(tabs)/home');
         } catch (error) {
             if (montadoRef.current && focadaRef.current) {
