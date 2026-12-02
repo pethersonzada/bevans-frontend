@@ -11,7 +11,7 @@ function harness(entry,{services={},resources=()=>({data:null,error:'',reload(){
   file=path.resolve(file);if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);
   function request(name){if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
    if(name in extras)return extras[name];
-   if(name==='react')return react;if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};if(name==='react-native')return rn;
+   if(name==='react')return react;if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};if(name==='react-native')return rn;if(name==='react-native-reanimated')return {__esModule:true,default:{FlatList:'FlatList'},LinearTransition:{duration:()=>({})}};
    if(name==='expo-location')return {reverseGeocodeAsync:async()=>[]};
    if(name==='@rnmapbox/maps')return {__esModule:true,default:{MapView:'NativeMap',Camera:'Camera',PointAnnotation:'Annotation',StyleURL:{Dark:'dark'}}};
    if(name.endsWith('services/location'))return {getCurrentCoordinates:async()=>({latitude:-8,longitude:-35})};
