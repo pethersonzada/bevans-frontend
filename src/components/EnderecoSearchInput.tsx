@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +19,7 @@ import type {
   ProximidadeBusca,
 } from '../services/enderecoSearch';
 import {
+  localizarNumero,
   pesquisarEnderecos,
 } from '../services/enderecoSearch';
 
@@ -42,8 +44,8 @@ export default function EnderecoSearchInput({
   const [base, setBase] =
     useState<EnderecoEncontrado | null>(null);
 
-  const [selecionado, setSelecionado] =
-    useState<EnderecoEncontrado | null>(null);
+  const [numero, setNumero] = useState('');
+  const [numeroLocalizado, setNumeroLocalizado] = useState(false);
 
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState('');
@@ -109,7 +111,8 @@ export default function EnderecoSearchInput({
 
     setTexto(valor);
     setBase(null);
-    setSelecionado(null);
+    setNumero('');
+    setNumeroLocalizado(false);
     setResultados([]);
     setErro('');
 
@@ -128,9 +131,32 @@ export default function EnderecoSearchInput({
 
     // O picker recebe também resultados aproximados para centralizar o mapa.
     // Apenas o picker decide quando o ponto pode ser salvo.
-    setSelecionado(item);
+    setNumero(item.numero);
+    setNumeroLocalizado(false);
     onSelecionar(item);
   }
+
+  const podeBuscarNumero = base?.tipo === 'endereco' && !!base.rua && !!base.cidade;
+  async function buscarNumero() {
+    if (!podeBuscarNumero || !base || buscando) return;
+    pesquisa.current?.abort();
+    const controller = new AbortController();
+    pesquisa.current = controller;
+    setBuscando(true);
+    setErro('');
+    try {
+      const ponto = await localizarNumero(base, numero, controller.signal);
+      if (controller.signal.aborted) return;
+      setNumeroLocalizado(true);
+      onSelecionar(ponto);
+    } catch (error) {
+      if (!controller.signal.aborted) setErro(error instanceof Error ? error.message : 'Não foi possível localizar o número.');
+    } finally {
+      if (!controller.signal.aborted) setBuscando(false);
+    }
+  }
+
+  useEffect(() => () => pesquisa.current?.abort(), []);
 
   return (
     <View style={styles.container}>
@@ -204,27 +230,41 @@ export default function EnderecoSearchInput({
         </ScrollView>
       )}
 
-      {base?.tipo === 'estabelecimento' && (
+      {(resultados.length > 0 || base) && (
         <Text style={styles.dica}>
-          Local selecionado pelo nome. Confira o marcador
-          no mapa antes de confirmar.
+          Dados de <Text accessibilityRole="link" style={styles.link}
+            onPress={() => void Linking.openURL('https://www.geoapify.com/').catch(() => {})}>Geoapify</Text>
+          {' e © '}<Text accessibilityRole="link" style={styles.link}
+            onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}>OpenStreetMap</Text>
         </Text>
       )}
 
-      {selecionado && (
-        <View style={styles.confirmacao}>
-          <Ionicons
-            name="checkmark-circle"
-            size={17}
-            color={theme.colors.success}
-          />
-          <Text style={styles.confirmacaoTexto}>
-            Resultado selecionado. Confira o ponto no mapa.
-          </Text>
+      {podeBuscarNumero && (
+        <View style={styles.campoBusca}>
+          <TextInput accessibilityLabel="Número do imóvel" style={styles.inputBusca} value={numero} maxLength={12}
+            placeholder="Número do imóvel" placeholderTextColor={theme.colors.map.textLight} returnKeyType="search"
+            onSubmitEditing={() => void buscarNumero()} onChangeText={valor => {
+              pesquisa.current?.abort();
+              setBuscando(false);
+              setErro('');
+              setNumero(valor);
+              if (numeroLocalizado) {
+                setNumeroLocalizado(false);
+                onSelecionar(base);
+              }
+            }} />
+          <TouchableOpacity accessibilityRole="button" onPress={() => void buscarNumero()} disabled={!numero.trim() || buscando}>
+            <Text style={styles.link}>Localizar número</Text>
+          </TouchableOpacity>
         </View>
       )}
 
-      {!process.env.EXPO_PUBLIC_GEOAPIFY_API_KEY && <Text style={styles.dica}>A busca por estabelecimentos está indisponível neste aplicativo. Pesquise o endereço ou marque o local no mapa.</Text>}
+      {base && (
+        <Text style={styles.dica}>
+          {numeroLocalizado ? 'Número localizado. Confira o pin e confirme o ponto.' : 'Resultado aproximado. Confira o pin no mapa.'}
+        </Text>
+      )}
+
       {semResultados && !buscando && <AsyncState appearance="map" status="empty" title="Nenhum endereço encontrado" message="Tente informar o nome completo e a cidade ou marque o ponto diretamente no mapa." />}
       {!!erro && <AsyncState appearance="map" title="Confira o endereço" message={erro}
         onRetry={!base && texto.trim().length >= 3 ? () => setTentativa(value => value + 1) : undefined} />}
@@ -233,6 +273,7 @@ export default function EnderecoSearchInput({
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+  link: { color: theme.colors.primary, textDecorationLine: 'underline' },
   container: {
     zIndex: 20,
     backgroundColor: theme.colors.map.surface,

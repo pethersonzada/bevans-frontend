@@ -23,7 +23,6 @@ jobs:
       CI: 'true'
       EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ inputs.diagnostico_navegacao && '1' || '0' }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EXPO_PUBLIC_GEOAPIFY_API_KEY: ${{ secrets.EXPO_PUBLIC_GEOAPIFY_API_KEY }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
       EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
@@ -52,7 +51,6 @@ jobs:
         run: |
           test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN em Actions secrets"; exit 1; }
           test -n "$FIREBASE_CONFIG" || { echo "::error::Configure GOOGLE_SERVICES_JSON com o JSON original em Actions secrets"; exit 1; }
-          test -n "$EXPO_PUBLIC_GEOAPIFY_API_KEY" || { echo "::error::Configure EXPO_PUBLIC_GEOAPIFY_API_KEY em Actions secrets ou variables"; exit 1; }
           for name in EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do
             test -n "${!name}" || { echo "::error::Configure $name em Actions secrets"; exit 1; }
           done
