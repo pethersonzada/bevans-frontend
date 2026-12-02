@@ -103,7 +103,7 @@ const styles=themedStyles(()=>StyleSheet.create({
     entrarTexto:{fontSize:14,fontWeight:'700',color:theme.colors.primary},
     iconButton:{width:46,height:46,borderRadius:12,borderWidth:1,borderColor:theme.colors.border,backgroundColor:theme.colors.surface,justifyContent:'center',alignItems:'center'},
     overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.45)'},
-    backdrop:{...StyleSheet.absoluteFillObject},
+    backdrop:{position:'absolute',top:0,right:0,bottom:0,left:0},
     sheet:{maxHeight:'85%',backgroundColor:theme.colors.surface,borderTopLeftRadius:24,borderTopRightRadius:24,padding:20,gap:12},
     search:{minHeight:48,paddingHorizontal:14,borderWidth:1,borderColor:theme.colors.border,borderRadius:12,color:theme.colors.text,backgroundColor:theme.colors.background,fontSize:16},
     opcao:{flexDirection:'row',alignItems:'center',minHeight:68,paddingHorizontal:14,paddingVertical:10,gap:12,borderRadius:10},
