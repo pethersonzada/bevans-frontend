@@ -1,3 +1,5 @@
+import { useWindowDimensions } from 'react-native';
+import { fixRadarMaisRecente, type RadarFix } from '../services/radarVisual';
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { HeaderHome } from '../components/HeaderHome';
@@ -70,7 +72,8 @@ export default function HomePassageiro() {
     const turmaSelecionadaRef = useRef<number | null>(null);
 
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
-    const [posicaoVan, setPosicaoVan] = useState<Coordenadas | null>(null);
+    const [posicaoVan, setPosicaoVan] = useState<RadarFix | null>(null);
+    const alturaRadar = Math.max(150, Math.min(205, useWindowDimensions().height * .24));
     const gpsExpiryTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
     const [statusViagem, setStatusViagem] = useState('CARREGANDO');
     const statusViagemRef = useRef('CARREGANDO');
@@ -243,9 +246,8 @@ export default function HomePassageiro() {
             statusViagemRef.current = radar.status; setStatusViagem(radar.status);
             setStatusGps(radar.gps);
             setErroRadar('');
-            if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current);
-            if(radar.position)gpsExpiryTimer.current=setTimeout(()=>{setPosicaoVan(null);setStatusGps('AGUARDANDO');},Math.max(0,radar.position.expiresAt-Date.now()));
-            setPosicaoVan(previous => previous?.latitude === radar.position?.latitude && previous?.longitude === radar.position?.longitude ? previous : radar.position);
+            const mesmaViagem = viagemAtivaRef.current === radar.viagemId;
+            setPosicaoVan(previous => radar.status === 'ATIVA' ? fixRadarMaisRecente(mesmaViagem ? previous : null, radar.position) : null);
             if (viagemAtivaRef.current !== radar.viagemId) {
                 viagemAtivaRef.current = radar.viagemId;
                 setMinhaOperacao(null);
@@ -332,6 +334,11 @@ export default function HomePassageiro() {
         ]
     );
 
+    useEffect(() => {
+        if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
+        if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => setStatusGps('AGUARDANDO'), Math.max(0,posicaoVan.expiresAt-Date.now()));
+        return () => { if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current); };
+    }, [posicaoVan]);
     const centroMapa = useMemo(() => minhaLocalizacao || posicaoVan, [minhaLocalizacao, posicaoVan]);
 
     if (!loading && erroCarga && turmasPassageiro.length === 0) {
@@ -420,7 +427,7 @@ export default function HomePassageiro() {
                             </View>
                         </View>
 
-                        <View style={styles.radarCard}>
+                        <View style={[styles.radarCard,{height:alturaRadar}]}>
                             {statusViagem === 'CARREGANDO' ? (
                                 <AsyncState loading title="Consultando a viagem" message="Verificando o estado atual da van." />
                             ) : statusViagem === 'INDETERMINADO' ? (
@@ -434,7 +441,7 @@ export default function HomePassageiro() {
                                     <Text style={styles.cadeadoSubtitulo}>O radar será ativado quando a viagem começar.</Text>
                                 </View>
                             ) : centroMapa && posicaoVan ? (
-                                <MapaRadarPassageiro centroMapa={centroMapa} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} />
+                                <MapaRadarPassageiro centroMapa={centroMapa} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} atual={statusGps === 'ONLINE' && posicaoVan.expiresAt > Date.now()} />
                             ) : (
                                 <View style={styles.center}>
                                     <AsyncState status="empty" title="Viagem em andamento; localização indisponível" message="Aguardando uma localização recente da van. O radar tenta atualizar automaticamente." />
@@ -591,7 +598,6 @@ const styles = themedStyles(() => StyleSheet.create({
         color: theme.colors.textLight,
     },
     radarCard: {
-        height: 240,
         backgroundColor: theme.colors.surface,
         borderRadius: theme.borderRadius.lg,
         overflow: 'hidden',
