@@ -79,34 +79,43 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
             const corrigindo = correcaoAberta === r.id;
             const acao = confirmacao?.registro.id === r.id ? confirmacao : null;
             const indisponivel = operacaoBloqueada || busy || !!confirmacao || editandoOrdem;
-            return <View key={r.id} style={styles.driverCard}>
+            const primeira = !editandoOrdem && !cancelamento && !operacaoBloqueada && pendentes[0]?.id === r.id;
+            const resolvido = r.estado === 'DESEMBARCADO' || r.estado === 'NAO_EMBARCOU';
+            return <View key={r.id} style={[styles.driverCard, primeira && styles.driverCardNext, editandoOrdem && styles.driverCardEditing]}>
                 <View style={styles.driverRow}>
+                    {posicao > 0 && <View style={[styles.driverNumber, primeira && styles.driverNumberNext]}>
+                        <Text accessibilityLabel={`Parada ${posicao}`} style={[styles.driverNumberText, primeira && styles.driverNumberTextNext]}>{posicao}</Text>
+                    </View>}
                     <View style={styles.driverFlex}>
-                        <Text style={styles.driverName}>{posicao > 0 ? `${posicao}. ` : ''}{r.nome}</Text>
-                        <Text style={[styles.driverSecondary, r.estado === 'EMBARCADO' && { color: theme.colors.danger }]}>
-                            {voltaPrivada && r.estado === 'AGUARDANDO' ? 'Desembarque pendente' : rotulosEstado[r.estado]}
-                        </Text>
+                        {primeira && <Text style={styles.driverNextLabel}>PRIMEIRA PENDÊNCIA</Text>}
+                        <Text style={styles.driverName}>{r.nome}</Text>
+                        <View style={styles.driverStatus}>
+                            <View style={[styles.driverStatusDot, (r.estado === 'EMBARCADO' || r.estado === 'DESEMBARCADO') && {backgroundColor:theme.colors.success}, r.estado === 'NAO_EMBARCOU' && {backgroundColor:theme.colors.textLight}]} />
+                            <Text style={styles.driverSecondary}>
+                                {voltaPrivada && !resolvido ? 'Desembarque pendente' : rotulosEstado[r.estado]}
+                            </Text>
+                        </View>
                     </View>
                     {alca}
-                    {!operacaoBloqueada && <Pressable accessibilityRole="button" accessibilityLabel={`Corrigir registro de ${r.nome}`}
+                    {!editandoOrdem && !operacaoBloqueada && <Pressable accessibilityRole="button" accessibilityLabel={`Corrigir registro de ${r.nome}`}
                         disabled={busy || !!confirmacao || editandoOrdem} onPress={() => { setCorrecaoAberta(corrigindo ? null : r.id); setMotivo(''); }}
                         style={styles.driverGear}>
                         <Ionicons name="ellipsis-horizontal" size={22} color={theme.colors.textLight} />
                     </Pressable>}
                 </View>
-                {!acao && !corrigindo && !operacaoBloqueada && <>
+                {!editandoOrdem && !acao && !corrigindo && !operacaoBloqueada && <>
                     {r.estado === 'EMBARCADO' && acaoOperacional('Confirmar desembarque', () => acaoPendente(r, 'DESEMBARCADO'), indisponivel)}
                     {r.estado === 'AGUARDANDO' && !cancelamento && <View style={styles.driverActions}>
                         <Pressable accessibilityRole="button" accessibilityLabel={voltaPrivada ? 'Confirmar desembarque' : 'Confirmar embarque'}
-                            disabled={indisponivel} style={[styles.button, styles.driverFlex, indisponivel && styles.disabled]}
+                            disabled={indisponivel} style={[styles.button, styles.driverPrimary, styles.driverFlex, indisponivel && styles.disabled]}
                             onPress={() => voltaPrivada ? acaoPendente(r, 'DESEMBARCADO') : solicitar(r, 'EMBARCADO')}>
-                            <Text style={styles.buttonText}>{voltaPrivada ? 'Confirmar desembarque' : 'Confirmar embarque'}</Text>
+                            <Text style={[styles.buttonText, styles.driverActionText]}>{voltaPrivada ? 'Confirmar desembarque' : 'Confirmar embarque'}</Text>
                         </Pressable>
                         <Pressable accessibilityRole="button" disabled={indisponivel} style={[styles.driverOutline, indisponivel && styles.disabled]}
                             onPress={() => acaoPendente(r, 'NAO_EMBARCOU')}><Text style={styles.driverOutlineText}>Não embarcou</Text></Pressable>
                     </View>}
                 </>}
-                {corrigindo && !acao && !operacaoBloqueada && <>
+                {!editandoOrdem && corrigindo && !acao && !operacaoBloqueada && <>
                     <Text style={styles.driverSecondary}>Use apenas para corrigir uma confirmação registrada por engano.</Text>
                     <TextInput style={styles.input} accessibilityLabel="Motivo da correção" placeholder="Motivo da correção" placeholderTextColor={theme.colors.textLight}
                         value={motivo} maxLength={500} onChangeText={setMotivo} editable={!busy && !confirmacao} />
@@ -124,51 +133,70 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                 </View>}
             </View>;
         };
-        return <SafeAreaView style={styles.screen}><ScrollView ref={scrollControle} scrollEnabled={!arrastando}
-            onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
-            contentContainerStyle={styles.driverContent} keyboardShouldPersistTaps="handled">
+        return <SafeAreaView style={styles.screen}>
             <View style={styles.driverHeader}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={() => router.back()} style={styles.driverGear}>
                     <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
                 </Pressable>
                 <View style={styles.driverFlex}>
-                    <Text accessibilityRole="header" style={styles.title}>Controle da viagem</Text>
+                    <Text accessibilityRole="header" style={styles.driverTitle}>Controle da viagem</Text>
                     <Text style={styles.driverSecondary}>Viagem #{id}{operacao?.sentido ? ` · ${operacao.sentido === 'VOLTA' ? 'Volta' : 'Ida'}` : ''}</Text>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="Atualizar passageiros" onPress={reload} disabled={busy || editandoOrdem} style={styles.driverGear}>
                     <Ionicons name="refresh-outline" size={22} color={theme.colors.text} />
                 </Pressable>
             </View>
-            {!cancelamento && !operacaoBloqueada && operacao && !editandoOrdem &&
-                botao('Editar ordem das paradas', () => { setCorrecaoAberta(null); setConfirmacao(null); setEditandoOrdem(true); }, !!confirmacao)}
-            {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.driverSecondary}>{feedback}</Text>}
+            <ScrollView ref={scrollControle} scrollEnabled={!arrastando}
+                onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
+                contentContainerStyle={styles.driverContent} keyboardShouldPersistTaps="handled">
+            {!!feedback && <View style={styles.driverFeedback}><Text accessibilityLiveRegion="polite" style={styles.driverSecondary}>{feedback}</Text></View>}
             {error ? <AsyncState message={error} onRetry={reload} /> : !operacao ? <AsyncState loading /> : <>
-                <View style={[styles.driverNotice, quantidadeNaVan > 0 && !operacaoBloqueada && { borderColor: theme.colors.danger }]}>
-                    <Text style={[styles.driverNoticeTitle, quantidadeNaVan > 0 && !operacaoBloqueada && { color: theme.colors.danger }]}>
-                        {operacaoBloqueada ? 'Viagem encerrada' : quantidadeNaVan > 0 ? `${quantidadeNaVan} ${quantidadeNaVan === 1 ? 'passageiro ainda está' : 'passageiros ainda estão'} na van` : 'Nenhum passageiro embarcado'}
-                    </Text>
-                    <Text style={styles.driverSecondary}>{operacaoBloqueada ? 'Os registros estão disponíveis para consulta.' : quantidadeNaVan > 0
-                        ? 'O encerramento ou cancelamento fica bloqueado enquanto houver passageiros registrados como embarcados. Confirme os desembarques abaixo somente após a saída real da van.'
-                        : cancelamento ? 'Não há desembarques bloqueando o cancelamento. Volte à Home e cancele a viagem.'
-                        : 'O controle de desembarques está em dia. O encerramento normal da ida ainda exige chegar ao destino.'}</Text>
-                    {!operacaoBloqueada && cancelamento && quantidadeNaVan === 0 && botao('Voltar para cancelar a viagem', () => router.back(), busy || !!confirmacao)}
-                </View>
                 <View style={styles.driverSummary}>
-                    {([['Na van', quantidadeNaVan], ['Pendentes', aguardando.length], ['Desembarcados', operacao.contadores.desembarcados]] as const).map(([label,total]) => (
-                        <View key={label} style={styles.driverStat} accessible accessibilityLabel={`${label}: ${total}`}><Text style={styles.driverStatValue}>{total}</Text><Text style={styles.driverSecondary}>{label}</Text></View>
+                    {([['Na van', quantidadeNaVan, 'people-outline'], ['Pendentes', voltaPrivada ? pendentes.length : aguardando.length, 'time-outline'], ['Desembarcados', operacao.contadores.desembarcados, 'checkmark-circle-outline']] as const).map(([label,total,icone]) => (
+                        <View key={label} style={styles.driverStat} accessible accessibilityLabel={`${label}: ${total}`}>
+                            <Ionicons name={icone} size={18} color={label === 'Desembarcados' ? theme.colors.success : theme.colors.textLight}/>
+                            <Text style={styles.driverStatValue}>{total}</Text>
+                            <Text style={styles.driverStatLabel}>{label}</Text>
+                        </View>
                     ))}
                 </View>
-                {!!naVan.length && (!voltaPrivada || cancelamento) && <>
-                    <Text accessibilityRole="header" style={styles.driverSection}>Desembarques necessários</Text>
-                    {naVan.map(r => linha(r))}
-                </>}
+                {(operacaoBloqueada || cancelamento) && <View style={styles.driverNotice}>
+                    <Text style={styles.driverNoticeTitle}>{operacaoBloqueada ? 'Viagem encerrada' : quantidadeNaVan > 0 ? 'Desembarques necessários' : 'Cancelamento disponível'}</Text>
+                    <Text style={styles.driverSecondary}>{operacaoBloqueada ? 'Os registros estão disponíveis para consulta.' :
+                        quantidadeNaVan > 0 ? 'O cancelamento fica bloqueado até confirmar a saída real de todos os passageiros.' : 'Volte à tela inicial para cancelar a viagem.'}</Text>
+                    {!operacaoBloqueada && cancelamento && quantidadeNaVan === 0 && botao('Voltar para cancelar a viagem', () => router.back(), busy || !!confirmacao)}
+                </View>}
                 {!cancelamento && (!!pendentes.length || editandoOrdem) && <>
-                    <Text accessibilityRole="header" style={styles.driverSection}>{voltaPrivada ? 'Entregas pendentes' : 'Embarques pendentes'}</Text>
+                    <View style={styles.driverSectionRow}>
+                        <View style={styles.driverFlex}>
+                            <Text accessibilityRole="header" style={styles.driverSection}>{voltaPrivada ? 'Entregas pendentes' : 'Embarques pendentes'}</Text>
+                            <Text style={styles.driverSecondary}>{pendentes.length} {pendentes.length === 1 ? 'passageiro' : 'passageiros'} · {editandoOrdem ? 'Editando sequência' : 'Ordem da rota'}</Text>
+                        </View>
+                        {!operacaoBloqueada && !editandoOrdem && <Pressable accessibilityRole="button" accessibilityLabel="Editar ordem das paradas"
+                            disabled={busy || !!confirmacao} style={[styles.driverEdit, (busy || !!confirmacao) && styles.disabled]}
+                            onPress={() => { setCorrecaoAberta(null); setConfirmacao(null); setEditandoOrdem(true); }}>
+                            <Ionicons name="reorder-three" size={21} color={theme.colors.text}/>
+                            <Text style={styles.driverOutlineText}>Reordenar</Text>
+                        </Pressable>}
+                    </View>
                     {editandoOrdem && !operacaoBloqueada ? <EditorOrdemInline path={`/operacoes/VIAGEM/${id}/ordem`}
                         registros={pendentes} renderCartao={linha} scroll={scrollControle} scrollY={scrollY}
                         onDrag={setArrastando} onClose={() => setEditandoOrdem(false)}
                         onSaved={reload} /> : pendentes.map(r => linha(r))}
                 </>}
+                {!!naVan.length && (!voltaPrivada || cancelamento) && <>
+                    <View style={styles.driverSectionRow}>
+                        <View style={styles.driverFlex}>
+                            <Text accessibilityRole="header" style={styles.driverSection}>{cancelamento ? 'Desembarques necessários' : 'Passageiros na van'}</Text>
+                            <Text style={styles.driverSecondary}>Confirme o desembarque somente após a saída.</Text>
+                        </View>
+                    </View>
+                    {naVan.map(r => linha(r))}
+                </>}
+                {!cancelamento && !operacaoBloqueada && !pendentes.length && !editandoOrdem &&
+                    <View style={styles.driverNotice}><Text style={styles.driverNoticeTitle}>Nenhuma parada de passageiro pendente</Text>
+                        <Text style={styles.driverSecondary}>{operacao.sentido === 'IDA' ? 'A ida ainda exige chegar ao destino.' : 'Siga até o destino final da viagem.'}</Text>
+                    </View>}
                 {cancelamento && !!aguardando.length && <Text style={styles.driverSecondary}>{aguardando.length} aguardando não bloqueiam o cancelamento.</Text>}
                 {!!resolvidos.length && <>
                     <Pressable accessibilityRole="button" accessibilityState={{expanded: historicoAberto}} onPress={() => setHistoricoAberto(v => !v)} style={styles.driverHistory}>
@@ -225,22 +253,38 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
     </ScrollView></SafeAreaView>;
 }
 const styles = themedStyles(() => StyleSheet.create({
-    driverContent: { padding: 16, gap: 12, paddingBottom: 32 },
-    driverHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    driverContent: { paddingHorizontal: 16, paddingTop: 12, gap: 10, paddingBottom: 32 },
+    driverHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.background },
+    driverTitle: { fontSize: 21, fontWeight: '700', color: theme.colors.text },
+    driverFeedback: { padding: 10, borderRadius: 10, backgroundColor: theme.colors.subtle },
+    driverSectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+    driverEdit: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, backgroundColor: theme.colors.surface },
     driverFlex: { flex: 1, minWidth: 0 },
     driverGear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     driverNotice: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, padding: 14, gap: 8, backgroundColor: theme.colors.surface },
     driverNoticeTitle: { color: theme.colors.text, fontWeight: '800', fontSize: 17 },
     driverSecondary: { color: theme.colors.textLight, fontSize: 13, lineHeight: 19 },
     driverSummary: { flexDirection: 'row', gap: 8 },
-    driverStat: { flex: 1, padding: 10, borderRadius: 10, backgroundColor: theme.colors.surface },
-    driverStatValue: { fontSize: 22, fontWeight: '800', color: theme.colors.text },
+    driverStat: { flex: 1, paddingHorizontal: 10, paddingVertical: 9, gap: 2, borderRadius: 12, backgroundColor: theme.colors.surface },
+    driverStatValue: { fontSize: 23, fontWeight: '700', color: theme.colors.text, fontVariant: ['tabular-nums'] },
+    driverStatLabel: { color: theme.colors.textLight, fontSize: 12 },
     driverSection: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
-    driverCard: { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-    driverRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    driverCard: { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 14, padding: 10, gap: 6 },
+    driverCardNext: { borderColor: theme.colors.primary },
+    driverCardEditing: { paddingVertical: 8 },
+    driverRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    driverNumber: { minWidth: 36, height: 36, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.subtle },
+    driverNumberNext: { backgroundColor: theme.colors.primary },
+    driverNumberText: { fontSize: 15, fontWeight: '700', color: theme.colors.text, fontVariant: ['tabular-nums'] },
+    driverNumberTextNext: { color: theme.colors.surface },
+    driverNextLabel: { color: theme.colors.textLight, fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 2 },
+    driverStatus: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    driverStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.secondary },
+    driverPrimary: { minHeight: 48, paddingHorizontal: 8, paddingVertical: 8 },
+    driverActionText: { fontSize: 14 },
     driverName: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
     driverActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-    driverOutline: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border },
+    driverOutline: { minHeight: 48, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border },
     driverOutlineText: { color: theme.colors.text, fontSize: 13, fontWeight: '600' },
     driverConfirm: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: theme.colors.border },
     driverHistory: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
