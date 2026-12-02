@@ -163,7 +163,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                 {(operacaoBloqueada || cancelamento) && <View style={styles.driverNotice}>
                     <Text style={styles.driverNoticeTitle}>{operacaoBloqueada ? 'Viagem encerrada' : quantidadeNaVan > 0 ? 'Desembarques necessários' : 'Cancelamento disponível'}</Text>
                     <Text style={styles.driverSecondary}>{operacaoBloqueada ? 'Os registros estão disponíveis para consulta.' :
-                        quantidadeNaVan > 0 ? 'Confirme a saída real de todos os passageiros antes de cancelar.' : 'Volte à tela inicial para cancelar a viagem.'}</Text>
+                        quantidadeNaVan > 0 ? 'O cancelamento fica bloqueado até confirmar a saída real de todos os passageiros.' : 'Volte à tela inicial para cancelar a viagem.'}</Text>
                     {!operacaoBloqueada && cancelamento && quantidadeNaVan === 0 && botao('Voltar para cancelar a viagem', () => router.back(), busy || !!confirmacao)}
                 </View>}
                 {!cancelamento && (!!pendentes.length || editandoOrdem) && <>
