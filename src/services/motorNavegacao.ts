@@ -280,7 +280,16 @@ export function criarMotorNavegacao() {
 
             const distanciaFiltrada = filtrado ? distanciaMetros(filtrado, amostra.ponto) : Infinity;
             const jitter = Math.min(4, amostra.precisao * 0.65);
-            if (!filtrado || emMovimento || distanciaFiltrada > jitter) filtrado = amostra.ponto;
+            if (!filtrado || distanciaFiltrada > 5 || (emMovimento && amostra.precisao <= 10)) filtrado = amostra.ponto;
+            else if (emMovimento) {
+                // Apenas oscilações curtas entre observações físicas. Mudança de
+                // via, retorno ou salto maior usa imediatamente a observação.
+                const peso = Math.max(0.55, (velocidade ?? 0) / 10);
+                filtrado = {
+                    latitude: filtrado.latitude + (amostra.ponto.latitude - filtrado.latitude) * Math.min(1, peso),
+                    longitude: filtrado.longitude + (amostra.ponto.longitude - filtrado.longitude) * Math.min(1, peso),
+                };
+            } else if (distanciaFiltrada > jitter) filtrado = amostra.ponto;
             anterior = amostra;
             const movimento = { rumo: rumoMedido, velocidade, emMovimento };
             if (progresso && amostra.instante - progresso.instante > PRAZO_CONTINUIDADE_MS) progresso = null;
