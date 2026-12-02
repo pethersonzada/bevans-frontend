@@ -1602,12 +1602,6 @@ export default function Mapa() {
                         )}
                     </View>
                 )}
-                {viagemAtiva && online && execucaoRef.current && !confirmandoParada &&
-                    <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
-                        disabled={velocidadeAtual >= 6 && !!posicaoUtilizavel()}
-                        onPress={() => { const execucao = execucaoRef.current; if (execucao) router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(execucao.viagemId), finalidade: 'editar-ordem' } }); }}>
-                        <Text style={styles.paradaAviso}>Editar ordem das paradas</Text>
-                    </TouchableOpacity>}
                 {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede) && (
                     <View style={styles.avisoInline}>
                         {(recalculandoRota || loading) && <ActivityIndicator size="small" color={theme.colors.map.route} />}

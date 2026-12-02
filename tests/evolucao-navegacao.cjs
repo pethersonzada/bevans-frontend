@@ -109,5 +109,8 @@ test('edição operacional usa os próprios cartões e não oferece edição pr�
     assert.match(controle,/renderCartao=\{linha\}/);
     assert.doesNotMatch(controle,/<EditorOrdemRoteiro/);
     assert.doesNotMatch(home,/text: 'Editar ordem'/);
-    assert.match(mapa,/finalidade: 'editar-ordem'/);
+    assert.doesNotMatch(mapa,/Editar ordem das paradas|finalidade: 'editar-ordem'/);
+    assert.match(mapa,/accessibilityLabel=\{\x60Configurações: \$\{p\.nome\}\x60\}/);
+    assert.match(mapa,/onPress=\{abrirConfiguracoesPassageiros\}/);
+    assert.match(controle,/Reordenar/);
 });
