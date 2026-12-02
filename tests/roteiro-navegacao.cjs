@@ -115,20 +115,10 @@ test('Mapbox parcial, sem rota ou com geometria inválida nunca é aplicado', ()
     for (const dados of [null, {}, { code: 'NoRoute', message: 'Sem rota' }, { code: 'Ok', routes: [] }]) assert.throws(() => r.validarRespostaDirecoes(dados, 3));
 });
 
-test('fallback exige mesma sequência pendente, coordenadas, geometria e assinatura completa', () => {
-    const pontos = r.validarRoteiroOperacional(fixture('FIXA', 'IDA'));
-    const coordenadas = pontos.map(p => [p.longitude, p.latitude]);
-    const cache = { assinatura: 'snapshot', pendentes: pontos.map(p => p.chave), coordenadas, manobras: [],
-        geoJson: { features: [{ geometry: { type: 'LineString', coordinates: coordenadas } }] },
-        paradas: pontos.map((p, i) => ({ chave: p.chave, nome: p.nome, ponto: p, indiceRota: i })) };
-    assert.equal(r.geometriaCompativel(cache, 'snapshot', pontos), true);
-    assert.equal(r.geometriaCompativel(cache, 'outra', pontos), false);
-    assert.equal(r.geometriaCompativel(cache, 'snapshot', pontos.slice(1)), false);
-    for (const alterar of [c => c.paradas.pop(), c => c.paradas[1].chave = c.paradas[0].chave,
-        c => c.paradas[1].ponto.latitude = -1, c => c.paradas[1].indiceRota = 999,
-        c => c.geoJson.features[0].geometry.coordinates = [], c => c.manobras = null, c => c.paradas = {}]) {
-        const c = plain(cache); alterar(c); assert.equal(r.geometriaCompativel(c, 'snapshot', pontos), false);
-    }
+test('limpeza remove somente geometrias Directions legadas e conserva progresso operacional', () => {
+    const chaves = ['@bevans:roteiro:v4:geometria:legada', '@bevans:roteiro:v5:geometria:legada',
+        '@bevans:roteiro:v5:visitadas:viagem', '@bevans:preferencias'];
+    assert.deepEqual(Array.from(r.filtrarGeometriasLegadas(chaves)), chaves.slice(0, 2));
 });
 
 test('separa trecho percorrido, atual e futuro pelos índices viários da próxima parada', () => {

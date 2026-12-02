@@ -165,13 +165,13 @@ test('afastamento lateral menor exige persistência e tremor parado não produz 
 });
 
 test('excursão publica somente fixes atuais no ID confirmado e retoma após perda da rede', async () => {
-    let observer, rede, appState, cleanup, now = 100000, removidas = 0;
+    let observer, rede, appState, cleanup, now = 100000, removidas = 0, precisaoPermissao = 'fine';
     const env = { Date: class extends Date { static now() { return now; } } };
     const telemetria = load('src/services/telemetria.ts', { './viagens': {} }, env);
-    const envios = [];
+    const envios = [], avisos = [];
     const { useCompartilhamentoGps } = load('src/hooks/useCompartilhamentoGps.ts', {
         '@react-native-community/netinfo': { __esModule: true, default: { addEventListener(fn) { rede = fn; return () => {}; } } },
-        'expo-location': { Accuracy: { High: 4 }, getForegroundPermissionsAsync: async () => ({ granted: true }),
+        'expo-location': { Accuracy: { High: 4 }, getForegroundPermissionsAsync: async () => ({ granted: true, android:{accuracy:precisaoPermissao} }),
             hasServicesEnabledAsync: async () => true, watchPositionAsync: async (_, fn) => {
                 observer = fn;
                 return { remove() { removidas++; } };
@@ -183,7 +183,7 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
         '../services/motorNavegacao': motor, '../services/telemetria': telemetria,
         '../services/rastreamento': { publicarGps: async (tipo, id, amostra) => { envios.push({ tipo, id, amostra }); } },
     }, env);
-    useCompartilhamentoGps('EXCURSAO', '12', true, mensagem => assert.equal(mensagem, ''));
+    useCompartilhamentoGps('EXCURSAO', '12', true, mensagem => avisos.push(mensagem));
     rede({ isConnected: true });
     await flush();
     observer(gps(0, 0, now - 10000));
@@ -209,6 +209,13 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
     assert.equal(envios.length, 2);
     appState('background');
     assert.equal(removidas, 2);
+    precisaoPermissao = 'coarse';
+    const anterior = observer;
+    appState('active'); await flush();
+    assert.equal(observer, anterior);
+    assert.match(avisos.at(-1), /localização precisa/);
+    observer(gps(29, 0, now + 9000)); await flush();
+    assert.equal(envios.length, 2);
     cleanup();
 });
 
@@ -432,6 +439,48 @@ test('reconexão refaz o snapshot sem cancelar o watcher ou apagar o marcador', 
     h.unmount();
 });
 
+test('espera de 429 atravessa reconexão e contador registra cada envio uma vez', async () => {
+    const h = harness({ mapboxHandler: (pontos, chamada) => chamada === 1
+        ? new Response(null, {status:429,headers:{'Retry-After':'45'}}) : Response.json(viaSimples(pontos)) });
+    h.render(); await flush();
+    assert.equal(h.direcoes.length, 1);
+    h.setOnline(false);
+    h.setOnline(true);
+    h.tick(ponto(0, 0), {advance:2000}); await flush();
+    assert.equal(h.direcoes.length, 1);
+    h.tick(ponto(0, 0), {advance:45000}); await flush();
+    assert.equal(h.direcoes.length, 2);
+    const tentativas = h.gps().diagnosticosGps.filter(evento=>evento[0] === 'directions-tentativa');
+    assert.deepEqual(tentativas.map(e=>e[2]), ['Limite','Ok']);
+    assert.deepEqual(tentativas.map(e=>e[4].consultasDirecoes), [1,2]);
+    assert.equal(tentativas[1][4].motivoDirecoes, 'reconexao');
+    h.unmount();
+});
+
+test('GPS parado fora do trajeto conserva posição incerta sem ciclos de recálculo', () => {
+    const amostra = replay();
+    for (let i = 0; i < 8; i++) {
+        const resultado = amostra(10, 23 + i % 2, {speed:0, heading:null});
+        assert.equal(resultado.estado,'fora');
+        assert.equal(resultado.orientacao,null);
+        assert.equal(resultado.desvio,null);
+    }
+    for (const x of [15, 18, 21]) {
+        const resultado = amostra(x, 24, {speed:3, heading:90}, 1000);
+        if (x === 21) assert.equal(resultado.desvio,'fora');
+    }
+});
+
+test('jitter em repouso não move o marcador antes da geometria', async () => {
+    const h = harness({primeiraAmostra:false, mapboxStatus:503});
+    h.render(); await flush();
+    h.tick(ponto(0, 0), {advance:700, speed:0, accuracy:15}); await flush();
+    h.tick(ponto(2, 1), {advance:700, speed:0, accuracy:15});
+    assert.deepEqual(Array.from(marcadorGps(h).geometry.coordinates), coords(0,0));
+    assert.equal(h.direcoes.length,1);
+    h.unmount();
+});
+
 test('trajeto urbano contínuo nas duas velocidades mantém orientação estimada com GPS de 22–49 m', () => {
     const medidas = geo.medirRota(Array.from({ length: 101 }, (_, i) => coords(i * 20, 0)));
     const ruído = [8, 13, -10, 16, -14, 18, 11, -9, 15, 10];
@@ -552,6 +601,26 @@ test('falha de conexão, 403 e 503 evitam tentativas que apenas removeriam restr
             new AbortController().signal, { rumo: 90, precisao: 25 }), e => e.codigo === codigo);
         assert.equal(chamadas, 1);
     }
+});
+
+test('429 independe do corpo e 503 aceita Retry-After sem multiplicar etapas', async () => {
+    for (const status of [429,503]) {
+        const tentativas = [];
+        const service = mockDirections(async () => ({status, headers: new Headers({'Retry-After':'600'}),
+            json: () => assert.fail('Cabeçalho HTTP basta para diagnosticar este erro')}));
+        await assert.rejects(service.buscarDirecoes([ponto(0,0),ponto(100,0)], 'teste',
+            new AbortController().signal, {rumo:90,precisao:10}, tentativa=>tentativas.push(tentativa)),
+        error=>error.tentarAposMs===600000);
+        assert.equal(tentativas.length,1);
+    }
+});
+
+test('ETA ignora duração ausente de trecho já percorrido, mas sinaliza a de trecho restante', () => {
+    const service = mockDirections(() => assert.fail('ETA é local'));
+    assert.equal(service.estimarSegundosRestantes([null,80], [1,2], [0,100,200], 125), 60);
+    assert.equal(service.estimarSegundosRestantes([null,80], [1,2], [0,100,200], 99), null);
+    assert.equal(service.estimarSegundosRestantes([0,80], [0,1], [0,100], 50), 40);
+    assert.equal(service.estimarSegundosRestantes([80], [2], [0,100], 50), null);
 });
 
 test('geometria por passos aponta para a visita certa quando uma coordenada aparece duas vezes', async () => {

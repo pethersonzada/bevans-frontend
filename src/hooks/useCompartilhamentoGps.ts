@@ -45,6 +45,9 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                 const permissao = await Location.getForegroundPermissionsAsync();
                 if (!vigente()) return;
                 if (!permissao.granted) throw new Error('Permissão de localização revogada.');
+                if (permissao.android?.accuracy === 'coarse' || permissao.ios?.accuracy === 'reduced') {
+                    throw new Error('Ative a localização precisa para compartilhar a posição.');
+                }
                 if (!await Location.hasServicesEnabledAsync()) throw new Error('GPS desligado.');
                 if (!vigente()) return;
                 const observacao = await Location.watchPositionAsync({

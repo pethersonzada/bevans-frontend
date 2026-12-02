@@ -54,7 +54,8 @@ test('origem é referência e a visita abrange paradas vazias, compartilhadas e 
 test('recalcular após desvio preserva sequência de todos os pontos pendentes', async () => {
     const dados = fixture('FLEXIVEL', 'VOLTA'), h = harness({ dados, sentido: 'VOLTA' });
     h.render(); await flush(); h.render();
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 800 });
+    h.tick({ latitude: -9, longitude: -36 }, { speed: 6 });
+    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 800 });
     await flush(); h.render();
     assert.equal(h.direcoes.length, 2);
     assert.deepEqual(h.direcoes[1].slice(1), dados.slice(1).map(p => [p.longitude, p.latitude]));
@@ -72,10 +73,16 @@ for (const roteiroStatus of [409, 503]) test(`mapa bloqueia HTTP ${roteiroStatus
     assert.equal(h.direcoes.length, 0); h.unmount();
 });
 
-test('Mapbox falhando só usa cache do mesmo snapshot completo e mesmos pontos pendentes', async () => {
+test('Mapbox indisponível preserva o mapa sem carregar geometrias persistidas ou respostas parciais', async () => {
     const primeiro = harness(); primeiro.render(); await flush(); primeiro.unmount();
+    const legada = '@bevans:roteiro:v5:geometria:driver:7:42:IDA';
+    assert.equal(primeiro.storage.has(legada), false);
+    primeiro.storage.set(legada, '{}');
     const offline = harness({ storage: primeiro.storage, mapboxStatus: 503 }); offline.render(); await flush();
-    assert.equal(nodes(offline.render()).some(n => n.type === 'Map'), true); offline.unmount();
+    assert.equal(primeiro.storage.has(legada), false);
+    assert.equal(nodes(offline.render()).some(n => n.type === 'Map'), true);
+    assert.equal(nodes(offline.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.some(f => f.properties.tipo === 'rota-atual'), false);
+    offline.unmount();
     const dados = fixture('FIXA', 'IDA'); dados[1].latitude -= 0.01;
     const alterado = harness({ dados, storage: primeiro.storage, mapboxStatus: 503 }); alterado.render(); await flush();
     assert.ok(nodes(alterado.render()).some(n => n.type === 'Map'));
@@ -115,7 +122,8 @@ test('resposta de recálculo atrasada não ressuscita ponto visitado durante a c
     const response = coords => Response.json({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: coords }, legs: coords.slice(1).map(() => ({ steps: [] })) }], waypoints: coords.map(location => ({ location })) });
     const h = harness({ dados, mapboxHandler: (coords, chamada) => chamada === 1 ? response(coords) : new Promise(resolve => { concluir = () => resolve(response(coords)); }) });
     h.render(); await flush(); h.render();
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 800 }); await flush();
+    h.tick({ latitude: -9, longitude: -36 }, { speed: 6 });
+    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 800 }); await flush();
     assert.equal(typeof concluir, 'function');
     await h.concluir(dados[1]); concluir(); await flush();
     const tree = h.render();
