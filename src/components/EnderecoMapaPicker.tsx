@@ -34,6 +34,7 @@ if (TOKEN) {
 }
 
 type Coordenadas = [number, number];
+const CENTRO_BRASIL: Coordenadas = [-51.9, -14.2];
 
 type LocalizacaoInicial = {
   latitude: number | null | undefined;
@@ -47,8 +48,7 @@ type Props = {
   // Endereço salvo anteriormente
   localizacaoInicial?: LocalizacaoInicial | null;
 
-  // Só retorna um endereço quando o usuário
-  // seleciona uma opção na pesquisa
+  // Retorna o ponto após ação explícita no mapa ou confirmação do pin.
   onChange: (
     endereco: EnderecoEncontrado | null
   ) => void;
@@ -176,11 +176,11 @@ export default function EnderecoMapaPicker({
     selecionouRef.current = endereco !== null;
 
     setCandidato(endereco);
-    const confirmado = endereco?.precisao === 'endereco' || endereco?.precisao === 'manual' ? endereco : null;
+    const confirmado = endereco?.precisao === 'manual' ? endereco : null;
     setSelecionado(confirmado);
     pontoAtual.current = confirmado;
-    if (resolverEndereco) setDescricao(confirmado?.nome || '');
-    onChange(resolverEndereco && confirmado && !nomeValido(confirmado.nome) ? null : confirmado);
+    setDescricao(confirmado?.nome || '');
+    onChange(confirmado && nomeValido(confirmado.nome) ? confirmado : null);
 
     if (endereco) {
       // Selecionou uma opção na pesquisa:
@@ -214,11 +214,15 @@ export default function EnderecoMapaPicker({
     const base = candidato || selecionado;
     const manual: EnderecoEncontrado = {
       id: 'manual:' + longitude + ':' + latitude,
-      nome: base?.nome || 'Ponto marcado no mapa',
-      rua: base?.rua || 'Ponto marcado no mapa', numero: base?.numero || '', bairro: base?.bairro || '',
+      nome: base?.nome || '',
+      rua: base?.rua || '', numero: base?.numero || '', bairro: base?.bairro || '',
       latitude, longitude, tipo: base?.tipo || 'endereco', precisao: 'manual',
     };
     atualizarEndereco(manual);
+  }
+
+  function confirmarCandidato() {
+    if (candidato && nomeValido(candidato.nome)) atualizarEndereco({ ...candidato, precisao: 'manual' });
   }
 
   const posicaoCandidata = candidato ? coordenadasValidas(candidato.latitude, candidato.longitude) : null;
@@ -235,9 +239,10 @@ export default function EnderecoMapaPicker({
     posicaoSalva ||
     posicaoGPS;
 
+  const proximidade = posicaoGPS ?? posicaoSalva;
+
   return (
     <View style={styles.container}>
-      {centroMapa ? (
         <MapboxGL.MapView
           onPress={event => {
             if (event.geometry.type === 'Point') {
@@ -253,8 +258,8 @@ export default function EnderecoMapaPicker({
         >
           <MapboxGL.Camera
             ref={camera}
-            centerCoordinate={centroMapa}
-            zoomLevel={17}
+            centerCoordinate={centroMapa ?? CENTRO_BRASIL}
+            zoomLevel={centroMapa ? 17 : 4}
           />
 
           {/* Pin do endereço que já estava salvo */}
@@ -293,37 +298,19 @@ export default function EnderecoMapaPicker({
             Nenhum pin é criado automaticamente.
           */}
         </MapboxGL.MapView>
-      ) : (
-        <View style={styles.estadoGPS}>
-          {carregandoGPS && (
-            <ActivityIndicator
-              size="large"
-              color={theme.colors.primary}
-            />
-          )}
-
-          <Text style={styles.mensagemGPS}>
-            {carregandoGPS
-              ? 'Obtendo sua localização...'
-              : erroGPS ||
-                'Pesquise um endereço para visualizar o mapa.'}
-          </Text>
-        </View>
-      )}
-
       <View style={styles.busca}>
         <EnderecoSearchInput
           onSelecionar={atualizarEndereco}
-          proximidade={centroMapa ? { latitude: centroMapa[1], longitude: centroMapa[0] } : undefined}
+          proximidade={proximidade ? { latitude: proximidade[1], longitude: proximidade[0] } : undefined}
         />
       </View>
 
       <View style={styles.info}>
         {candidato && !selecionado && (
           <>
-            <Text style={styles.descricao}>Resultado aproximado. Toque no mapa para marcar o local exato ou confirme explicitamente o ponto mostrado.</Text>
+            <Text style={styles.descricao}>{candidato.precisao === 'endereco' ? 'Confira se o pin corresponde ao imóvel.' : 'Resultado aproximado. Confira o pin ou marque o local exato.'}</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Confirmar ponto mostrado no mapa"
-              onPress={() => marcarPonto(candidato.longitude, candidato.latitude)} style={styles.confirmar} activeOpacity={0.8}>
+              onPress={confirmarCandidato} style={styles.confirmar} activeOpacity={0.8}>
               <Ionicons name="checkmark-circle-outline" color="#fff" size={22} />
               <Text style={styles.confirmarTexto}>Confirmar este ponto</Text>
             </TouchableOpacity>
@@ -331,16 +318,25 @@ export default function EnderecoMapaPicker({
         )}
         <Text style={styles.titulo}>
           {selecionado
-            ? 'Ponto confirmado'
+            ? nomeValido(selecionado.nome) ? 'Ponto confirmado' : 'Descreva o ponto selecionado'
             : candidato
-              ? 'Confirme o ponto aproximado'
+              ? 'Confirme o ponto no mapa'
             : posicaoSalva
               ? 'Localização cadastrada'
               : posicaoGPS
                 ? 'Mapa na sua localização atual'
-                : 'Selecionar localização'}
+                : carregandoGPS ? 'Obtendo sua localização…' : 'Selecionar localização'}
         </Text>
 
+        {!resolverEndereco && selecionado && !nomeValido(selecionado.nome) && <View style={{ gap: 8 }}>
+          <TextInput accessibilityLabel="Endereço manual" value={descricao} onChangeText={setDescricao}
+            placeholder="Rua, número e bairro" placeholderTextColor={theme.colors.map.textLight}
+            style={styles.enderecoManual} maxLength={180} />
+          <TouchableOpacity accessibilityRole="button" style={styles.confirmar} disabled={!nomeValido(descricao)}
+            onPress={() => atualizarEndereco({ ...selecionado, nome: descricao.trim(), rua: descricao.trim() })}>
+            <Text style={styles.confirmarTexto}>Usar endereço digitado</Text>
+          </TouchableOpacity>
+        </View>}
         {resolverEndereco && selecionado ? <View style={{ gap: 8 }}>
           {buscandoEndereco && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ActivityIndicator color={theme.colors.map.text}/><Text style={styles.descricao}>Buscando endereço do ponto…</Text></View>}
           <Text style={styles.titulo}>Nome ou endereço do local</Text>
@@ -359,7 +355,8 @@ export default function EnderecoMapaPicker({
             ? selecionado.nome
             : posicaoSalva
               ? 'O marcador mostra o endereço salvo. Pesquise outro endereço para alterá-lo.'
-              : 'Pesquise um endereço ou toque no mapa para marcar o local exato. Arraste o marcador para ajustar.'}
+              : erroGPS ? 'GPS indisponível. Navegue pelo mapa e toque para marcar o local.'
+                : 'Pesquise ou toque no mapa para marcar o local exato. Arraste o marcador para ajustar.'}
         </Text>}
       </View>
     </View>
@@ -367,6 +364,8 @@ export default function EnderecoMapaPicker({
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+  enderecoManual: { minHeight: 52, padding: 12, borderRadius: 8, borderWidth: 1,
+    borderColor: theme.colors.map.border, backgroundColor: theme.colors.map.input, color: theme.colors.map.text },
   confirmar: { minHeight: 52, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, marginVertical: 8, backgroundColor: '#177E72' },
   confirmarTexto: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   container: {
@@ -377,21 +376,6 @@ const styles = themedStyles(() => StyleSheet.create({
 
   mapa: {
     flex: 1,
-  },
-
-  estadoGPS: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: theme.spacing.lg,
-    backgroundColor: theme.colors.map.background,
-  },
-
-  mensagemGPS: {
-    color: theme.colors.map.textLight,
-    fontSize: theme.typography.size.regular,
-    textAlign: 'center',
-    marginTop: theme.spacing.md,
   },
 
   busca: {

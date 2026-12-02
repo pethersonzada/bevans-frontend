@@ -6,7 +6,7 @@ type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'directions-
 type Resultado = 'ok' | 'cancelada' | 'erro' | 'fora' | 'contramao' |
     'permissao-aproximada' | 'somente-cache' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
 type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number | null;
-    velocidadeKmh?: number; orientacaoEstimada?: boolean; etapaDirecoes?: EtapaDirecoes; http?: number; raioM?: number };
+    velocidadeKmh?: number; orientacaoEstimada?: boolean; etapaDirecoes?: EtapaDirecoes; http?: number; raioM?: number; motivoDirecoes?: string; consultasDirecoes?: number };
 
 export function medirNavegacao(etapa: Etapa, duracaoMs: number, resultado: Resultado = 'ok', fonte?: FonteGps, detalhes?: Detalhes) {
     if (process.env.EXPO_PUBLIC_NAV_DIAGNOSTICS === '1') {

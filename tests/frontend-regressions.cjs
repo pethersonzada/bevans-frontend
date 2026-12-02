@@ -595,56 +595,112 @@ test('GPS validates finite coordinates and accepts valid zero coordinates', asyn
     }
 });
 
-function addressService(fetchImpl, env = { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'test-token' }) {
-    return load('src/services/enderecoSearch.ts', { './asyncOperation': load('src/services/asyncOperation.ts', {}) },
-        { fetch: fetchImpl, process: { env } });
+const enderecoFixture = {
+    id: 'fixture', nome: 'Rua Central', latitude: -8, longitude: -35,
+    rua: 'Rua Central', numero: '', bairro: 'Centro', cidade: 'Cidade Exemplo',
+    tipo: 'endereco', precisao: 'aproximada',
+};
+function addressService(fetchImpl, user = { getIdToken: async refresh => refresh ? 'renovado' : 'inicial' }) {
+    const auth = { currentUser: user, async authStateReady() {} };
+    const api = load('src/config/api.ts', { './config': { API_URL: 'https://api.example.invalid' }, './firebase': { auth } },
+        { fetch: fetchImpl });
+    const service = load('src/services/enderecoSearch.ts', {
+        '../config/api': api, '../config/firebase': { auth }, './asyncOperation': load('src/services/asyncOperation.ts', {}),
+    });
+    return { ...service, api, auth };
 }
 
-test('address provider failures are errors even when optional POI search is disabled', async () => {
-    const service = addressService(async () => new Response('{}', { status: 503 }));
-    await assert.rejects(service.pesquisarEnderecos('Rua Central'), /HTTP 503/);
+test('address search sends one authenticated JSON request before a BeVans profile exists', async () => {
+    const calls = [];
+    const service = addressService(async (url, options) => {
+        calls.push({url, options});
+        return Response.json({ results: [
+            enderecoFixture,
+            { ...enderecoFixture, id:'poi', nome:'Campus', tipo:'estabelecimento' },
+            { ...enderecoFixture, id:'invalid', latitude:999 },
+        ] });
+    });
+    const results = await service.pesquisarEnderecos('Rua   Central', undefined, {latitude:-8.123,longitude:-35.456});
+    assert.deepEqual(results.map(r => r.tipo).join(), 'endereco,estabelecimento');
+    assert.equal(calls.length, 1);
+    const {url, options} = calls[0];
+    assert.equal(url, 'https://api.example.invalid/geocoding/search');
+    assert.equal(options.headers.get('Authorization'), 'Bearer inicial');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {query:'Rua Central',mode:'SUGGESTIONS',proximity:{latitude:-8.12,longitude:-35.46}});
+    assert.equal(service.api.getApiDataRevision(), 0);
+});
+
+test('address errors distinguish absent auth, refresh, denial, unavailable backend and network', async () => {
+    let calls = 0;
+    const absent = addressService(async () => { calls++; }, null);
+    await assert.rejects(absent.pesquisarEnderecos('Rua Central'), /Entre na sua conta/);
+    assert.equal(calls, 0);
+    const tokens = [];
+    const denied = addressService(async (_, options) => {
+        tokens.push(options.headers.get('Authorization'));
+        return new Response('{}',{status:tokens.length === 1 ? 401 : 403});
+    });
+    await assert.rejects(denied.pesquisarEnderecos('Rua Central'), e=>e.status === 403);
+    assert.deepEqual(tokens, ['Bearer inicial','Bearer renovado']);
+    for (const status of [404,503]) {
+        const service = addressService(async () => new Response('{}',{status}));
+        await assert.rejects(service.pesquisarEnderecos('Rua Central'), /indisponível/);
+    }
+    await assert.rejects(addressService(async()=>{ throw Error(); }).pesquisarEnderecos('Rua Central'), /conexão/);
+});
+
+test('address search propagates Retry-After and does not send another call during recovery', async () => {
+    let calls = 0;
+    const service = addressService(async () => {
+        calls++;
+        return new Response('{}',{status:429,headers:{'Retry-After':'60'}});
+    });
+    await assert.rejects(service.pesquisarEnderecos('Rua Central'), /Aguarde 60 s/);
+    await assert.rejects(service.pesquisarEnderecos('Outra Rua'), e=>e.status === 429);
+    assert.equal(calls, 1);
 });
 
 test('address search distinguishes genuine zero results from malformed responses', async () => {
-    const empty = addressService(async () => new Response('{"features":[]}'));
+    const empty = addressService(async () => Response.json({ results: [] }));
     assert.equal((await empty.pesquisarEnderecos('Rua Central')).length, 0);
-    const malformed = addressService(async () => new Response('{}'));
+    const malformed = addressService(async () => Response.json({}));
     await assert.rejects(malformed.pesquisarEnderecos('Rua Central'), /inválidos/);
 });
 
-test('a Geoapify outage is not reported as zero results and preserves matching streets', async () => {
-    for (const features of [[], [{ properties: { name: 'Rua Central' }, geometry: { coordinates: [-35, -8] } }]]) {
-        const service = addressService(async url => url.includes('geoapify')
-            ? new Response('', { status: 503 })
-            : Response.json({ features }), {
-            EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'test', EXPO_PUBLIC_GEOAPIFY_API_KEY: 'test',
-        });
-        if (features.length) assert.equal((await service.pesquisarEnderecos('Rua Central'))[0].nome, 'Rua Central');
-        else await assert.rejects(service.pesquisarEnderecos('Uninassau'), /consultar estabelecimentos/);
-    }
+test('equivalent address requests share transport and each consumer controls cancellation', async () => {
+    let calls = 0, finish, signal;
+    const service = addressService(async (_, options) => {
+        calls++; signal = options.signal;
+        return new Promise(resolve=>finish = resolve);
+    });
+    const controller = new AbortController();
+    const first = service.pesquisarEnderecos('Rua Central', controller.signal);
+    const second = service.pesquisarEnderecos('Rua Central');
+    const aborted = assert.rejects(first, /cancelada/);
+    await new Promise(setImmediate);
+    controller.abort();
+    await aborted;
+    assert.equal(signal.aborted, false);
+    finish(Response.json({results:[enderecoFixture]}));
+    assert.equal((await second)[0].nome,'Rua Central');
+    assert.equal(calls,1);
 });
 
-test('address search can use a configured optional provider when the primary fails', async () => {
-    const service = addressService(async url => url.includes('mapbox') ? new Response('{}', { status: 503 })
-        : new Response('{"results":[{"place_id":"1","name":"Campus","lat":-8,"lon":-35}]}'),
-        { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'test', EXPO_PUBLIC_GEOAPIFY_API_KEY: 'test' });
-    const results = await service.pesquisarEnderecos('Campus');
-    assert.equal(results.length, 1);
-    assert.equal(results[0].tipo, 'estabelecimento');
-});
-
-test('POI search expands ETE and uses full search with the current map proximity', async () => {
-    const urls = [];
-    const service = addressService(async url => {
-        urls.push(url);
-        return new Response(url.includes('geoapify') ? '{"results":[]}' : '{"features":[]}');
-    }, { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'test', EXPO_PUBLIC_GEOAPIFY_API_KEY: 'test' });
-    await service.pesquisarEnderecos('ETE Cícero Dias Recife', undefined, { latitude: -8.1, longitude: -34.9 });
-    const poi = new URL(urls.find(url => url.includes('geoapify')));
-    assert.equal(poi.pathname, '/v1/geocode/search');
-    assert.equal(poi.searchParams.get('text'), 'Escola Técnica Estadual Cícero Dias Recife');
-    assert.equal(poi.searchParams.get('bias'), 'proximity:-34.9,-8.1');
-    assert.equal(poi.searchParams.get('filter'), 'countrycode:br');
+test('an obsolete address response cannot overwrite a newer query after cancellation', async () => {
+    const reqs = [];
+    const service = addressService(async (_, options) => new Promise(resolve=>reqs.push({options,resolve})));
+    const old = new AbortController(), first = service.pesquisarEnderecos('Rua antiga', old.signal);
+    const aborted = assert.rejects(first, /cancelada/);
+    await new Promise(setImmediate);
+    old.abort();
+    await aborted;
+    const second = service.pesquisarEnderecos('Rua Central');
+    await new Promise(setImmediate);
+    assert.equal(reqs[0].options.signal.aborted,true);
+    reqs[1].resolve(Response.json({results:[enderecoFixture]}));
+    reqs[0].resolve(Response.json({results:[{...enderecoFixture,nome:'Rua antiga'}]}));
+    assert.equal((await second)[0].nome,'Rua Central');
 });
 
 test('driver services scope endpoints and distinguish empty lists from invalid payloads', async () => {
@@ -1034,14 +1090,6 @@ test('passenger queue uses the current authorized trip, supports legacy 404 and 
     assert.deepEqual(paths.slice(-2), ['/operacoes/VIAGEM/42/minha/posicao', '/operacoes/VIAGEM/42/minha']);
 });
 
-test('POI provider street approximations cannot be presented as establishments',async()=>{
-    const service=addressService(async url=>new Response(url.includes('mapbox')?'{"features":[]}':JSON.stringify({results:[
-        {result_type:'street',name:'Rua da Escola',lat:-8,lon:-35},
-        {result_type:'amenity',name:'Escola',lat:-8.1,lon:-35.1},
-    ]})),{EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN:'test',EXPO_PUBLIC_GEOAPIFY_API_KEY:'test'});
-    const results=await service.pesquisarEnderecos('Escola');assert.equal(results.length,1);assert.equal(results[0].nome,'Escola');
-});
-
 // Exercise the component's hooks and event handlers without native services.
 function presenceHarness({ onRegistrar = async () => true, alert = () => {} } = {}) {
     const state = [], deps = [];
@@ -1236,14 +1284,43 @@ test('address search uses one field and passes approximate streets to the map wi
     render.unmount();
 });
 
-function addressMapHarness(changes) {
+test('address search keeps provider attribution visible and can refine a number', async () => {
+    const changes = [], precisao = {...enderecoFixture, numero:'12', precisao:'endereco'};
+    const render = componentHarness('src/components/EnderecoSearchInput.tsx', 'default', {
+        'react-native': { StyleSheet: { create: v=>v }, Text:'Text', TextInput:'Input', View:'View',
+            ScrollView:'Scroll', TouchableOpacity:'Button', ActivityIndicator:'Spinner' },
+        './AsyncState': { AsyncState: 'AsyncState' },
+        '../services/enderecoSearch': { pesquisarEnderecos: async () => [enderecoFixture],
+            localizarNumero: async (base, numero) => { assert.equal(base,enderecoFixture); assert.equal(numero,'12'); return precisao; } },
+    });
+    const props = {onSelecionar:p=>changes.push(p)};
+    elements(render(props)).find(n=>n.type==='Input').props.onChangeText('Rua Central');
+    render(props);
+    await new Promise(resolve=>setTimeout(resolve,480));
+    const lista = elements(render(props));
+    assert.deepEqual(lista.filter(n=>n.props.accessibilityRole==='link').map(n=>n.props.children), ['Geoapify','OpenStreetMap']);
+    lista.find(n=>n.props.accessibilityLabel===enderecoFixture.nome).props.onPress();
+    elements(render(props)).find(n=>n.props.accessibilityLabel==='Número do imóvel').props.onChangeText('12');
+    elements(render(props)).find(n=>n.props.accessibilityLabel==='Número do imóvel').props.onSubmitEditing();
+    await new Promise(setImmediate);
+    assert.equal(changes.at(-1),precisao);
+    assert.equal(elements(render(props)).filter(n=>n.props.accessibilityRole==='link').length,2);
+    render.unmount();
+});
+
+function addressMapHarness(changes, saved = true) {
     const render = componentHarness('src/components/EnderecoMapaPicker.tsx', 'default', {
         '@rnmapbox/maps': { __esModule: true, default: { MapView: 'Map', Camera: 'Camera', PointAnnotation: 'Pin', StyleURL: { Dark: 'dark' }, setAccessToken() {} } },
-        '../services/location': { getCurrentCoordinates: () => assert.fail('saved location must not request GPS') },
+        '../services/location': { getCurrentCoordinates: async () => {
+            if (saved) assert.fail('saved location must not request GPS');
+            throw Error('GPS desligado');
+        } },
+        'react-native': { StyleSheet: { create: value => value }, Text: 'Text', TextInput:'Input', View: 'View',
+            TouchableOpacity: 'Button', ActivityIndicator: 'Spinner' },
         './EnderecoSearchInput': { __esModule: true, default: 'Search' },
         './MapMarker': { __esModule: true, default: 'Marker' },
     });
-    const props = { localizacaoInicial: { latitude: -8, longitude: -35 }, onChange: value => changes.push(value) };
+    const props = { localizacaoInicial: saved ? { latitude: -8, longitude: -35 } : null, onChange: value => changes.push(value) };
     return { render: () => render(props), unmount: () => render.unmount() };
 }
 
@@ -1263,11 +1340,16 @@ test('street result never becomes a saved residential point until the user marks
     h.unmount();
 });
 
-test('clearing address invalidates selection; manual pin without search works and invalid coordinates are ignored', () => {
-    const changes = [], h = addressMapHarness(changes);
+test('manual address works with no GPS or provider and invalid coordinates are ignored', () => {
+    const changes = [], h = addressMapHarness(changes, false);
     assert.equal(changes.length, 0);
     elements(h.render()).find(n => n.type === 'Map').props.onPress({ geometry: { type: 'Point', coordinates: [-35.2, -8.3] } });
-    assert.equal(changes.at(-1).precisao, 'manual');
+    assert.equal(changes.at(-1), null);
+    elements(h.render()).find(n => n.props.accessibilityLabel === 'Endereço manual').props.onChangeText('Rua Exemplo, 12');
+    elements(h.render()).find(n => n.type === 'Button' && n.props.children?.props?.children === 'Usar endereço digitado').props.onPress();
+    assert.equal(changes.at(-1).precisao,'manual');
+    assert.equal(changes.at(-1).nome,'Rua Exemplo, 12');
+    assert.equal(changes.at(-1).latitude,-8.3);
     elements(h.render()).find(n => n.type === 'Search').props.onSelecionar(null);
     assert.equal(changes.at(-1), null);
     const count = changes.length;
@@ -1276,6 +1358,17 @@ test('clearing address invalidates selection; manual pin without search works an
     h.unmount();
 });
 
+
+test('even a precise NUMBER response requires explicit confirmation in the map picker', () => {
+    const changes = [], h = addressMapHarness(changes);
+    const point = {...enderecoFixture, numero:'12', precisao:'endereco'};
+    elements(h.render()).find(n => n.type === 'Search').props.onSelecionar(point);
+    assert.equal(changes.at(-1),null);
+    elements(h.render()).find(n => n.props.accessibilityLabel === 'Confirmar ponto mostrado no mapa').props.onPress();
+    assert.equal(changes.at(-1).numero,'12');
+    assert.equal(changes.at(-1).precisao,'manual');
+    h.unmount();
+});
 
 test('map save verifies coordinates and rejects a success response for a different or incomplete turma', async () => {
     let data = { id: 7, origemLatitude: -8, origemLongitude: -35 };
@@ -1309,16 +1402,22 @@ test('invalid map points or identities never send a save request', async () => {
     assert.equal(calls,0);
 });
 
-test('geocoding metadata preserves the difference between streets and numbered addresses', async () => {
-    const service=addressService(async()=>new Response(JSON.stringify({features:[
-        {id:'street',geometry:{coordinates:[-35,-8]},properties:{name:'Rua Central',feature_type:'street'}},
-        {id:'address',geometry:{coordinates:[-35.1,-8.1]},properties:{name:'Rua Central 12',feature_type:'address',address_number:'12'}}
-    ]})));
-    const results=await service.pesquisarEnderecos('Rua Central 12');
-    assert.equal(results[0].precisao,'aproximada');
-    assert.equal(results[1].precisao,'endereco');
+test('NUMBER uses structured fields and accepts only a matching precise address', async () => {
+    const calls = [];
+    const precise = {...enderecoFixture, id:'number', numero:'12', precisao:'endereco'};
+    const service = addressService(async (_, options) => {
+        calls.push(JSON.parse(options.body));
+        return Response.json({results:[
+            {...precise,id:'wrong',cidade:'Outra Cidade'}, enderecoFixture, precise,
+        ]});
+    });
+    assert.equal((await service.pesquisarEnderecos('Rua Central 12')).find(r=>r.id==='number').precisao,'aproximada');
+    assert.equal((await service.localizarNumero(enderecoFixture,'12')).id,'number');
+    assert.deepEqual(calls[1],{mode:'NUMBER',query:'Rua Central, 12, Cidade Exemplo',
+        base:{rua:'Rua Central',numero:'12',cidade:'Cidade Exemplo'}});
+    await assert.rejects(service.localizarNumero(enderecoFixture,'13'), /não localizado/);
+    await assert.rejects(service.localizarNumero(enderecoFixture,'S/N'), /válido/);
 });
-
 
 test('seats require a positive integer and invalid values never make a request', async () => {
     let calls=0;

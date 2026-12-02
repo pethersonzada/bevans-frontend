@@ -47,11 +47,11 @@ export async function readApiJson<T>(response: Response): Promise<T | null> {
     catch { throw new ApiError('O servidor retornou uma resposta inválida.', 'invalid-response', response.status); }
 }
 
-type ApiOptions = RequestInit & { timeoutMs?: number };
+type ApiOptions = RequestInit & { timeoutMs?: number; affectsData?: boolean };
 
 // Preserve Response for callers that handle individual HTTP statuses.
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
-    const { timeoutMs = 20000, signal, ...requestOptions } = options;
+    const { timeoutMs = 20000, affectsData, signal, ...requestOptions } = options;
     const controller = new AbortController();
     let timedOut = false;
     let requestUser = auth.currentUser;
@@ -97,7 +97,7 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
                 expiredListeners.forEach(listener => listener());
                 throw new ApiError('Sua sessão expirou. Entre novamente.', 'session', 401);
             }
-            if (response.ok && !['GET', 'HEAD', 'OPTIONS'].includes((requestOptions.method || 'GET').toUpperCase())) dataRevision++;
+            if (response.ok && (affectsData ?? !['GET', 'HEAD', 'OPTIONS'].includes((requestOptions.method || 'GET').toUpperCase()))) dataRevision++;
             return response;
         };
         return await Promise.race([execute(), aborted]);
