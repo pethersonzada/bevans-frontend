@@ -300,25 +300,29 @@ export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrol
         } catch (e) { if (!controller.signal.aborted) setErro(errorMessage(e)); }
         finally { salvando.current = false; if (!controller.signal.aborted) setOcupado(false); }
     }
-    const botao = (texto: string, acao: () => void, desativado = false) =>
+    const botao = (texto: string, acao: () => void, desativado = false, principal = false) =>
         <Pressable accessibilityRole="button" disabled={desativado} accessibilityState={{disabled:desativado}}
-            style={[styles.acao, desativado && styles.desativada]} onPress={acao}>
-            <Text style={styles.textoAcao}>{texto}</Text>
+            style={[inlineStyles.action, principal && inlineStyles.primary, desativado && styles.desativada]} onPress={acao}>
+            <Text style={[inlineStyles.actionText, principal && inlineStyles.primaryText]}>{texto}</Text>
         </Pressable>;
 
-    return <View style={{gap:12}}>
-        <Text style={styles.secundario}>Arraste pela alça no cartão. Confirme a nova sequência antes de continuar.</Text>
+    const alterada = !!ordem && itens.some((item,i) => item.chave !== ordem.itens[i]?.chave);
+    return <View style={{gap:8}}>
+        <View style={inlineStyles.banner}>
+            <Text style={inlineStyles.bannerTitle}>{alterada ? 'Sequência alterada' : 'Organizar paradas'}</Text>
+            <Text style={styles.secundario}>Segure a alça ou use as setas. Salve para aplicar à viagem.</Text>
+        </View>
         {ordem?.emMovimento && <Text style={styles.erro}>Pare a van e atualize a ordem para editar.</Text>}
         {!consistente && <Text style={styles.erro}>A ordem mudou. Cancele e atualize o painel antes de editar.</Text>}
         {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
         {!ordem && !erro && <ActivityIndicator color={theme.colors.primary}/>}
-        <View ref={lista} collapsable={false} style={{gap:12}}>
+        <View ref={lista} collapsable={false} style={{gap:8}}>
             {ordem && consistente ? itens.map((item, indice) => {
                 const grupo = grupos.get(item.chave);
                 if (!grupo?.length) return null;
                 return <Animated.View key={item.chave} layout={TRANSICAO}
                     onLayout={e => { const {y,height} = e.nativeEvent.layout; layout.current.set(item.chave,{y,height}); }}
-                    style={[{gap:8}, ativo === item.chave && styles.ativa]}>
+                    style={[{gap:8}, ativo === item.chave && inlineStyles.active]}>
                     {grupo.map((registro,i) => renderCartao(registro, indice,
                         i === 0 && item.editavel && !bloqueado ? <AlcaInline nome={item.nome}
                             subir={() => mover(item.chave,indice-1)} descer={() => mover(item.chave,indice+1)}
@@ -330,16 +334,20 @@ export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrol
                 </Animated.View>;
             }) : registros.map(r => renderCartao(r))}
         </View>
-        <View style={styles.acoes}>
-            {botao('Cancelar', onClose, ocupado || !!ativo)}
-            {(!ordem || erro || ordem.emMovimento) && botao('Atualizar ordem', () => setTentativa(v=>v+1), ocupado || !!ativo)}
-            {botao('Restaurar ordem sugerida', () => {
-                if (!ordem) return;
-                const mapa = new Map(atual.current.map(p=>[p.chave,p]));
-                atualizar(ordem.sugerida.map(chave=>mapa.get(chave)!));
-            }, bloqueado || !!ativo)}
-            {botao('Salvar alterações', () => void salvar('SALVAR'), bloqueado || !!ativo)}
-            {botao('Salvar como rota preferida', () => void salvar('PREFERIDA'), bloqueado || !!ativo)}
+        <View style={inlineStyles.footer}>
+            <View style={inlineStyles.actions}>
+                {botao('Cancelar', onClose, ocupado || !!ativo)}
+                {botao(ocupado ? 'Salvando…' : 'Salvar alterações', () => void salvar('SALVAR'), bloqueado || !!ativo, true)}
+            </View>
+            <View style={inlineStyles.actions}>
+                {(!ordem || erro || ordem.emMovimento) && botao('Atualizar ordem', () => setTentativa(v=>v+1), ocupado || !!ativo)}
+                {botao('Restaurar sugestão', () => {
+                    if (!ordem) return;
+                    const mapa = new Map(atual.current.map(p=>[p.chave,p]));
+                    atualizar(ordem.sugerida.map(chave=>mapa.get(chave)!));
+                }, bloqueado || !!ativo)}
+                {botao('Salvar como preferida', () => void salvar('PREFERIDA'), bloqueado || !!ativo)}
+            </View>
         </View>
     </View>;
 }
@@ -355,15 +363,32 @@ function AlcaInline(props: { nome: string; subir:()=>void; descer:()=>void;
         onPanResponderTerminate: () => atual.current.soltar(),
         onPanResponderTerminationRequest: () => false,
     }), []);
-    return <View style={{flexDirection:'row',alignItems:'center'}}>
-        <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para cima'} onPress={props.subir}>
-            <Ionicons name="chevron-up" size={22} color={theme.colors.primary}/>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para baixo'} onPress={props.descer}>
-            <Ionicons name="chevron-down" size={22} color={theme.colors.primary}/>
-        </Pressable>
-        <View accessible accessibilityLabel={'Arrastar ' + props.nome} {...gestos.panHandlers} style={styles.alca}>
-            <Ionicons name="reorder-three" size={26} color={theme.colors.primary}/>
+    return <View style={inlineStyles.handleGroup}>
+        <View>
+            <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para cima'} style={inlineStyles.arrow} onPress={props.subir}>
+                <Ionicons name="chevron-up" size={18} color={theme.colors.text}/>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={'Mover ' + props.nome + ' para baixo'} style={inlineStyles.arrow} onPress={props.descer}>
+                <Ionicons name="chevron-down" size={18} color={theme.colors.text}/>
+            </Pressable>
+        </View>
+        <View accessible accessibilityLabel={'Arrastar ' + props.nome} {...gestos.panHandlers} style={inlineStyles.handle}>
+            <Ionicons name="reorder-three" size={26} color={theme.colors.text}/>
         </View>
     </View>;
 }
+
+const inlineStyles = themedStyles(() => StyleSheet.create({
+    banner: { padding: 12, gap: 4, borderRadius: 12, backgroundColor: theme.colors.subtle },
+    bannerTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
+    footer: { paddingVertical: 8, gap: 6 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    action: { flexGrow: 1, flexBasis: '44%', minHeight: 48, paddingHorizontal: 8, paddingVertical: 8, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 10 },
+    primary: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
+    actionText: { fontSize: 13, fontWeight: '600', color: theme.colors.text, textAlign: 'center' },
+    primaryText: { color: theme.colors.surface, fontSize: 14 },
+    active: { borderRadius: 14, backgroundColor: theme.colors.subtle },
+    handleGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    arrow: { width: 36, height: 32, justifyContent: 'center', alignItems: 'center' },
+    handle: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.subtle, borderRadius: 10 },
+}));
