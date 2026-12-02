@@ -64,6 +64,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         let initializing = true;
+        void (async () => {
+            const marca = '@bevans:migracao:vanbora:v1';
+            if (await AsyncStorage.getItem(marca) === '1') return;
+            const antigas = (await AsyncStorage.getAllKeys()).filter(key => key.startsWith('@vanbora:'));
+            if (antigas.length) await AsyncStorage.multiRemove(antigas);
+            await AsyncStorage.setItem(marca, '1');
+        })().catch(() => { /* Repetir no próximo início somente se falhou. */ });
         const unsubscribeExpired = onSessionExpired(() => {
             void signOut().catch(error => console.error('Erro ao encerrar sessao', error));
         });
@@ -106,11 +113,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 await persist(async () => {
                     if (!active()) return;
 
+                    await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
                     await AsyncStorage.multiSet([
                         ['userId', restored.id!],
-                        ['userName', restored.nome],
-                        ['userTipo', restored.tipo],
-                        ['userEndereco', restored.endereco],
                         ['firebaseUid', firebaseUser.uid],
                     ]);
                 });
@@ -140,10 +145,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const currentRevision = ++revision.current;
         definirSessaoConvites(firebaseUser.uid);
         await prepararSessaoPush(userData.id);
-        await persist(() => AsyncStorage.multiSet([
-            ['userId', userData.id!], ['userName', userData.nome], ['userTipo', userData.tipo],
-            ['userEndereco', userData.endereco], ['firebaseUid', firebaseUser.uid],
-        ]));
+        await persist(async () => {
+            await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
+            await AsyncStorage.multiSet([['userId', userData.id!], ['firebaseUid', firebaseUser.uid]]);
+        });
         if (revision.current !== currentRevision || auth.currentUser !== firebaseUser) return;
         setUser(userData);
         setSessionError(null);
@@ -153,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const updateAddress = useCallback(async (address: string) => {
         if (!user.id || !auth.currentUser) throw new Error('Sessão inválida. Entre novamente.');
         const currentRevision = revision.current;
-        await persist(() => AsyncStorage.setItem('userEndereco', address));
+        await persist(() => AsyncStorage.removeItem('userEndereco'));
         if (revision.current === currentRevision) setUser(previous => ({ ...previous, endereco: address }));
     }, [persist, user.id]);
 

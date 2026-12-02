@@ -19,6 +19,10 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         let online = false;
         let emPrimeiroPlano = AppState.currentState === 'active' || AppState.currentState == null;
         let sessao = 0;
+        let falhas = 0;
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        let vigia: ReturnType<typeof setInterval> | undefined;
+        let ultimoFix = 0;
         let assinatura: Location.LocationSubscription | null = null;
         const motor = criarMotorNavegacao();
         const sender = createPositionSender(conta, () => ({
@@ -32,10 +36,19 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
 
         function pausar() {
             ++sessao;
+            clearTimeout(retry);
+            clearInterval(vigia);
             assinatura?.remove();
             assinatura = null;
             motor.perderSinal();
             sender.cancel();
+        }
+
+        function recuperar() {
+            pausar();
+            if (!montado || contaAtual.current !== conta || !emPrimeiroPlano || !online) return;
+            const espera = Math.min(30000, 2000 * 2 ** Math.min(falhas++, 4));
+            retry = setTimeout(() => { void iniciar(); }, espera);
         }
 
         async function iniciar() {
@@ -58,16 +71,26 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     if (!vigente()) return;
                     const fix = motor.processar(loc, Date.now(), null);
                     if (typeof fix === 'string' || fix.amostra.precisao > 35) return;
+                    falhas = 0;
+                    ultimoFix = Date.now();
                     const { ponto, precisao, instante, velocidade } = fix.amostra;
                     void sender.send({ ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
                         velocidade: velocidade ?? undefined }).then(enviado => {
                         if (vigente() && enviado) informar('');
                     }).catch(e => { if (vigente()) informar(errorMessage(e)); });
-                }, () => { if (vigente()) informar('GPS indisponível. Verifique a localização do aparelho.'); });
-                if (vigente()) assinatura = observacao;
-                else observacao.remove();
+                }, () => { if (vigente()) { informar('GPS indisponível. Verifique a localização do aparelho.'); recuperar(); } });
+                if (vigente()) {
+                    assinatura = observacao;
+                    ultimoFix = Date.now();
+                    vigia = setInterval(() => {
+                        if (vigente() && Date.now() - ultimoFix >= 20000) {
+                            informar('Sem amostra GPS recente. Tentando recuperar a localização.');
+                            recuperar();
+                        }
+                    }, 5000);
+                } else observacao.remove();
             } catch (e) {
-                if (vigente()) informar(errorMessage(e));
+                if (vigente()) { informar(errorMessage(e)); recuperar(); }
             }
         }
 

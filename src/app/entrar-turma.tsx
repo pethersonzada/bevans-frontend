@@ -86,7 +86,7 @@ export default function EntrarTurma() {
                         <Ionicons name="key-outline" size={32} color={theme.colors.primary} />
                     </View>
                     <Text style={styles.descriptionText}>
-                        Digite o código de convite de 6 caracteres fornecido pelo motorista da sua van para solicitar sua entrada na rota.
+                        Digite o código de convite fornecido pelo motorista da sua van para solicitar sua entrada na rota.
                     </Text>
                 </View>
 
@@ -97,7 +97,7 @@ export default function EntrarTurma() {
                         placeholder="EX: A1B2C3"
                         placeholderTextColor={theme.colors.textLight}
                         autoCapitalize="characters"
-                        maxLength={6}
+                        maxLength={12}
                         value={codigo}
                         onChangeText={setCodigo}
                     />

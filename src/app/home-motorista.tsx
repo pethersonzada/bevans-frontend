@@ -352,7 +352,7 @@ export default function HomeMotorista() {
             setEstadoViagem(data);
             setErroViagem(null);
 
-            const chave = `@vanbora:viagem_ativa_${user.id}`;
+            const chave = `@bevans:viagem_ativa_${user.id}`;
 
             void (
                 data.status === 'ATIVA'
@@ -551,8 +551,8 @@ export default function HomeMotorista() {
                                 setEstadoViagem(oficial);
                                 setErroViagem(null);
                                 await AsyncStorage.multiRemove([
-                                    '@vanbora:viagem_ativa',
-                                    `@vanbora:viagem_ativa_${usuarioId}`,
+                                    '@bevans:viagem_ativa',
+                                    `@bevans:viagem_ativa_${usuarioId}`,
                                 ]).catch(() => {});
                             }
                             if (vigente()) Alert.alert('Viagem cancelada', 'O rastreamento foi encerrado.');
@@ -673,7 +673,7 @@ export default function HomeMotorista() {
                                 }
 
                                 void AsyncStorage.setItem(
-                                    `@vanbora:viagem_ativa_${user.id}`,
+                                    `@bevans:viagem_ativa_${user.id}`,
                                     'true'
                                 ).catch(() => {});
 
