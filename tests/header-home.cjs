@@ -13,3 +13,23 @@ test('cabeçalho compartilhado reserva o sino e permite nome longo com Safe Area
 test('motorista delega a identidade e o nome completo ao mesmo cabeçalho',()=>{
  const m=load('src/components/motorista/HeaderMotorista.tsx',{'react/jsx-runtime':{jsx},'../HeaderHome':{HeaderHome:'SharedHeader'}});const tree=m.HeaderMotorista({nomeMotorista:'Nome Completo'});assert.equal(tree.type,'SharedHeader');assert.equal(tree.props.nome,'Nome Completo');
 });
+
+test('home passageiro usa cabeçalho de ponta a ponta e o mesmo padrão de espaçamento do motorista',()=>{
+ const p=fs.readFileSync('src/app/home-passageiro.tsx','utf8');
+ assert.match(p,/<View style=\{styles.container\}>\s*<StatusBar/);
+ assert.match(p,/<HeaderHome nome=\{user.nome\}/);
+ assert.match(p,/container: \{ flex: 1, backgroundColor: theme.colors.background \}/);
+ assert.doesNotMatch(p,/<CardTurmaPassageiro/);
+});
+test('seleção de turma do passageiro abre lista pesquisável em vez de carrossel',()=>{
+ const p=fs.readFileSync('src/components/cards/CardsTurmasPassageiro.tsx','utf8');
+ assert.match(p,/TURMA ATUAL/);assert.match(p,/Trocar turma/);assert.match(p,/<AppModal/);
+ assert.match(p,/filterTurmas\(turmas,pesquisa\)/);assert.doesNotMatch(p,/<ScrollView horizontal/);
+});
+test('radar prioriza a van e mantém comando de recenter após interação manual',()=>{
+ const p=fs.readFileSync('src/components/passageiro/MapaRadarPassageiro.tsx','utf8');
+ assert.match(p,/lngLat\(posicaoVan \?\? centroMapa\)/);
+ assert.match(p,/e.gestures.isGestureActive/);
+ assert.match(p,/Centralizar e acompanhar a van/);
+ assert.match(p,/Última posição conhecida/);
+});
