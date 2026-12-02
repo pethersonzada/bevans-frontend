@@ -34,7 +34,7 @@ import { buscarDirecoes, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoI
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import {
     coordenadasRestantesDoTrecho, distanciaMetros, interpolarHeading, linhaNavegacao, medirRota,
-    metrosProjetados, quadroNaRota, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
+    metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
 import { ANIMACAO_MAXIMA_MS, avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
@@ -280,6 +280,8 @@ export default function Mapa() {
     const ordemRevisaoRef = useRef(0);
     const [editorOrdemAberto, setEditorOrdemAberto] = useState(false);
     const [trajetoIncompativel, setTrajetoIncompativel] = useState(false);
+    const ultimaRecuperacaoParadaRef = useRef<{ chave: string; ponto: LatLng; instante: number } | null>(null);
+    const ultimoBloqueioDirecoesRef = useRef<{ motivo: string; instante: number } | null>(null);
     const chegadaRef = useRef<ChegadaPonto | null>(null);
     const [chegada, setChegada] = useState<ChegadaPonto | null>(null);
     const [painelOperacional, setPainelOperacional] = useState<PainelParadas | null>(null);
@@ -547,7 +549,11 @@ export default function Mapa() {
                 p.ponto.latitude === pendentes[i].latitude && p.ponto.longitude === pendentes[i].longitude);
         chegadaRef.current = null; setChegada(null);
         setManobraAtual(null);
-        if (mesmoSufixo) {
+        const fix = posicaoUtilizavel();
+        const inicioRestante = deslocamento > 0 ? antes[deslocamento - 1]?.indiceRota : indiceMinimoRef.current;
+        const compativelEspacial = !fix || !restante.length || !!medidas &&
+            posicaoCompativelComTrecho(medidas, inicioRestante ?? -1, restante[0].indiceRota, fix.ponto, fix.precisao);
+        if (mesmoSufixo && compativelEspacial) {
             if (deslocamento > 0) {
                 indiceMinimoRef.current = antes[deslocamento - 1].indiceRota;
                 const quadro = quadroVisualRef.current;
@@ -810,7 +816,7 @@ export default function Mapa() {
             erroSnapshotRef.current = false;
             visitadosRef.current = new Set();
             assinaturaRef.current = '';
-            ordemRevisaoRef.current = 0; setTrajetoIncompativel(false); setEditorOrdemAberto(false);
+            ordemRevisaoRef.current = 0; ultimaRecuperacaoParadaRef.current = null; ultimoBloqueioDirecoesRef.current = null; setTrajetoIncompativel(false); setEditorOrdemAberto(false);
             setCoordenadasRota([]);
             coordenadasRotaRef.current = [];
             medidasRotaRef.current = null;
@@ -980,7 +986,7 @@ export default function Mapa() {
                 diferencaAngular(rumo, pedido.rumo) > 100 && distanciaMetros(amostra.ponto, pedido.ponto) > 12) {
                 direcoesRef.current?.abort();
             }
-            solicitarRotaSeNecessaria(desvio);
+            solicitarRotaSeNecessaria(desvio, !movimento.emMovimento);
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
@@ -1207,16 +1213,37 @@ export default function Mapa() {
         }
     }
 
-    function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null) {
+    function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null, parado = false) {
         if (motivo === 'manual' || motivo === 'reconexao' || motivo === 'parada-confirmada') motivoPendenteRef.current = motivo;
-        if (!execucaoRef.current || !onlineRef.current || !appAtivoRef.current || encerrandoRef.current ||
-            (direcoesRef.current && !direcoesRef.current.signal.aborted) ||
-            Date.now() < Math.max(retentativaRef.current.liberadaEm, esperaProvedorRef.current) ||
-            (medidasRotaRef.current && !motivo && !motivoPendenteRef.current)) return;
+        if (!execucaoRef.current || encerrandoRef.current) return;
+        if (medidasRotaRef.current && !motivo && !motivoPendenteRef.current) return;
+        const agora = Date.now();
+        const bloqueio = (razao: string) => {
+            const anterior = ultimoBloqueioDirecoesRef.current;
+            if (anterior?.motivo === razao && agora - anterior.instante < 5000) return;
+            ultimoBloqueioDirecoesRef.current = { motivo: razao, instante: agora };
+            medirNavegacao('directions-bloqueio', 0, 'ok', undefined, {
+                motivoDirecoes: motivo ?? motivoPendenteRef.current ?? 'inicial', bloqueioDirecoes: razao,
+            });
+        };
+        if (!onlineRef.current || !appAtivoRef.current) return bloqueio('sem-conexao-ou-app-inativo');
+        if (direcoesRef.current && !direcoesRef.current.signal.aborted) return bloqueio('consulta-em-andamento');
+        if (agora < Math.max(retentativaRef.current.liberadaEm, esperaProvedorRef.current)) return bloqueio('espera-provedor');
         const origem = posicaoUtilizavel();
-        if (!origem) return;
+        if (!origem) return bloqueio(ultimaValidadaRef.current ?
+            ultimaValidadaRef.current.precisao > PRECISAO_DIRECOES_METROS ? 'gps-impreciso' : 'gps-expirado' : 'sem-fix-validado');
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
-        if (pendentes.length) void carregarGeometriaRota(pendentes, origem, motivo ?? motivoPendenteRef.current ?? 'inicial');
+        if (!pendentes.length) return;
+        const causa = motivoPendenteRef.current ?? motivo ?? 'inicial';
+        if (causa === 'fora' && parado) {
+            const anterior = ultimaRecuperacaoParadaRef.current;
+            if (anterior?.chave === pendentes[0].chave && agora - anterior.instante < 30000 &&
+                distanciaMetros(anterior.ponto, origem.ponto) <= Math.max(20, origem.precisao * 2)) {
+                return bloqueio('recuperacao-parada-repetida');
+            }
+            ultimaRecuperacaoParadaRef.current = { chave: pendentes[0].chave, ponto: origem.ponto, instante: agora };
+        }
+        void carregarGeometriaRota(pendentes, origem, causa);
     }
 
     async function carregarGeometriaRota(pendentes: PontoNavegacao[], origem: AmostraValidada, motivo: MotivoDirecoes) {
@@ -1604,10 +1631,10 @@ export default function Mapa() {
                         <Text style={styles.paradaAviso}>Atualizar roteiro</Text>
                     </TouchableOpacity>
                 )}
-                {!loading && execucaoRef.current && erroNavegacao && !recalculandoRota && online && (
+                {!loading && execucaoRef.current && (erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && !recalculandoRota && online && (
                     <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
                         onPress={() => solicitarRotaSeNecessaria('manual')}>
-                        <Text style={styles.paradaAviso}>Tentar atualizar o trajeto</Text>
+                        <Text style={styles.paradaAviso}>Recalcular trajeto</Text>
                     </TouchableOpacity>
                 )}
                 {(deveAbrirConfiguracoes || aquisicaoGps === 'services' || aquisicaoGps === 'recuperando') && (
