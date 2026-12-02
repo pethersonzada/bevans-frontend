@@ -172,6 +172,11 @@ test('passenger list preserves existing data while showing a refresh failure', (
     assert.equal(tree.some(node => node.props.children === 'Ana Silva'), true);
 });
 
+test('apiFetch limita leitura do corpo mesmo após receber cabeçalhos', async () => {
+    const api = apiHarness(async () => ({status:200, ok:true, text:()=>new Promise(()=>{})}));
+    await assert.rejects(api.apiRequest('/private',{timeoutMs:10}), error=>error.kind==='timeout');
+});
+
 test('apiFetch preserves all HeadersInit forms and uses the current token', async () => {
     let request;
     const { apiFetch } = load('src/config/api.ts', {

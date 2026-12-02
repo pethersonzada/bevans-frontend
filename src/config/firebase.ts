@@ -1,4 +1,5 @@
-import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
+import { persistenciaSeguraFirebase } from './persistenciaSeguraFirebase';
+import { Platform } from 'react-native';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
 
@@ -14,9 +15,10 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
 function createAuth() {
+  if (Platform.OS === 'web') return getAuth(app);
   try {
     return initializeAuth(app, {
-      persistence: getReactNativePersistence(ReactNativeAsyncStorage),
+      persistence: getReactNativePersistence(persistenciaSeguraFirebase),
     });
   } catch (e: any) {
     if (e?.code === 'auth/already-initialized') return getAuth(app);
