@@ -208,8 +208,8 @@ test('recálculo anterior à correção operacional não oculta ponto reaberto',
     h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 7000 }); await flush();
     h.setEstado(11, 'AGUARDANDO'); await h.refresh(); assert.equal(saved(h).length, 0);
     concluir(); await flush();
-    const geometryKey = r.chaveCacheRoteiro('geometria', { usuarioId: 'driver', turmaId: 7, viagemId: 42, sentido: 'IDA' });
-    assert.deepEqual(JSON.parse(h.storage.get(geometryKey)).pendentes, r.validarRoteiroOperacional(dados).slice(1).map(p => p.chave));
+    assert.deepEqual(h.direcoes.at(-1).slice(1), dados.slice(1).map(p => [p.longitude, p.latitude]));
+    assert.ok([...h.storage.keys()].every(k => !k.includes(':geometria:')));
     assert.match(texto(h), /Próxima parada: Endereço do sentido/); h.unmount();
 });
 
