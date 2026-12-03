@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { theme } from '../styles/theme';
 
 type Props = {
+    compact?: boolean;
     email: string;
     setEmail: (v: string) => void;
     senha: string;
@@ -16,7 +17,7 @@ type Props = {
     carregandoSenha: boolean;
 };
 
-export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, onEsqueciSenha, carregandoSenha }: Props) {
+export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, onEsqueciSenha, carregandoSenha, compact = false }: Props) {
     useThemeRevision();
     const [focado, setFocado] = useState<'email' | 'senha' | null>(null);
     const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -26,7 +27,7 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
 
     return (
         <View style={styles.container}>
-            <View style={styles.inputGroup}>
+            <View style={[styles.inputGroup, compact && { marginBottom: 8 }]}>
                 <Text style={[styles.label, isFocado('email') && styles.labelFocused]}>E-mail</Text>
                 <TextInput
                     accessibilityLabel="E-mail"
@@ -49,7 +50,7 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
                 />
             </View>
 
-            <View style={styles.inputGroup}>
+            <View style={[styles.inputGroup, compact && { marginBottom: 8 }]}>
                 <Text style={[styles.label, isFocado('senha') && styles.labelFocused]}>Senha</Text>
                 <View style={styles.passwordContainer}>
                     <TextInput
@@ -96,7 +97,7 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
             </View>
 
             <TouchableOpacity
-                style={styles.forgotPasswordContainer}
+                style={[styles.forgotPasswordContainer, compact && { marginTop: 0, marginBottom: 8 }]}
                 onPress={onEsqueciSenha}
                 disabled={carregandoSenha || loading}
                 activeOpacity={0.6}
@@ -108,7 +109,7 @@ export function FormLogin({ email, setEmail, senha, setSenha, loading, onLogin, 
             </TouchableOpacity>
 
             <TouchableOpacity
-                style={[styles.button, (loading || carregandoSenha) && styles.buttonDisabled]}
+                style={[styles.button, compact && { height: 48 }, (loading || carregandoSenha) && styles.buttonDisabled]}
                 accessibilityRole="button"
                 accessibilityLabel={loading ? "Entrando" : "Entrar"}
                 accessibilityState={{ busy: loading, disabled: loading || carregandoSenha }}

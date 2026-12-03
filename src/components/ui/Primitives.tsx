@@ -81,7 +81,7 @@ export function Pagination({ page, pages, onChange, disabled = false }: { page: 
 }
 export const ui = themedStyles(() => StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.colors.background },
-    content: { padding: 20, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 32 },
+    content: { padding: 20, gap: 20, width: '100%', maxWidth: theme.layout.contentMaxWidth, alignSelf: 'center', paddingBottom: 32 },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     title: { fontSize: 26, fontWeight: '700', color: theme.colors.primary },
     sectionTitle: { fontSize: 19, fontWeight: '700', color: theme.colors.primary },

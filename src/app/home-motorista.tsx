@@ -837,7 +837,7 @@ export default function HomeMotorista() {
             <HeaderMotorista nomeMotorista={user.nome} />
 
             <ScrollView
-                contentContainerStyle={[styles.content, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}
+                contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(insets.left, insets.right, 20) }]}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
                     <RefreshControl
@@ -1942,7 +1942,7 @@ const styles = themedStyles(() =>
             padding: 20,
             paddingBottom: 24,
             gap: 14,
-            width: '100%', maxWidth: 960, alignSelf: 'center',
+            width: '100%', maxWidth: theme.layout.contentMaxWidth, alignSelf: 'center',
         },
 
         flex: {
