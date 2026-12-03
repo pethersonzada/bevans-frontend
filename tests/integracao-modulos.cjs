@@ -7,8 +7,19 @@ function load(file,mocks,globals={}){const exports={};vm.runInNewContext(ts.tran
 const catalogo=()=>load('src/services/catalogo.ts',{'../config/api':{}});
 test('four tabs preserve Home and Profile, with routes, excursions and Android history',()=>{
     const children=[];const Tabs=()=>{};Tabs.Screen='Tab';
-    const m=load('src/app/(tabs)/_layout.tsx',{'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},'@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{Tabs},'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:24})},'../../styles/theme':{theme:{colors:{}}}});
+    let dimensoes={width:390,height:844}, tipo='PASSAGEIRO';
+    const m=load('src/app/(tabs)/_layout.tsx',{'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},'@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{Tabs},'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:24,left:0,right:0,top:0})},'react-native':{useWindowDimensions:()=>dimensoes},'../../contexts/AuthContext':{useAuth:()=>({user:{tipo}})},'../../styles/theme':{theme:{colors:{}}}});
     const tree=m.default();assert.equal(tree.props.backBehavior,'history');assert.deepEqual(Array.from(tree.props.children,c=>c.props.name),['home','rotas','excursoes','perfil']);assert.equal(tree.props.screenOptions.tabBarStyle.paddingBottom,24);
+    dimensoes={width:844,height:390};
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
+    tipo='MOTORISTA';
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
+    assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
+    dimensoes={width:568,height:320};
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
+    assert.equal(m.default().props.screenOptions.tabBarStyle.height,72);
+    dimensoes={width:390,height:844};
+    assert.equal(m.default().props.screenOptions.tabBarStyle.height,84);
 });
 test('catalogue combines filters using encoded parameters and rejects malformed pages',async()=>{
     let path;const m=load('src/services/catalogo.ts',{'../config/api':{apiRequest:async p=>{path=p;return {itens:[],pagina:2,totalPaginas:3,total:41};}}});

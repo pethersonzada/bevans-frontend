@@ -5,11 +5,13 @@ const { load } = require('./helpers/roteiro.cjs');
 const { harness, nodes, flush } = require('./helpers/mapa.cjs');
 const { layoutNavegacao } = load('src/styles/layoutNavegacao.ts');
 
-test('orientação nativa permite rotação no mapa do motorista', () => {
+test('orientação nativa permite rotação nas telas autenticadas do motorista', () => {
     assert.match(fs.readFileSync('app.config.js','utf8'), /orientation: "default"/);
     const root = fs.readFileSync('src/app/_layout.tsx','utf8');
-    assert.match(root, /screenOptions=\{\{ headerShown: false, orientation: 'portrait_up'/);
-    assert.match(root, /name="mapa" options=\{\{ orientation: 'default' \}\}/);
+    assert.match(root, /const motorista = signedIn && user.tipo === 'MOTORISTA'/);
+    assert.match(root, /orientation: motorista \? 'default' : 'portrait_up'/);
+    assert.match(root, /name="mapa"/);
+    assert.match(root, /name="home-passageiro" options=\{\{ orientation: 'portrait_up' \}\}/);
 });
 
 test('paisagem reserva maior parte para mapa e respeita recortes dos dois lados', () => {

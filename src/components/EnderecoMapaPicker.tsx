@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -44,6 +45,8 @@ type LocalizacaoInicial = {
 
 type Props = {
   tipo?: TipoMarcador;
+  /** O mapa ocupa a altura disponível de uma tela inteira, inclusive em paisagem. */
+  flexivel?: boolean;
 
   // Endereço salvo anteriormente
   localizacaoInicial?: LocalizacaoInicial | null;
@@ -85,9 +88,11 @@ export default function EnderecoMapaPicker({
   localizacaoInicial,
   onChange,
   resolverEndereco,
+  flexivel = false,
 }: Props) {
     const mapaEscuro = useThemeRevision() === 'dark';
   const camera = useRef<MapboxGL.Camera>(null);
+  const [dimensoes, setDimensoes] = useState({ width: 0, height: 0 });
 
   // Coordenadas previamente salvas no banco
   const posicaoSalva = coordenadasValidas(
@@ -241,8 +246,14 @@ export default function EnderecoMapaPicker({
 
   const proximidade = posicaoGPS ?? posicaoSalva;
 
+  const lateral = flexivel && dimensoes.width >= 440 && dimensoes.width > dimensoes.height;
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, flexivel && styles.containerFlexivel, lateral && styles.containerLateral]}
+      onLayout={flexivel ? e => {
+        const { width, height } = e.nativeEvent.layout;
+        setDimensoes(anterior => anterior.width === width && anterior.height === height ? anterior : { width, height });
+      } : undefined}>
+      <View style={styles.areaMapa}>
         <MapboxGL.MapView
           onPress={event => {
             if (event.geometry.type === 'Point') {
@@ -298,14 +309,18 @@ export default function EnderecoMapaPicker({
             Nenhum pin é criado automaticamente.
           */}
         </MapboxGL.MapView>
-      <View style={styles.busca}>
+      <View style={[styles.busca, lateral && { maxHeight: Math.max(48, dimensoes.height - 16) }]}>
+        <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={lateral ? { flexGrow: 0, flexShrink: 1 } : undefined}>
         <EnderecoSearchInput
           onSelecionar={atualizarEndereco}
           proximidade={proximidade ? { latitude: proximidade[1], longitude: proximidade[0] } : undefined}
         />
+        </ScrollView>
       </View>
 
-      <View style={styles.info}>
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" style={lateral ? styles.infoLateral : flexivel ? styles.infoFlexivel : styles.infoNormal}
+        contentContainerStyle={styles.info}>
         {candidato && !selecionado && (
           <>
             <Text style={styles.descricao}>{candidato.precisao === 'endereco' ? 'Confira se o pin corresponde ao imóvel.' : 'Resultado aproximado. Confira o pin ou marque o local exato.'}</Text>
@@ -358,7 +373,7 @@ export default function EnderecoMapaPicker({
               : erroGPS ? 'GPS indisponível. Navegue pelo mapa e toque para marcar o local.'
                 : 'Pesquise ou toque no mapa para marcar o local exato. Arraste o marcador para ajustar.'}
         </Text>}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -374,6 +389,12 @@ const styles = themedStyles(() => StyleSheet.create({
     backgroundColor: theme.colors.map.background,
   },
 
+  containerFlexivel: { minHeight: 0 },
+  containerLateral: { flexDirection: 'row' },
+  areaMapa: { flex: 1, minWidth: 0, minHeight: 0 },
+  infoNormal: { flexGrow: 0, flexShrink: 1 },
+  infoFlexivel: { flexGrow: 0, flexShrink: 1, maxHeight: '50%' },
+  infoLateral: { flexGrow: 0, width: '40%', maxWidth: 320, backgroundColor: theme.colors.map.surface },
   mapa: {
     flex: 1,
   },

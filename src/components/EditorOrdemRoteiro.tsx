@@ -91,7 +91,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
             disabled={desativada} style={[styles.acao, desativada && styles.desativada]} onPress={executar}>
             <Text style={styles.textoAcao}>{texto}</Text></Pressable>;
 
-    return <Modal visible onRequestClose={() => { if (!salvando.current) onClose(); }}>
+    return <Modal supportedOrientations={['portrait','landscape-left','landscape-right']} visible onRequestClose={() => { if (!salvando.current) onClose(); }}>
         <SafeAreaView style={styles.tela}>
             <Text style={styles.titulo}>Ordem das paradas</Text>
             {ordem?.origem === 'RASCUNHO_DESATUALIZADO' &&
@@ -118,7 +118,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
                         if (gesto.current) { gesto.current.deslocamento=dy; gesto.current.y=gesto.current.origem+dy; moverGesto(); }
                     }}/>}
             />
-            <View style={styles.acoes}>
+            <ScrollView style={styles.acoesScroll} contentContainerStyle={styles.acoes} keyboardShouldPersistTaps="handled">
                 {acao('Cancelar', onClose, ocupado)}
                 {ordem && acao('Restaurar ordem sugerida', () => {
                     const porChave = new Map(atual.current.map(p => [p.chave,p]));
@@ -130,7 +130,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
                 {previa && ordem && ['SUGERIDA_LOCAL', 'SUGERIDA_OFICIAL'].includes(ordem.origem) && acao('Manter ordem proposta', () => { atualizar(ordem.itens); void confirmar('SALVAR'); }, bloqueado)}
                 {ordem && acao('Salvar alterações', () => void confirmar('SALVAR'), bloqueado)}
                 {ordem && acao('Salvar como rota preferida', () => void confirmar('PREFERIDA'), bloqueado)}
-            </View>
+            </ScrollView>
         </SafeAreaView>
     </Modal>;
 }
@@ -169,11 +169,11 @@ function Linha({item,index,ativo,bloqueado,aoMover,aoSoltar,aoIniciar,aoArrastar
 const styles = themedStyles(() => StyleSheet.create({
     tela:{flex:1,padding:16,gap:8,backgroundColor:theme.colors.map.background},
     titulo:{fontSize:22,fontWeight:'700',color:theme.colors.map.text},
-    lista:{flex:1}, acoes:{flexDirection:'row',flexWrap:'wrap',gap:8},
+    lista:{flex:1,minHeight:48}, acoesScroll:{flexGrow:0,flexShrink:1,maxHeight:'44%'}, acoes:{flexDirection:'row',flexWrap:'wrap',gap:8},
     linha:{height:ALTURA,flexDirection:'row',gap:10,alignItems:'center',padding:8,borderBottomWidth:1,borderBottomColor:theme.colors.map.border},
     ativa:{backgroundColor:theme.colors.map.input}, posicao:{fontWeight:'700',color:theme.colors.primary,minWidth:24},
     nome:{flex:1}, alca:{width:40,height:50,alignItems:'center',justifyContent:'center'},
-    acao:{borderWidth:1,borderColor:theme.colors.map.border,borderRadius:8,padding:8},
+    acao:{minHeight:44,justifyContent:'center',borderWidth:1,borderColor:theme.colors.map.border,borderRadius:8,padding:8},
     textoAcao:{fontWeight:'600',color:theme.colors.map.text}, secundario:{color:theme.colors.map.textLight},
     desativada:{opacity:.4},erro:{color:theme.colors.danger},
 }));

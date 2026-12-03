@@ -1,7 +1,7 @@
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { VisaoGeralViagem } from '../components/excursoes/VisaoGeralViagem';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Text, View } from 'react-native';
+import { BackHandler, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { useRemoteResource } from '../hooks/useRemoteResource';
@@ -89,10 +89,10 @@ export function TelaExcursao({id,motorista}:{id?:string;motorista:boolean}) {
         </PaginaViagem>}
         {vista==='planejar'&&id&&!e&&<PaginaViagem title="Sua viagem" onBack={back}>{resource.error?<AsyncState message={resource.error} onRetry={resource.reload}/>:<RemoteLoading/>}</PaginaViagem>}
         <AppModal visible={confirmarSaida||descartar} transparent animationType="fade" onRequestClose={()=>{setConfirmarSaida(false);setDescartar(false);}}>
-            <View style={{flex:1,backgroundColor:'#0008',justifyContent:'center',padding:24}}><View style={trip.travelCard}><Text style={trip.sectionTitle}>{descartar?'Atualizar o planejamento?':'Sair desta viagem?'}</Text><Text style={trip.body}>{descartar?'A versão do servidor substituirá as alterações ainda não salvas.':'O planejamento ainda não salvo será perdido ao sair desta tela.'}</Text>
+            <View style={{flex:1,backgroundColor:'#0008',justifyContent:'center',padding:12}}><ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:1,width:'100%',maxWidth:560,alignSelf:'center'}} contentContainerStyle={trip.travelCard}><Text style={trip.sectionTitle}>{descartar?'Atualizar o planejamento?':'Sair desta viagem?'}</Text><Text style={trip.body}>{descartar?'A versão do servidor substituirá as alterações ainda não salvas.':'O planejamento ainda não salvo será perdido ao sair desta tela.'}</Text>
                 {descartar?<AsyncAction title="Confirmar descarte" action={async()=>{if(effectiveId){const actual=await buscarExcursao(effectiveId);setSnapshot(actual);setRevision(v=>v+1);setDirty(false);resource.reload();}setDescartar(false);}}/>:<ActionButton title="Sair sem salvar" variant="danger" onPress={()=>{setConfirmarSaida(false);router.back();}}/>}
                 <ActionButton title="Manter planejamento" onPress={()=>{setConfirmarSaida(false);setDescartar(false);}}/>
-            </View></View>
+            </ScrollView></View>
         </AppModal>
     </ExcursaoActionContext.Provider>;
 }

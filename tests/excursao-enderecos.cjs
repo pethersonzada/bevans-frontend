@@ -93,3 +93,14 @@ test('excursion save and reopen preserve the confirmed address in existing field
  const reopened=await services.buscarExcursao('7');assert.equal(reopened.paradas[0].nome,full);assert.equal(reopened.paradas[0].id,1);assert.equal(reopened.paradas[0].latitude,-8.31);assert.equal(reopened.paradas[0].longitude,-35.81);assert.equal(writes.length,1);assert.ok(!JSON.stringify(writes).includes(generic));
  const view=harness('src/components/excursoes/VisaoGeralViagem.tsx').render('VisaoGeralViagem',{e:reopened,dirty:false});assert.equal(nodes(view).find(n=>n.type?.name==='ItinerarioViagem').props.paradas[0].nome,full);core.unmount();h.unmount();
 });
+
+ test('seleção de pontos em paisagem preserva o pin e o texto ao redimensionar',async()=>{
+ const h=harness(PICKER),values=[],p={flexivel:true,localizacaoInicial:{nome:full,latitude:-8.1,longitude:-35.1},onChange:v=>values.push(v),resolverEndereco:async()=>{throw Error('não deve consultar novamente');}};
+ let tree=h.render('default',p);tree.props.onLayout({nativeEvent:{layout:{width:720,height:240}}});
+ tree=h.render('default',p);assert.ok(Array.from(tree.props.style).some(s=>s?.flexDirection==='row'));
+ assert.equal(find(tree,'Nome ou endereço do local').props.value,full);
+ assert.equal(nodes(tree).find(n=>n.type==='NativeMap').props.style.flex,1);
+ tree.props.onLayout({nativeEvent:{layout:{width:390,height:600}}});tree=h.render('default',p);
+ assert.ok(!Array.from(tree.props.style).some(s=>s?.flexDirection==='row'));
+ assert.equal(find(tree,'Nome ou endereço do local').props.value,full);assert.equal(values.at(-1).longitude,-35.1);h.unmount();
+});
