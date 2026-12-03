@@ -837,7 +837,7 @@ export default function HomeMotorista() {
             <HeaderMotorista nomeMotorista={user.nome} />
 
             <ScrollView
-                contentContainerStyle={styles.content}
+                contentContainerStyle={[styles.content, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
                     <RefreshControl
@@ -1488,7 +1488,7 @@ export default function HomeMotorista() {
                     setModalTurmas(false)
                 }
             >
-                <View style={styles.overlay}>
+                <View style={[styles.overlay, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
                     <Pressable
                         style={styles.backdrop}
                         onPress={() => setModalTurmas(false)}
@@ -1604,7 +1604,7 @@ export default function HomeMotorista() {
                     setModalPassageiros(false)
                 }
             >
-                <View style={styles.overlay}>
+                <View style={[styles.overlay, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
                     <Pressable
                         style={styles.backdrop}
                         onPress={() =>
@@ -1617,10 +1617,9 @@ export default function HomeMotorista() {
                             styles.sheet,
                             styles.passengerSheet,
                             {
-                                paddingBottom: Math.max(
-                                    insets.bottom,
-                                    16
-                                ),
+                                paddingBottom: Math.max(insets.bottom, 8),
+                                paddingLeft: Math.max(insets.left, 12),
+                                paddingRight: Math.max(insets.right, 12),
                             },
                         ]}
                     >
@@ -1943,6 +1942,7 @@ const styles = themedStyles(() =>
             padding: 20,
             paddingBottom: 24,
             gap: 14,
+            width: '100%', maxWidth: 960, alignSelf: 'center',
         },
 
         flex: {
@@ -2070,8 +2070,9 @@ const styles = themedStyles(() =>
         },
 
         sheet: {
-            maxHeight: '85%',
-            padding: 20,
+            maxHeight: '96%',
+            width: '100%', maxWidth: 800, alignSelf: 'center',
+            padding: 12,
             paddingBottom: 28,
             gap: 14,
             backgroundColor: theme.colors.surface,
@@ -2376,9 +2377,9 @@ const styles = themedStyles(() =>
         },
 
         passengerSheet: {
-            height: '88%',
-            maxHeight: '88%',
-            gap: 12,
+            height: '96%',
+            maxHeight: '96%',
+            gap: 6,
         },
 
         handle: {

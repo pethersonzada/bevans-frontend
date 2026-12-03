@@ -126,7 +126,7 @@ export default function SelecionarRotaMapa() {
   }
 
   return (
-    <View style={styles.tela}>
+    <View style={[styles.tela,{paddingLeft:insets.left,paddingRight:insets.right}]}>
       <StatusBar
         barStyle={mapaEscuro ? "light-content" : "dark-content"}
         backgroundColor="transparent"
@@ -138,7 +138,7 @@ export default function SelecionarRotaMapa() {
           styles.cabecalho,
           {
             paddingTop:
-              insets.top + theme.spacing.sm,
+              insets.top + 4,
           },
         ]}
       >
@@ -162,14 +162,14 @@ export default function SelecionarRotaMapa() {
 
       {carregando || isLoading ? <AsyncState loading title="Carregando ponto salvo..." /> : erroCarga ?
         <AsyncState title="Não foi possível abrir o mapa" message={erroCarga} onRetry={() => setTentativa(value => value + 1)} /> :
-        <EnderecoMapaPicker key={turmaId + tipo} tipo={origem ? 'origem' : 'destino'} localizacaoInicial={pontoSalvo} onChange={setEndereco} />}
+        <EnderecoMapaPicker flexivel key={turmaId + tipo} tipo={origem ? 'origem' : 'destino'} localizacaoInicial={pontoSalvo} onChange={setEndereco} />}
 
       <View
         style={[
           styles.rodape,
           {
             paddingBottom:
-              insets.bottom + theme.spacing.md,
+              insets.bottom + 6,
           },
         ]}
       >
@@ -206,7 +206,7 @@ const styles = themedStyles(() => StyleSheet.create({
   cabecalho: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: theme.spacing.md,
+    padding: 8,
     backgroundColor: theme.colors.map.surface,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.map.border,

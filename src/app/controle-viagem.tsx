@@ -253,8 +253,8 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
     </ScrollView></SafeAreaView>;
 }
 const styles = themedStyles(() => StyleSheet.create({
-    driverContent: { paddingHorizontal: 16, paddingTop: 12, gap: 10, paddingBottom: 32 },
-    driverHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.background },
+    driverContent: { width: '100%', maxWidth: 960, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12, gap: 10, paddingBottom: 32 },
+    driverHeader: { width: '100%', maxWidth: 960, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.background },
     driverTitle: { fontSize: 21, fontWeight: '700', color: theme.colors.text },
     driverFeedback: { padding: 10, borderRadius: 10, backgroundColor: theme.colors.subtle },
     driverSectionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
@@ -264,8 +264,8 @@ const styles = themedStyles(() => StyleSheet.create({
     driverNotice: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, padding: 14, gap: 8, backgroundColor: theme.colors.surface },
     driverNoticeTitle: { color: theme.colors.text, fontWeight: '800', fontSize: 17 },
     driverSecondary: { color: theme.colors.textLight, fontSize: 13, lineHeight: 19 },
-    driverSummary: { flexDirection: 'row', gap: 8 },
-    driverStat: { flex: 1, paddingHorizontal: 10, paddingVertical: 9, gap: 2, borderRadius: 12, backgroundColor: theme.colors.surface },
+    driverSummary: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    driverStat: { flex: 1, minWidth: 88, paddingHorizontal: 10, paddingVertical: 9, gap: 2, borderRadius: 12, backgroundColor: theme.colors.surface },
     driverStatValue: { fontSize: 23, fontWeight: '700', color: theme.colors.text, fontVariant: ['tabular-nums'] },
     driverStatLabel: { color: theme.colors.textLight, fontSize: 12 },
     driverSection: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },

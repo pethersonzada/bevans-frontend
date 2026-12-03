@@ -1,7 +1,7 @@
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { errorMessage } from '../config/api';
 import { theme } from '../styles/theme';
 import { FormFeedback } from './FormFeedback';
@@ -48,7 +48,7 @@ export function LogoutConfirmation({ onConfirm, onCancel }: Props) {
     return (
         <View style={styles.overlay} accessibilityViewIsModal>
             <Pressable style={styles.backdrop} accessible={false} disabled={busy} onPress={onCancel} />
-            <View style={styles.card}>
+            <ScrollView style={styles.cardScroll} contentContainerStyle={styles.card}>
                 <Text style={styles.title} accessibilityRole="header">Encerrar sessão</Text>
                 <Text style={styles.message}>Deseja realmente sair do aplicativo?</Text>
                 <FormFeedback message={error} />
@@ -63,7 +63,7 @@ export function LogoutConfirmation({ onConfirm, onCancel }: Props) {
                             : <Text style={styles.confirmText}>Sair</Text>}
                     </Pressable>
                 </View>
-            </View>
+            </ScrollView>
         </View>
     );
 }
@@ -72,6 +72,7 @@ const styles = themedStyles(() => StyleSheet.create({
     backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.55)',
         justifyContent: 'center', padding: theme.spacing.lg, zIndex: 100 },
+    cardScroll: { flexGrow: 0, flexShrink: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
     card: { backgroundColor: theme.colors.surface, padding: theme.spacing.lg, borderRadius: theme.borderRadius.lg },
     title: { color: theme.colors.text, fontSize: theme.typography.size.large, fontWeight: '700', textAlign: 'center' },
     message: { color: theme.colors.text, fontSize: theme.typography.size.regular, textAlign: 'center', marginTop: theme.spacing.md },
