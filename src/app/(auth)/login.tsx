@@ -186,10 +186,10 @@ const styles = themedStyles(() => StyleSheet.create({
         justifyContent: 'center',
         paddingHorizontal: theme.spacing.lg,
     },
-    loginLayout: { width: '100%', maxWidth: theme.layout.formMaxWidth, alignSelf: 'center' },
+    loginLayout: { width: '100%', maxWidth: (theme.layout?.formMaxWidth ?? 440), alignSelf: 'center' },
     loginLateral: { maxWidth: 720, flexDirection: 'row', alignItems: 'center', gap: 20 },
     headerLateral: { flex: 1, minWidth: 0, marginBottom: 0 },
-    formColumn: { width: '100%', maxWidth: theme.layout.formMaxWidth },
+    formColumn: { width: '100%', maxWidth: (theme.layout?.formMaxWidth ?? 440) },
     formLateral: { flex: 1.4, minWidth: 0, width: 'auto' },
     headerArea: {
         alignItems: 'center',
