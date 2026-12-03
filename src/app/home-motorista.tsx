@@ -1488,7 +1488,7 @@ export default function HomeMotorista() {
                     setModalTurmas(false)
                 }
             >
-                <View style={styles.overlay}>
+                <View style={[styles.overlay, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
                     <Pressable
                         style={styles.backdrop}
                         onPress={() => setModalTurmas(false)}
@@ -1604,7 +1604,7 @@ export default function HomeMotorista() {
                     setModalPassageiros(false)
                 }
             >
-                <View style={styles.overlay}>
+                <View style={[styles.overlay, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
                     <Pressable
                         style={styles.backdrop}
                         onPress={() =>

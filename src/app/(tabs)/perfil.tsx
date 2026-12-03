@@ -239,7 +239,7 @@ export default function Perfil() {
 
             {/* Modal Alterar Email */}
             <Modal animationType="fade" transparent visible={modalEmailVisivel} onRequestClose={fecharModais}>
-                <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                     <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <Text style={globalStyles.title}>Alterar E-mail</Text>
                         <FormFeedback message={erroEmail} />
@@ -300,7 +300,7 @@ export default function Perfil() {
 
             {/* Modal Redefinir Senha */}
             <Modal animationType="fade" transparent visible={modalSenhaVisivel} onRequestClose={fecharModais}>
-                <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                     <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <Text style={globalStyles.title}>Redefinir Senha</Text>
                         <Text style={styles.modalTexto}>
@@ -325,7 +325,7 @@ export default function Perfil() {
 
             {/* Modal Excluir Conta */}
             <Modal animationType="fade" transparent visible={modalDeletarVisivel} onRequestClose={fecharModais}>
-                <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                     <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <View style={styles.modalIcon}>
                             <Ionicons name="alert-circle" size={44} color={theme.colors.danger} />
