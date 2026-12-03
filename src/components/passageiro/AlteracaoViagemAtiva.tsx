@@ -22,11 +22,12 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
     };
     if(!data&&!resource.error&&!feedback)return null;
     if(data&&!data.habilitada&&!data.podePlanejarVolta&&!pedido&&!feedback)return <Notice>{data.motivo||'Alteração indisponível nesta viagem.'}</Notice>;
-    return <Section title="Alterar viagem em andamento" description="O motorista precisa aprovar o pedido antes de mudar o roteiro.">
+    return <Section title="Alterar viagem em andamento" description="A alteração do sentido em andamento exige aprovação. A volta futura pode ser confirmada separadamente.">
         {!!resource.error&&<><Notice>{resource.error}</Notice><ActionButton title="Atualizar pedido" onPress={resource.reload}/></>}
         {!!feedback&&<Text accessibilityLiveRegion="polite" style={ui.body}>{feedback}</Text>}
         {pedido&&<View style={{gap:8}}>
             <Text style={ui.label}>{pedido.estado==='PENDENTE'?'Aguardando aprovação':pedido.estado==='APROVADA'?'Pedido aprovado':pedido.estado==='RECUSADA'?'Pedido recusado':'Pedido cancelado'}</Text>
+            <Text style={ui.caption}>{data?.sentido==='VOLTA'?'Volta · Desembarque':'Ida · Embarque'}</Text>
             <Text style={ui.body}>{pedido.enderecoNome}</Text>
             {pedido.estado==='PENDENTE'&&<>
                 <Notice>Continue considerando o ponto original até o motorista aprovar. Se ainda não estava confirmado, aguarde a aprovação antes de contar com a viagem.</Notice>
@@ -40,12 +41,12 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
             {enderecos.map(e=><Choice key={e.id} label={e.apelido||e.rua||'Endereço cadastrado'}
                 description={[e.rua,e.numero,e.bairro].filter(Boolean).join(' · ')}
                 selected={endereco===e.id} disabled={busy} onPress={()=>setEndereco(e.id)}/>)}
-            <ActionButton title="Solicitar presença ou mudança" variant="primary" busy={busy} disabled={endereco===null||!!resource.error}
+            <ActionButton title={data.sentido==='IDA'?'Solicitar embarque na ida':'Solicitar presença na volta'} variant="primary" busy={busy} disabled={endereco===null||!!resource.error}
                 onPress={()=>{if(endereco!==null)void executar(()=>solicitarAlteracao(viagemId,endereco),'Pedido enviado. Aguarde a decisão do motorista.');}}/>
         </>}
         {data&&!data.habilitada&&!!data.motivo&&<Notice>{data.motivo}</Notice>}
         {data?.podePlanejarVolta&&<View style={{gap:10}}>
-            <Text accessibilityRole="header" style={ui.label}>Planejar a volta</Text>
+            <Text accessibilityRole="header" style={ui.label}>Volta · Confirmar presença e desembarque</Text>
             <Notice>A volta ainda não começou. Você pode confirmar ou mudar o endereço de desembarque sem alterar a ida.</Notice>
             {data.enderecoVoltaPlanejadoId!=null&&<Text style={ui.body}>Volta confirmada: {enderecos.find(e=>e.id===data.enderecoVoltaPlanejadoId)?.apelido||enderecos.find(e=>e.id===data.enderecoVoltaPlanejadoId)?.rua||'Endereço cadastrado'}</Text>}
             {enderecos.map(e=><Choice key={e.id} label={e.apelido||e.rua||'Endereço cadastrado'}

@@ -31,7 +31,7 @@ export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId
         <View style={styles.toolbar}>
             <View style={styles.info}>
                 <Text style={styles.count}>{resource.data ? `${resource.data.length} ${resource.data.length===1?'pedido pendente':'pedidos pendentes'}` : 'Solicitações'}</Text>
-                <Text style={styles.hint}>Pare a van antes de aprovar.</Text>
+                <Text style={styles.hint}>{sentido==='IDA'?'Viagem de ida':'Viagem de volta'} · Pare para aprovar.</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Atualizar pedidos" disabled={busy} onPress={resource.reload} style={styles.refresh}>
                 <Ionicons name="refresh" size={20} color={c.text}/>
@@ -52,14 +52,14 @@ export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId
                     <View style={styles.avatar}><Text style={styles.initial}>{p.nome.trim().slice(0,1).toUpperCase()}</Text></View>
                     <View style={styles.info}>
                         <Text style={styles.name}>{p.nome}</Text>
-                        <Text style={styles.type}>{p.novoPassageiro?'Presença tardia':'Novo endereço'}</Text>
+                        <Text style={styles.type}>{p.novoPassageiro?'Solicitação de presença':'Mudança de endereço'}</Text>
                     </View>
-                    <View style={styles.dot}/>
+                    <View style={styles.direction}><Text style={styles.directionText}>{sentido==='IDA'?'IDA':'VOLTA'}</Text></View>
                 </View>
                 <View style={styles.address}>
                     <Ionicons name="location-outline" size={22} color={c.route}/>
                     <View style={styles.info}>
-                        <Text style={styles.label}>{sentido==='IDA'?'EMBARQUE SOLICITADO':'DESEMBARQUE SOLICITADO'}</Text>
+                        <Text style={styles.label}>{sentido==='IDA'?'IDA · EMBARQUE SOLICITADO':'VOLTA · DESEMBARQUE SOLICITADO'}</Text>
                         <Text style={styles.addressText}>{p.enderecoNome}</Text>
                     </View>
                 </View>
@@ -105,7 +105,8 @@ const styles=themedStyles(()=>StyleSheet.create({
     initial:{fontSize:19,fontWeight:'700',color:theme.colors.map.text},
     name:{fontSize:17,fontWeight:'700',color:theme.colors.map.text},
     type:{fontSize:12,fontWeight:'600',color:theme.colors.map.warning},
-    dot:{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.map.warning},
+    direction:{borderRadius:8,paddingHorizontal:9,paddingVertical:5,backgroundColor:theme.colors.map.input},
+    directionText:{fontSize:11,fontWeight:'700',color:theme.colors.map.text},
     address:{flexDirection:'row',alignItems:'flex-start',gap:9,padding:11,borderRadius:10,backgroundColor:theme.colors.map.input},
     label:{fontSize:10,fontWeight:'700',letterSpacing:0.4,color:theme.colors.map.textLight},
     addressText:{fontSize:14,lineHeight:20,fontWeight:'500',color:theme.colors.map.text},
