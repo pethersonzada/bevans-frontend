@@ -21,7 +21,7 @@ function RootLayoutNav() {
     );
     const signedIn = Boolean(user.id);
     return (
-        <><AberturaPush/><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }}>
+        <><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'portrait_up', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
@@ -50,7 +50,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="editar-turma" />
                 <Stack.Screen name="configuracoes-turma" />
                 <Stack.Screen name="selecionar-rota-mapa" />
-                <Stack.Screen name="mapa" />
+                <Stack.Screen name="mapa" options={{ orientation: 'default' }} />
             </Stack.Protected>
         </Stack></>
     );

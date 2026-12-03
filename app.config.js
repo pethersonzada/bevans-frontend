@@ -8,7 +8,7 @@ export default {
     name: "BeVans",
     slug: "bevans-app",
     version: "1.0.0",
-    orientation: "portrait",
+    orientation: "default",
     icon: "./assets/images/logo-app.png",
     scheme: "bevans",
     userInterfaceStyle: "automatic",

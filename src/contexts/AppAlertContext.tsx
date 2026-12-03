@@ -2,7 +2,7 @@ import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View, type AlertButton, type AlertOptions } from 'react-native';
+import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View, type AlertButton, type AlertOptions } from 'react-native';
 import { errorMessage } from '../config/api';
 import { theme } from '../styles/theme';
 
@@ -75,6 +75,7 @@ export function AppAlertProvider({ children }: { children: ReactNode }) {
     const layer = current && <View style={styles.overlay} accessibilityViewIsModal>
                 <Pressable style={styles.backdrop} accessible={false} onPress={dismiss} />
                 <View style={styles.card}>
+                    <ScrollView style={styles.rolagem} contentContainerStyle={styles.cardConteudo}>
                     <Text accessibilityRole="header" style={styles.title}>{current.title}</Text>
                     {current.message ? <Text style={styles.message}>{current.message}</Text> : null}
                     <View style={styles.actions}>
@@ -83,6 +84,7 @@ export function AppAlertProvider({ children }: { children: ReactNode }) {
                                 <Text style={[styles.label, button.style === 'destructive' && styles.destructive]}>{button.text || 'OK'}</Text>
                             </Pressable>)}
                     </View>
+                    </ScrollView>
                 </View>
             </View>;
     return <Context.Provider value={host}><LayerContext.Provider value={{ layer, register, dismiss }}>
@@ -112,7 +114,9 @@ const styles = themedStyles(() => StyleSheet.create({
     container: { flex: 1 },
     backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1000, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
-    card: { backgroundColor: theme.colors.surface, padding: 24, borderRadius: 12, maxHeight: '90%' },
+    card: { backgroundColor: theme.colors.surface, borderRadius: 12, maxHeight: '90%', width: '100%', maxWidth: 560, alignSelf: 'center' },
+    rolagem: { flexGrow: 0, flexShrink: 1 },
+    cardConteudo: { padding: 24 },
     title: { color: theme.colors.text, fontSize: 20, fontWeight: '700' },
     message: { color: theme.colors.text, fontSize: 16, marginTop: 16 },
     actions: { marginTop: 20, gap: 8 },
