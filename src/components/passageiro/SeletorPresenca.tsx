@@ -3,7 +3,7 @@ import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { useAppAlert } from '../../contexts/AppAlertContext';
 
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
     ActivityIndicator,
 
@@ -24,6 +24,7 @@ type Props = {
     enderecos: EnderecoPresenca[];
     salvando?: boolean;
     bloqueio?: string;
+    acaoViagemAtiva?: ReactNode;
     onRegistrar: (
         status: string,
         enderecoIda?: number,
@@ -58,6 +59,7 @@ export function SeletorPresenca({
     enderecos,
     salvando = false,
     bloqueio,
+    acaoViagemAtiva,
     onRegistrar,
     usaParadasIda = false,
     usaParadasVolta = false,
@@ -266,7 +268,7 @@ export function SeletorPresenca({
                 </View>}
             </View>
 
-            {bloqueio && <View style={styles.bloqueio}><Ionicons name="lock-closed-outline" size={18} color={theme.colors.textLight}/><Text style={styles.bloqueioTexto}>{bloqueio}</Text></View>}
+            {bloqueio && !acaoViagemAtiva && <View style={styles.bloqueio}><Ionicons name="lock-closed-outline" size={18} color={theme.colors.textLight}/><Text style={styles.bloqueioTexto}>{bloqueio}</Text></View>}
             {!exibirFormulario ? (
                 <>
                     <View style={styles.resumoStatus}>
@@ -296,6 +298,7 @@ export function SeletorPresenca({
                         </View>}
                     </View>}
 
+                    {bloqueio && acaoViagemAtiva}
                     {!bloqueio && <View style={styles.acoes}>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Alterar confirmação"
                             disabled={salvando} style={[styles.botaoConfirmar,styles.acaoAlterar,salvando&&styles.botaoDesabilitado]}
