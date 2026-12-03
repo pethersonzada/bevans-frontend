@@ -1,13 +1,14 @@
 import { useEffect,useRef,useState } from 'react';
 import { Text,View } from 'react-native';
 import { useRemoteResource } from '../../hooks/useRemoteResource';
-import { cancelarAlteracao,consultarMinhaAlteracao,planejarVoltaDuranteIda,solicitarAlteracao } from '../../services/alteracaoViagem';
+import { cancelarAlteracao,consultarMinhaAlteracao,planejarVoltaDuranteIda,solicitarAlteracao,solicitarCancelamentoPresenca } from '../../services/alteracaoViagem';
 import type { EnderecoPresenca } from '../../types/presenca';
 import { ActionButton,Choice,Notice,Section,ui } from '../ui/Primitives';
 import { errorMessage } from '../../config/api';
 
 export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;enderecos:EnderecoPresenca[]}){
     const resource=useRemoteResource(`alteracao-minha:${viagemId}`,signal=>consultarMinhaAlteracao(viagemId,signal),10000);
+    const [confirmarCancelamento,setConfirmarCancelamento]=useState(false);
     const [volta,setVolta]=useState<number|null>(null);
     const [endereco,setEndereco]=useState<number|null>(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
     const pending=useRef(false),mounted=useRef(true);
@@ -16,7 +17,7 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
     const executar=async(action:()=>Promise<unknown>,mensagem:string)=>{
         if(pending.current)return;
         pending.current=true;setBusy(true);setFeedback('');
-        try{await action();if(mounted.current){setFeedback(mensagem);setEndereco(null);setVolta(null);}}
+        try{await action();if(mounted.current){setFeedback(mensagem);setConfirmarCancelamento(false);setEndereco(null);setVolta(null);}}
         catch(e){if(mounted.current)setFeedback(errorMessage(e));}
         finally{pending.current=false;if(mounted.current){setBusy(false);resource.reload();}}
     };
@@ -26,11 +27,12 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
         {!!resource.error&&<><Notice>{resource.error}</Notice><ActionButton title="Atualizar pedido" onPress={resource.reload}/></>}
         {!!feedback&&<Text accessibilityLiveRegion="polite" style={ui.body}>{feedback}</Text>}
         {pedido&&<View style={{gap:8}}>
-            <Text style={ui.label}>{pedido.estado==='PENDENTE'?'Aguardando aprovação':pedido.estado==='APROVADA'?'Pedido aprovado':pedido.estado==='RECUSADA'?'Pedido recusado':'Pedido cancelado'}</Text>
+            <Text style={ui.label}>{pedido.estado==='PENDENTE'?'Aguardando aprovação':pedido.estado==='APROVADA'?(pedido.cancelamento?'Presença cancelada':'Pedido aprovado'):pedido.estado==='RECUSADA'?'Pedido recusado':'Pedido cancelado'}</Text>
             <Text style={ui.caption}>{data?.sentido==='VOLTA'?'Volta · Desembarque':'Ida · Embarque'}</Text>
+            {pedido.cancelamento&&<Text style={ui.label}>Cancelamento da presença</Text>}
             <Text style={ui.body}>{pedido.enderecoNome}</Text>
             {pedido.estado==='PENDENTE'&&<>
-                <Notice>Continue considerando o ponto original até o motorista aprovar. Se ainda não estava confirmado, aguarde a aprovação antes de contar com a viagem.</Notice>
+                <Notice>{pedido.cancelamento?'Sua presença continua confirmada até o motorista aprovar o cancelamento.':'Continue considerando o ponto original até o motorista aprovar. Se ainda não estava confirmado, aguarde a aprovação antes de contar com a viagem.'}</Notice>
                 <ActionButton title="Cancelar pedido" disabled={busy||!!resource.error} onPress={()=>void executar(()=>cancelarAlteracao(viagemId,pedido.id),'Cancelamento recebido. Consultando o servidor…')}/>
             </>}
         </View>}
@@ -44,6 +46,13 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
             <ActionButton title={data.sentido==='IDA'?'Solicitar embarque na ida':'Solicitar presença na volta'} variant="primary" busy={busy} disabled={endereco===null||!!resource.error}
                 onPress={()=>{if(endereco!==null)void executar(()=>solicitarAlteracao(viagemId,endereco),'Pedido enviado. Aguarde a decisão do motorista.');}}/>
         </>}
+        {data?.podeCancelarPresenca&&pedido?.estado!=='PENDENTE'&&<View style={{gap:8}}>
+            {confirmarCancelamento?<><Notice>Cancelar a presença apenas neste sentido? O motorista precisa confirmar que você não está na van. O outro sentido será mantido.</Notice>
+                <ActionButton title="Enviar pedido de cancelamento" variant="danger" busy={busy} disabled={!!resource.error}
+                    onPress={()=>void executar(()=>solicitarCancelamentoPresenca(viagemId),'Cancelamento solicitado. Aguarde a aprovação.')}/>
+                <ActionButton title="Voltar" disabled={busy} onPress={()=>setConfirmarCancelamento(false)}/>
+            </>:<ActionButton title={data.sentido==='IDA'?'Cancelar presença na ida':'Cancelar presença na volta'} variant="danger" disabled={busy||!!resource.error} onPress={()=>setConfirmarCancelamento(true)}/>}
+        </View>}
         {data&&!data.habilitada&&!!data.motivo&&<Notice>{data.motivo}</Notice>}
         {data?.podePlanejarVolta&&<View style={{gap:10}}>
             <Text accessibilityRole="header" style={ui.label}>Volta · Confirmar presença e desembarque</Text>
