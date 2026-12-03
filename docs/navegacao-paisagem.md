@@ -1,7 +1,7 @@
 # Navegação em paisagem
 
 A configuração nativa permite rotação; o Stack mantém retrato nas demais telas e
-segue a orientação do sistema apenas no mapa do motorista. No Android, habilite
+segue a orientação do sistema em todas as telas. No Android, habilite
 a rotação automática. Não há dependência nova. Requer novo APK.
 
 O modo paisagem usa painel de manobra lateral com rolagem, mapa na área restante,
