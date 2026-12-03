@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppModal } from '../AppModal';
 import { useRemoteResource } from '../../hooks/useRemoteResource';
@@ -12,95 +11,96 @@ import type { EnderecoPresenca } from '../../types/presenca';
 import { ActionButton, Choice } from '../ui/Primitives';
 import { errorMessage } from '../../config/api';
 
-type Etapa = 'menu' | 'atual' | 'volta' | 'cancelar';
+type Acao = 'atual' | 'volta' | 'cancelar';
 
 export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number; enderecos: EnderecoPresenca[] }) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
-    const resource = useRemoteResource(`alteracao-minha:${viagemId}`, signal => consultarMinhaAlteracao(viagemId, signal), 10000);
-    const [aberto, setAberto] = useState(false);
-    const [etapa, setEtapa] = useState<Etapa>('menu');
+    const resource = useRemoteResource(`alteracao-minha:${viagemId}`, async signal => ({ situacao: await consultarMinhaAlteracao(viagemId, signal) }), 10000);
+    const [acao, setAcao] = useState<Acao | null>(null);
     const [endereco, setEndereco] = useState<number | null>(null);
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState('');
     const pending = useRef(false), mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-    const data = resource.data, pedido = data?.solicitacao;
+
+    const data = resource.data?.situacao, pedido = data?.solicitacao;
     const pendente = pedido?.estado === 'PENDENTE';
     const sentido = data?.sentido === 'VOLTA' ? 'volta' : 'ida';
-    const statusPedido = pedido?.estado === 'PENDENTE' ? 'Aguardando motorista'
-        : pedido?.estado === 'APROVADA' ? pedido.cancelamento ? 'Presença cancelada' : 'Pedido aprovado'
-        : pedido?.estado === 'RECUSADA' ? 'Pedido recusado' : '';
-    const bloqueado = busy || !!resource.error;
-    const escolher = (nova: Etapa) => {
-        setEtapa(nova); setEndereco(nova === 'volta' ? data?.enderecoVoltaPlanejadoId ?? null : null); setFeedback('');
+    const podeCancelar = data?.podeCancelarPresenca === true && !pendente;
+    const podeAlterar = data?.habilitada === true && !pendente;
+    const podePlanejar = data?.podePlanejarVolta === true;
+    const bloqueado = busy || !!resource.error || !data;
+    const status = pendente
+        ? pedido.cancelamento ? 'Cancelamento aguardando motorista.' : 'Pedido aguardando motorista.'
+        : pedido?.estado === 'APROVADA' && pedido.cancelamento ? 'Presença cancelada na ' + sentido + '.'
+        : pedido?.estado === 'APROVADA' ? 'Pedido aprovado.'
+        : pedido?.estado === 'RECUSADA' ? 'Pedido recusado.' : '';
+
+    const abrir = (nova: Acao) => {
+        if (bloqueado || pending.current) return;
+        setEndereco(nova === 'volta' ? data?.enderecoVoltaPlanejadoId ?? null : null);
+        setFeedback(''); setAcao(nova);
     };
-    const fechar = () => { if (!pending.current) { setAberto(false); setEtapa('menu'); setFeedback(''); } };
-    const executar = async (acao: () => Promise<unknown>, mensagem: string) => {
-        if (pending.current || resource.error) return;
+    const fechar = () => { if (!pending.current) { setAcao(null); setEndereco(null); setFeedback(''); } };
+    const executar = async (operacao: () => Promise<unknown>, mensagem: string) => {
+        if (pending.current || bloqueado) return;
         pending.current = true; setBusy(true); setFeedback('');
         try {
-            await acao();
-            if (mounted.current) { setFeedback(mensagem); setEtapa('menu'); setEndereco(null); }
+            await operacao();
+            if (mounted.current) { setAcao(null); setEndereco(null); setFeedback(mensagem); }
         } catch (e) { if (mounted.current) setFeedback(errorMessage(e)); }
         finally { pending.current = false; if (mounted.current) { setBusy(false); resource.reload(); } }
     };
-    const opcao = (titulo: string, descricao: string, icone: 'location-outline' | 'arrow-back-outline' | 'close-circle-outline', destino: Etapa, perigo = false) =>
-        <Pressable accessibilityRole="button" disabled={bloqueado} onPress={() => escolher(destino)} style={[styles.opcao, bloqueado && styles.disabled]}>
-            <Ionicons name={icone} size={21} color={perigo ? theme.colors.danger : theme.colors.primary}/>
-            <View style={styles.flex}>
-                <Text style={[styles.opcaoTitulo, perigo && { color: theme.colors.danger }]}>{titulo}</Text>
-                <Text style={styles.caption}>{descricao}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={17} color={theme.colors.textLight}/>
-        </Pressable>;
+    const link = (titulo: string, destino: Acao) => (
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: bloqueado }} disabled={bloqueado}
+            onPress={() => abrir(destino)} style={styles.link}>
+            <Text style={[styles.linkText, bloqueado && styles.disabled]}>{titulo}</Text>
+        </Pressable>
+    );
 
-    return <View style={{ gap: 6 }}>
-        <ActionButton title="Alterar presença" icon="pencil-outline" onPress={() => { escolher('menu'); setAberto(true); resource.reload(); }}/>
-        {!!statusPedido && <Text accessibilityLiveRegion="polite" style={styles.status}>{statusPedido} · {sentido}</Text>}
-        {aberto && <AppModal visible transparent animationType="slide" onRequestClose={fechar}>
+    return <View style={styles.container}>
+        {!!resource.error && !acao && <>
+            <Text style={styles.caption}>{resource.error}</Text>
+            <ActionButton title="Tentar novamente" onPress={resource.reload}/>
+        </>}
+        {!resource.data && !resource.error && <ActivityIndicator accessibilityLabel="Consultando presença" color={theme.colors.primary}/>}
+        {resource.data && !data && <Text style={styles.caption}>Alteração indisponível nesta viagem.</Text>}
+        {!!feedback && !acao && <Text accessibilityLiveRegion="polite" style={styles.caption}>{feedback}</Text>}
+        {data && <>
+            {!!status && <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>}
+            {pendente && pedido && <>
+                {pedido.cancelamento && <Text style={styles.caption}>Sua presença continua confirmada até a aprovação.</Text>}
+                <ActionButton title="Retirar pedido" busy={busy && !acao} disabled={bloqueado}
+                    onPress={() => void executar(() => cancelarAlteracao(viagemId, pedido.id), 'Pedido retirado.')}/>
+            </>}
+            {podeCancelar && <ActionButton title={'Não vou na ' + sentido} variant="danger" disabled={bloqueado} onPress={() => abrir('cancelar')}/>}
+            {!podeCancelar && podeAlterar && <ActionButton title={'Vou na ' + sentido} variant="primary" disabled={bloqueado} onPress={() => abrir('atual')}/>}
+            {podeCancelar && podeAlterar && link('Mudar endereço da ' + sentido, 'atual')}
+            {podePlanejar && link(data.enderecoVoltaPlanejadoId == null ? 'Confirmar volta' : 'Mudar endereço da volta', 'volta')}
+            {!pendente && !podeCancelar && !podeAlterar && !podePlanejar && <Text style={styles.caption}>{data.motivo || 'Alteração indisponível nesta viagem.'}</Text>}
+        </>}
+        {acao && <AppModal visible transparent animationType="slide" onRequestClose={fechar}>
             <View style={[styles.overlay, { paddingTop: insets.top + 12 }]}>
                 <View style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom + 8) }]}>
-                    <View style={styles.handle}/>
-                    <View style={styles.header}>
-                        {etapa !== 'menu' && <Pressable accessibilityRole="button" accessibilityLabel="Voltar" disabled={busy} onPress={() => escolher('menu')} style={styles.icon}>
-                            <Ionicons name="arrow-back" size={22} color={theme.colors.text}/>
-                        </Pressable>}
-                        <Text accessibilityRole="header" style={styles.title}>{etapa === 'atual' ? sentido === 'ida' ? 'Embarque na ida' : 'Desembarque na volta' : etapa === 'volta' ? 'Desembarque na volta' : etapa === 'cancelar' ? 'Cancelar presença' : 'Alterar presença'}</Text>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Fechar" disabled={busy} onPress={fechar} style={styles.icon}><Ionicons name="close" size={24} color={theme.colors.text}/></Pressable>
-                    </View>
+                    <Text accessibilityRole="header" style={styles.title}>{acao === 'cancelar' ? 'Não vai na ' + sentido + '?' : acao === 'volta' ? 'Endereço da volta' : sentido === 'ida' ? 'Endereço de embarque' : 'Endereço de desembarque'}</Text>
                     <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                         {!!resource.error && <><Text style={styles.caption}>{resource.error}</Text><ActionButton title="Tentar novamente" onPress={resource.reload}/></>}
-                        {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.message}>{feedback}</Text>}
-                        {!data && !resource.error && (resource.data === null ? <Text style={styles.caption}>Alteração indisponível nesta viagem.</Text> : <ActivityIndicator color={theme.colors.primary}/>)}
-                        {etapa === 'menu' && data && <>
-                            {!!pedido && <View style={styles.summary}>
-                                <Text style={styles.opcaoTitulo}>{statusPedido || 'Pedido cancelado'}</Text>
-                                <Text style={styles.caption}>{pedido.cancelamento ? 'Cancelamento de presença' : pedido.enderecoNome}</Text>
-                                {pendente && <>
-                                    <Text style={styles.caption}>{pedido.cancelamento ? 'Sua presença continua confirmada até a aprovação.' : 'Aguarde a aprovação antes de usar o novo ponto.'}</Text>
-                                    <ActionButton title="Retirar pedido" disabled={bloqueado} onPress={() => void executar(() => cancelarAlteracao(viagemId, pedido.id), 'Pedido retirado. Consultando servidor…')}/>
-                                </>}
-                            </View>}
-                            {data.habilitada && !pendente && opcao(data.podeCancelarPresenca ? 'Mudar endereço da ' + sentido : 'Confirmar ou mudar a ' + sentido, 'Solicitar ao motorista', 'location-outline', 'atual')}
-                            {data.podePlanejarVolta && opcao(data.enderecoVoltaPlanejadoId == null ? 'Confirmar volta' : 'Mudar endereço da volta', 'Atualizar a próxima viagem', 'arrow-back-outline', 'volta')}
-                            {data.podeCancelarPresenca && !pendente && opcao('Não vou mais na ' + sentido, 'Solicitar cancelamento', 'close-circle-outline', 'cancelar', true)}
-                            {!data.habilitada && !data.podePlanejarVolta && !pendente && <Text style={styles.caption}>{data.motivo || 'Alteração indisponível nesta viagem.'}</Text>}
-                        </>}
-                        {(etapa === 'atual' || etapa === 'volta') && <>
-                            <Text style={styles.caption}>{etapa === 'atual' ? 'Escolha o endereço. O motorista precisa aprovar.' : 'Escolha onde deseja desembarcar na próxima viagem.'}</Text>
-                            {!enderecos.length && <Text style={styles.caption}>Cadastre um endereço no perfil.</Text>}
-                            {enderecos.map(e => <Choice key={e.id} label={e.apelido || e.rua || 'Endereço cadastrado'} description={[e.rua, e.numero, e.bairro].filter(Boolean).join(' · ')} selected={endereco === e.id} disabled={busy} onPress={() => setEndereco(e.id)}/>)}
-                            <ActionButton title={etapa === 'atual' ? 'Enviar pedido' : 'Salvar volta'} variant="primary" busy={busy}
-                                disabled={bloqueado || endereco === null || !enderecos.some(e => e.id === endereco) || (etapa === 'atual' ? !data?.habilitada || pendente : !data?.podePlanejarVolta || endereco === data.enderecoVoltaPlanejadoId)}
-                                onPress={() => { if (endereco !== null) void executar(() => etapa === 'atual' ? solicitarAlteracao(viagemId, endereco) : planejarVoltaDuranteIda(viagemId, endereco), etapa === 'atual' ? 'Pedido enviado. Aguarde o motorista.' : 'Volta confirmada.'); }}/>
-                        </>}
-                        {etapa === 'cancelar' && <>
-                            <Text style={styles.opcaoTitulo}>Não vai mais na {sentido}?</Text>
+                        {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.caption}>{feedback}</Text>}
+                        {acao === 'cancelar' ? <>
                             <Text style={styles.caption}>O motorista precisa aprovar. A presença do outro sentido será mantida.</Text>
-                            <ActionButton title="Solicitar cancelamento" variant="danger" busy={busy} disabled={bloqueado || !data?.podeCancelarPresenca || pendente}
-                                onPress={() => void executar(() => solicitarCancelamentoPresenca(viagemId), 'Cancelamento solicitado. Aguarde o motorista.')}/>
+                            <ActionButton title="Confirmar cancelamento" variant="danger" busy={busy} disabled={bloqueado || !podeCancelar}
+                                onPress={() => void executar(() => solicitarCancelamentoPresenca(viagemId), 'Cancelamento solicitado.')}/>
+                        </> : <>
+                            {acao === 'atual' && <Text style={styles.caption}>O motorista precisa aprovar o pedido.</Text>}
+                            {!enderecos.length && <Text style={styles.caption}>Cadastre um endereço no perfil.</Text>}
+                            {enderecos.map(e => <Choice key={e.id} label={e.apelido || e.rua || 'Endereço cadastrado'}
+                                description={[e.rua, e.numero, e.bairro].filter(Boolean).join(' · ')} selected={endereco === e.id} disabled={bloqueado} onPress={() => setEndereco(e.id)}/>)}
+                            <ActionButton title={acao === 'volta' ? 'Salvar volta' : 'Enviar pedido'} variant="primary" busy={busy}
+                                disabled={bloqueado || endereco === null || !enderecos.some(e => e.id === endereco) || (acao === 'atual' ? !podeAlterar : !podePlanejar || endereco === data?.enderecoVoltaPlanejadoId)}
+                                onPress={() => { if (endereco !== null) void executar(() => acao === 'atual' ? solicitarAlteracao(viagemId, endereco) : planejarVoltaDuranteIda(viagemId, endereco), acao === 'atual' ? 'Pedido enviado.' : 'Volta confirmada.'); }}/>
                         </>}
+                        <ActionButton title="Voltar" disabled={busy} onPress={fechar}/>
                     </ScrollView>
                 </View>
             </View>
@@ -109,19 +109,13 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    status: { fontSize: 12, color: theme.colors.textLight, textAlign: 'center' },
+    container: { gap: 6 },
     overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.map.overlay },
-    sheet: { backgroundColor: theme.colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 8, maxHeight: '100%', width: '100%', maxWidth: 560, alignSelf: 'center' },
-    handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: theme.colors.border, alignSelf: 'center', marginBottom: 8 },
-    header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 8 },
-    title: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.colors.text },
-    icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    sheet: { backgroundColor: theme.colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 20, maxHeight: '100%', width: '100%', maxWidth: 560, alignSelf: 'center' },
+    title: { fontSize: 19, fontWeight: '700', color: theme.colors.text, marginBottom: 12 },
     content: { gap: 10, paddingBottom: 8 },
-    flex: { flex: 1, minWidth: 0, gap: 3 },
-    opcao: { minHeight: 62, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 12, gap: 10, flexDirection: 'row', alignItems: 'center' },
-    opcaoTitulo: { color: theme.colors.text, fontSize: 15, fontWeight: '600' },
     caption: { color: theme.colors.textLight, fontSize: 13, lineHeight: 19 },
-    summary: { backgroundColor: theme.colors.subtle, padding: 12, borderRadius: 12, gap: 8 },
-    message: { color: theme.colors.text, fontSize: 13, lineHeight: 19, padding: 12, backgroundColor: theme.colors.subtle, borderRadius: 10 },
+    link: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+    linkText: { color: theme.colors.primary, fontSize: 14, fontWeight: '600', textAlign: 'center' },
     disabled: { opacity: 0.45 },
 }));
