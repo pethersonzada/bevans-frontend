@@ -35,10 +35,10 @@ function RootLayoutNav() {
                 <Stack.Screen name="solicitacoes" />
                 <Stack.Screen name="configuracoes-notificacoes" />
                 <Stack.Screen name="coleta-privada" />
-                <Stack.Screen name="gerenciar-enderecos" />
-                <Stack.Screen name="cadastro-endereco" />
-                <Stack.Screen name="editar-endereco" />
-                <Stack.Screen name="entrar-turma" />
+                <Stack.Screen name="gerenciar-enderecos" options={{ orientation: 'portrait_up' }} />
+                <Stack.Screen name="cadastro-endereco" options={{ orientation: 'portrait_up' }} />
+                <Stack.Screen name="editar-endereco" options={{ orientation: 'portrait_up' }} />
+                <Stack.Screen name="entrar-turma" options={{ orientation: 'portrait_up' }} />
                 <Stack.Screen name="home-passageiro" options={{ orientation: 'portrait_up' }} />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && user.tipo === 'MOTORISTA'}>

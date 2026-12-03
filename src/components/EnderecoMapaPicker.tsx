@@ -309,11 +309,13 @@ export default function EnderecoMapaPicker({
             Nenhum pin é criado automaticamente.
           */}
         </MapboxGL.MapView>
-      <View style={styles.busca}>
+      <View style={[styles.busca, lateral && { maxHeight: Math.max(48, dimensoes.height - 16) }]}>
+        <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled style={lateral ? { flexGrow: 0, flexShrink: 1 } : undefined}>
         <EnderecoSearchInput
           onSelecionar={atualizarEndereco}
           proximidade={proximidade ? { latitude: proximidade[1], longitude: proximidade[0] } : undefined}
         />
+        </ScrollView>
       </View>
 
       </View>
