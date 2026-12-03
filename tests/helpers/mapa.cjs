@@ -9,6 +9,8 @@ const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImm
 function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     let raf = null;
+    let dimensoes = { width: 390, height: 844 };
+    let margens = { top: 0, bottom: 0, left: 0, right: 0 };
     const camera = { setCamera: options => cameras.push(options) };
     let cursor = 0, effects = [], location, now = 100000, network, poll, focusTask, focusCleanup, appStateListener;
     let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
@@ -93,7 +95,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         'react/jsx-runtime': { jsx, jsxs: jsx },
         'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', StyleSheet: { create: x => x, hairlineWidth: 1 } },
         '@expo/vector-icons': { Ionicons: 'Icon' },
-        'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+        'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../../styles/theme': load('src/styles/theme.ts'),
     });
     const expandControls = (tree) => {
@@ -141,7 +143,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     const module = load('src/app/mapa.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         '../components/EditorOrdemRoteiro': { EditorOrdemRoteiro: 'EditorOrdem' },
-        'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, StyleSheet: { create: x => x } },
+        'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, useWindowDimensions: () => dimensoes, StyleSheet: { create: x => x } },
         '@expo/vector-icons': { Ionicons: 'Icon' },
         '@react-native-async-storage/async-storage': { __esModule: true, default: {
             getAllKeys: async () => [...storage.keys()], getItem: async k => storage.get(k) ?? null, setItem: async (k, v) => { if (storageFailure && k.includes('visitadas')) throw Error('Falha ao salvar conclusão'); storage.set(k, v); }, removeItem: async k => { storage.delete(k); }, multiRemove: async keys => { keys.forEach(k => storage.delete(k)); },
@@ -151,7 +153,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../../assets/images/seta-navegacao.png': 1,
         '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
         'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace() {}, push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
-        'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+        'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../contexts/AppAlertContext': { useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'driver' } }) },
         '../config/config': { API_URL: 'https://api.test' }, '../config/api': api,
@@ -171,6 +173,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             ? load('src/services/telemetria.ts', { './viagens': viagens }, relogio)
             : { createPositionSender: () => ({ send: async () => false, cancel() {} }) },
         '../styles/theme': load('src/styles/theme.ts'),
+        '../styles/layoutNavegacao': load('src/styles/layoutNavegacao.ts'),
         '../components/mapa/CabecalhoMapa': { CabecalhoMapa: 'Header' },
         '../components/mapa/ControlesViagem': { ControlesViagem: 'Controls' },
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
@@ -188,6 +191,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         location({ coords: { ...p, accuracy, speed, heading }, timestamp: timestamp ?? now });
     };
     return { storage, requests, direcoes, alerts, paths, official, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
+        rotacionar: (width, height, insets = {}) => { dimensoes = { width, height }; margens = { top: 0, bottom: 0, left: 0, right: 0, ...insets }; return render(); },
         appState: value => { estadoApp = value; appStateListener(value); },
         gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps }),
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
