@@ -27,3 +27,13 @@ test('planejamento da volta usa endpoint separado e confere confirmação oficia
  assert.equal(calls[0].path,'/operacoes/VIAGEM/42/minha/planejar-volta');assert.deepEqual(JSON.parse(calls[0].opts.body),{enderecoId:2});
  assert.equal(calls[1].path,'/operacoes/VIAGEM/42/minha/alteracao');
 });
+
+test('revogação solicita separadamente e exige confirmação explícita de ausência na decisão',async()=>{
+ const calls=[];
+ const s=load(servicePath,{'./catalogo':{recursoId:Number},'../config/api':{apiRequest:async(path,opts)=>{calls.push({path,opts});return {...pedido,cancelamento:true,novoPassageiro:false};}}});
+ assert.equal((await s.solicitarCancelamentoPresenca(42)).cancelamento,true);
+ assert.equal(calls[0].path,'/operacoes/VIAGEM/42/minha/cancelar-presenca');assert.equal(calls[0].opts.method,'POST');
+ await s.decidirAlteracao(42,8,true,true);assert.deepEqual(JSON.parse(calls[1].opts.body),{aprovar:true,confirmouAusencia:true});
+ await s.decidirAlteracao(42,8,false,true);assert.deepEqual(JSON.parse(calls[2].opts.body),{aprovar:false});
+ await assert.rejects(s.solicitarAlteracao(42,2),/corresponde/);
+});

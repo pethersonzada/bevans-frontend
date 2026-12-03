@@ -20,8 +20,8 @@ export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId
         if(!resource.data?.some(p=>p.id===decisao.pedido.id)){setDecisao(null);setFeedback('O pedido mudou. Atualize antes de decidir.');return;}
         pending.current=true;setBusy(true);setFeedback('');
         try{
-            await decidirAlteracao(viagemId,decisao.pedido.id,decisao.aprovar);
-            if(mounted.current){setFeedback(decisao.aprovar?'Pedido aprovado. Atualizando o roteiro oficial…':'Pedido recusado.');setDecisao(null);onChanged();}
+            await decidirAlteracao(viagemId,decisao.pedido.id,decisao.aprovar,decisao.pedido.cancelamento===true&&decisao.aprovar);
+            if(mounted.current){setFeedback(decisao.aprovar?(decisao.pedido.cancelamento?'Presença cancelada. Atualizando roteiro…':'Pedido aprovado. Atualizando o roteiro oficial…'):'Pedido recusado.');setDecisao(null);onChanged();}
         }catch(e){if(mounted.current){setFeedback(errorMessage(e));setDecisao(null);}}
         finally{pending.current=false;if(mounted.current){setBusy(false);resource.reload();}}
     };
@@ -52,28 +52,30 @@ export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId
                     <View style={styles.avatar}><Text style={styles.initial}>{p.nome.trim().slice(0,1).toUpperCase()}</Text></View>
                     <View style={styles.info}>
                         <Text style={styles.name}>{p.nome}</Text>
-                        <Text style={styles.type}>{p.novoPassageiro?'Solicitação de presença':'Mudança de endereço'}</Text>
+                        <Text style={styles.type}>{p.cancelamento?'Cancelamento de presença':p.novoPassageiro?'Solicitação de presença':'Mudança de endereço'}</Text>
                     </View>
                     <View style={styles.direction}><Text style={styles.directionText}>{sentido==='IDA'?'IDA':'VOLTA'}</Text></View>
                 </View>
                 <View style={styles.address}>
                     <Ionicons name="location-outline" size={22} color={c.route}/>
                     <View style={styles.info}>
-                        <Text style={styles.label}>{sentido==='IDA'?'IDA · EMBARQUE SOLICITADO':'VOLTA · DESEMBARQUE SOLICITADO'}</Text>
+                        <Text style={styles.label}>{p.cancelamento?'PARADA A RETIRAR':sentido==='IDA'?'IDA · EMBARQUE SOLICITADO':'VOLTA · DESEMBARQUE SOLICITADO'}</Text>
                         <Text style={styles.addressText}>{p.enderecoNome}</Text>
                     </View>
                 </View>
                 {selecionado?<View style={styles.confirm}>
-                    <Text style={styles.confirmTitle}>{selecionado.aprovar?'Confirmar aprovação?':'Recusar solicitação?'}</Text>
+                    <Text style={styles.confirmTitle}>{selecionado.aprovar?(p.cancelamento?'Confirmar ausência?':'Confirmar aprovação?'):'Recusar solicitação?'}</Text>
                     <Text style={styles.hint}>{selecionado.aprovar
-                        ? sentido==='VOLTA'&&p.novoPassageiro
+                        ? p.cancelamento
+                            ? 'Confirme que este passageiro não está na van. A parada será retirada e a presença do outro sentido será mantida.'
+                            : sentido==='VOLTA'&&p.novoPassageiro
                             ? 'Confirme que este passageiro está na van e que pode desembarcar neste endereço.'
                             : 'Confirme que pode atender este endereço. O roteiro e a presença serão atualizados.'
                         : 'O roteiro e a presença atuais serão mantidos.'}</Text>
                     <View style={styles.actions}>
                         <Pressable accessibilityRole="button" disabled={busy} onPress={()=>setDecisao(null)} style={[styles.secondary,busy&&styles.disabled]}><Text style={styles.secondaryText}>Voltar</Text></Pressable>
                         <Pressable accessibilityRole="button" accessibilityState={{busy,disabled:busy||!!resource.error}} disabled={busy||!!resource.error} onPress={()=>void confirmar()} style={[styles.primary,!selecionado.aprovar&&styles.rejectConfirm,(busy||!!resource.error)&&styles.disabled]}>
-                            {busy?<ActivityIndicator color={selecionado.aprovar?c.actionText:c.dangerText}/>:<Text style={[styles.primaryText,!selecionado.aprovar&&styles.rejectText]}>Confirmar</Text>}
+                            {busy?<ActivityIndicator color={selecionado.aprovar?c.actionText:c.dangerText}/>:<Text style={[styles.primaryText,!selecionado.aprovar&&styles.rejectText]}>{selecionado.aprovar&&p.cancelamento?'Confirmar ausência':'Confirmar'}</Text>}
                         </Pressable>
                     </View>
                 </View>:<View style={styles.actions}>
