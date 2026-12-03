@@ -20,9 +20,8 @@ function RootLayoutNav() {
         </View>
     );
     const signedIn = Boolean(user.id);
-    const motorista = signedIn && user.tipo === 'MOTORISTA';
     return (
-        <><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: motorista ? 'default' : 'portrait_up', contentStyle: { backgroundColor: theme.colors.background } }}>
+        <><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
@@ -35,11 +34,11 @@ function RootLayoutNav() {
                 <Stack.Screen name="solicitacoes" />
                 <Stack.Screen name="configuracoes-notificacoes" />
                 <Stack.Screen name="coleta-privada" />
-                <Stack.Screen name="gerenciar-enderecos" options={{ orientation: 'portrait_up' }} />
-                <Stack.Screen name="cadastro-endereco" options={{ orientation: 'portrait_up' }} />
-                <Stack.Screen name="editar-endereco" options={{ orientation: 'portrait_up' }} />
-                <Stack.Screen name="entrar-turma" options={{ orientation: 'portrait_up' }} />
-                <Stack.Screen name="home-passageiro" options={{ orientation: 'portrait_up' }} />
+                <Stack.Screen name="gerenciar-enderecos" />
+                <Stack.Screen name="cadastro-endereco" />
+                <Stack.Screen name="editar-endereco" />
+                <Stack.Screen name="entrar-turma" />
+                <Stack.Screen name="home-passageiro" />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && user.tipo === 'MOTORISTA'}>
                 <Stack.Screen name="editar-excursao" />

@@ -2,16 +2,14 @@ import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
-import { useAuth } from '../../contexts/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../../styles/theme';
 
 export default function TabLayout() {
     useThemeRevision();
     const insets = useSafeAreaInsets();
-    const { user } = useAuth();
     const { width, height } = useWindowDimensions();
-    const paisagem = user.tipo === 'MOTORISTA' && width >= 500 && width > height;
+    const paisagem = width >= 500 && width > height;
     // O conteúdo interno da barra lateral começa no topo. Reserve margens
     // iguais na área segura para centralizar o grupo de quatro abas.
     const alturaUtil = Math.max(0, height - insets.top - insets.bottom);
