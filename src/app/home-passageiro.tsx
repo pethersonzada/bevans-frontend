@@ -471,18 +471,18 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
-                        {statusViagem === 'ATIVA' && viagemAtivaRef.current !== null && (
-                            <AlteracaoViagemAtiva key={`alteracao:${turmaSelecionadaId}:${viagemAtivaRef.current}`}
-                                viagemId={viagemAtivaRef.current} enderecos={enderecos} />
-                        )}
                         <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
                             confirmacao={confirmacao}
                             enderecos={enderecos}
                             salvando={salvandoPresenca}
+                            acaoViagemAtiva={statusViagem === 'ATIVA' && viagemAtivaRef.current !== null ? (
+                                <AlteracaoViagemAtiva key={`alteracao:${turmaSelecionadaId}:${viagemAtivaRef.current}`}
+                                    viagemId={viagemAtivaRef.current} enderecos={enderecos} />
+                            ) : undefined}
                             bloqueio={statusViagem === 'INATIVA' ? undefined : statusViagem === 'ATIVA'
-                                ? 'A confirmação diária está protegida durante a viagem. Para alterar o sentido em andamento, use o pedido acima, quando disponível.'
+                                ? 'Viagem em andamento.'
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />
