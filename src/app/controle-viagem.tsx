@@ -160,6 +160,10 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
                         </View>
                     ))}
                 </View>
+                {!operacaoBloqueada && (operacao.alteracoesPendentes ?? 0) > 0 && <View style={styles.driverNotice}>
+                    <Text style={styles.driverNoticeTitle}>{operacao.alteracoesPendentes} pedido(s) de mudança</Text>
+                    <Text style={styles.driverSecondary}>Volte ao mapa da viagem com a van parada para analisar os pedidos de presença ou endereço. O GPS precisa estar atualizado.</Text>
+                </View>}
                 {(operacaoBloqueada || cancelamento) && <View style={styles.driverNotice}>
                     <Text style={styles.driverNoticeTitle}>{operacaoBloqueada ? 'Viagem encerrada' : quantidadeNaVan > 0 ? 'Desembarques necessários' : 'Cancelamento disponível'}</Text>
                     <Text style={styles.driverSecondary}>{operacaoBloqueada ? 'Os registros estão disponíveis para consulta.' :

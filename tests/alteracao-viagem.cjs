@@ -1,0 +1,22 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {load}=require('./helpers/roteiro.cjs');
+const {harness,nodes}=require('./helpers/mapa.cjs');
+const servicePath='src/services/alteracaoViagem.ts';
+const pedido={id:8,nome:'Pessoa teste',enderecoId:2,enderecoNome:'Casa',estado:'PENDENTE',criadaEm:'2026-12-01',novoPassageiro:true};
+test('pedido de alteração usa execução e endereço explícitos; não grava presença diretamente',async()=>{
+ const calls=[];
+ const s=load(servicePath,{'./catalogo':{recursoId:id=>{const n=Number(id);if(!Number.isSafeInteger(n)||n<=0)throw Error('id inválido');return n;}},'../config/api':{apiRequest:async(path,opts)=>{calls.push({path,opts});return pedido;}}});
+ await assert.rejects(s.solicitarAlteracao(0,2));
+ assert.equal(calls.length,0);
+ assert.equal((await s.solicitarAlteracao(42,2)).estado,'PENDENTE');
+ assert.equal(calls[0].path,'/operacoes/VIAGEM/42/minha/alteracao');
+ assert.deepEqual(JSON.parse(calls[0].opts.body),{enderecoId:2});
+ await s.decidirAlteracao(42,8,true);assert.deepEqual(JSON.parse(calls[1].opts.body),{aprovar:true});
+ await s.cancelarAlteracao(42,8);assert.equal(calls[2].opts.method,'DELETE');
+});
+test('API antiga ou resposta divergente não assume aprovação',async()=>{
+ const mocks={'./catalogo':{recursoId:Number},'../config/api':{apiRequest:async()=>{throw Object.assign(Error('404'),{status:404});}}};
+ assert.equal(await load(servicePath,mocks).consultarMinhaAlteracao(42),null);
+ mocks['../config/api'].apiRequest=async()=>({...pedido,estado:'APROVADA'});
+ await assert.rejects(load(servicePath,mocks).solicitarAlteracao(42,2),/corresponde/);
+});
