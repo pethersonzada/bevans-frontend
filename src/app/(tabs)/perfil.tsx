@@ -202,8 +202,8 @@ export default function Perfil() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[
                     styles.scrollContent,
-                    {width: '100%', maxWidth:760, alignSelf:'center', gap:20},
-                    { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom + theme.spacing.xl, paddingLeft: insets.left, paddingRight: insets.right },
+                    {width: '100%', maxWidth:theme.layout.contentMaxWidth, alignSelf:'center', gap:20},
+                    { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom + theme.spacing.xl, paddingHorizontal: Math.max(insets.left, insets.right) },
                 ]}
             >
                 {/* Header com Avatar */}
