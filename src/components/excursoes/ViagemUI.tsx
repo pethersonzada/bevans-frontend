@@ -3,7 +3,7 @@ import { useThemeRevision } from '../../hooks/useThemeRevision';
 import type { ComponentProps, ReactNode } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../../styles/theme';
 import { ActionButton } from '../ui/Primitives';
@@ -19,6 +19,8 @@ export function dataViagem(iso:string, options:Intl.DateTimeFormatOptions = { da
 export function horaViagem(iso:string) { return Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Escolher horário'; }
 export function PaginaViagem({ title, children, onBack, action, footer, tabs=false }: { title:string;children:ReactNode;onBack?:()=>void;action?:ReactNode;footer?:ReactNode;tabs?:boolean }) {
     useThemeRevision();
+    const {width,height}=useWindowDimensions();
+    const lateral=Boolean(footer)&&width>=560&&width>height;
     const scroll=useRef<ScrollView>(null),scrollOffset=useRef(0),focusTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
     const revealFocus=useCallback(()=>{
         clearTimeout(focusTimer.current);
@@ -41,8 +43,10 @@ export function PaginaViagem({ title, children, onBack, action, footer, tabs=fal
     return <SafeAreaView edges={tabs?['top','left','right']:['top','bottom','left','right']} style={trip.page}>
         <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}>
         <View style={trip.bar}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={trip.iconButton}><Ionicons name="arrow-back" size={24} color={theme.colors.primary}/></Pressable>}<Text style={trip.barTitle}>{title}</Text>{action}</View>
-        <ScrollView ref={scroll} onFocus={revealFocus} onLayout={revealFocus} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={trip.content}>{children}</ScrollView>
-        {footer&&<View style={trip.footer}>{footer}</View>}
+        <View style={{flex:1,flexDirection:lateral?'row':'column',minHeight:0}}>
+        <ScrollView style={{flex:1,minWidth:0}} ref={scroll} onFocus={revealFocus} onLayout={revealFocus} onScroll={event=>{scrollOffset.current=event.nativeEvent.contentOffset.y;}} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={trip.content}>{children}</ScrollView>
+        {footer&&<ScrollView keyboardShouldPersistTaps="handled" style={lateral?trip.footerLateral:trip.footerRolavel} contentContainerStyle={[trip.footer,lateral&&trip.footerConteudoLateral]}>{footer}</ScrollView>}
+        </View>
         </KeyboardAvoidingView>
     </SafeAreaView>;
 }
@@ -96,7 +100,7 @@ export function EditarLink({onPress}:{onPress:()=>void}) {
 export { ActionButton };
 export const trip=themedStyles(() => StyleSheet.create({
     page:{flex:1,backgroundColor:theme.colors.background},bar:{paddingHorizontal:20,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:12,width:'100%',maxWidth:760,alignSelf:'center'},barTitle:{flex:1,fontSize:16,fontWeight:'600',color:theme.colors.primary},iconButton:{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center',borderRadius:16,backgroundColor:theme.colors.surface},
-    content:{padding:20,paddingBottom:32,gap:26,width:'100%',maxWidth:760,alignSelf:'center'},footer:{padding:16,gap:8,borderTopWidth:1,borderTopColor:theme.colors.border,backgroundColor:theme.colors.surface,width:'100%',maxWidth:760,alignSelf:'center'},heading:{fontSize:30,lineHeight:36,fontWeight:'700',color:theme.colors.primary},eyebrow:{fontSize:12,fontWeight:'700',letterSpacing:1.2,color:theme.colors.textLight,textTransform:'uppercase'},body:{fontSize:15,lineHeight:22,color:theme.colors.text},muted:{fontSize:14,lineHeight:21,color:theme.colors.textLight},caption:{fontSize:12,lineHeight:18,color:theme.colors.textLight},label:{fontSize:16,lineHeight:23,fontWeight:'600',color:theme.colors.primary},sectionTitle:{fontSize:20,fontWeight:'700',color:theme.colors.primary},link:{fontSize:14,fontWeight:'700',color:theme.colors.primary},
+    content:{padding:20,paddingBottom:32,gap:26,width:'100%',maxWidth:760,alignSelf:'center'},footer:{padding:16,gap:8,borderTopWidth:1,borderTopColor:theme.colors.border,backgroundColor:theme.colors.surface,width:'100%',maxWidth:760,alignSelf:'center'},footerRolavel:{flexGrow:0,maxHeight:'45%'},footerLateral:{flexGrow:0,width:210,maxWidth:'38%',borderLeftWidth:1,borderLeftColor:theme.colors.border,backgroundColor:theme.colors.surface},footerConteudoLateral:{padding:10,borderTopWidth:0},heading:{fontSize:30,lineHeight:36,fontWeight:'700',color:theme.colors.primary},eyebrow:{fontSize:12,fontWeight:'700',letterSpacing:1.2,color:theme.colors.textLight,textTransform:'uppercase'},body:{fontSize:15,lineHeight:22,color:theme.colors.text},muted:{fontSize:14,lineHeight:21,color:theme.colors.textLight},caption:{fontSize:12,lineHeight:18,color:theme.colors.textLight},label:{fontSize:16,lineHeight:23,fontWeight:'600',color:theme.colors.primary},sectionTitle:{fontSize:20,fontWeight:'700',color:theme.colors.primary},link:{fontSize:14,fontWeight:'700',color:theme.colors.primary},
     hero:{padding:24,borderRadius:24,backgroundColor:theme.colors.brand,gap:12},heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},heroIcon:{height:64,width:64,borderRadius:22,backgroundColor:'#FFFFFF16',alignItems:'center',justifyContent:'center'},heroStatus:{fontSize:12,color:'#fff',backgroundColor:'#FFFFFF1F',padding:10,borderRadius:20,flexShrink:1},heroEyebrow:{fontSize:11,color:'#C5D1DF',letterSpacing:2,marginTop:12},heroTitle:{fontSize:30,lineHeight:36,color:'#fff',fontWeight:'700'},heroSubtitle:{fontSize:15,lineHeight:22,color:'#D7E1EC'},
     travelCard:{padding:20,borderRadius:22,backgroundColor:theme.colors.surface,gap:18,borderWidth:1,borderColor:theme.colors.border},cardTop:{flexDirection:'row',gap:16,alignItems:'flex-start'},dateBadge:{minWidth:58,padding:10,borderRadius:16,backgroundColor:theme.colors.subtle,alignItems:'center'},day:{fontSize:26,fontWeight:'700',color:theme.colors.primary},month:{fontSize:12,fontWeight:'600',textTransform:'uppercase',color:theme.colors.primary},status:{fontSize:11,fontWeight:'700',color:theme.colors.textLight,textTransform:'uppercase',letterSpacing:0.7},cardDestination:{fontSize:21,lineHeight:27,fontWeight:'700',color:theme.colors.primary},cardFacts:{flexDirection:'row',flexWrap:'wrap',gap:16},cardLink:{paddingTop:14,borderTopWidth:1,borderTopColor:theme.colors.border,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
     sectionHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},shortcut:{padding:18,borderWidth:1,borderColor:theme.colors.border,backgroundColor:theme.colors.surface,borderRadius:18,flexDirection:'row',gap:14,alignItems:'center',minHeight:80},shortcutIcon:{height:46,width:46,borderRadius:15,backgroundColor:theme.colors.subtle,justifyContent:'center',alignItems:'center'},

@@ -203,7 +203,7 @@ export default function Perfil() {
                 contentContainerStyle={[
                     styles.scrollContent,
                     {width: '100%', maxWidth:760, alignSelf:'center', gap:20},
-                    { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom + theme.spacing.xl },
+                    { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom + theme.spacing.xl, paddingLeft: insets.left, paddingRight: insets.right },
                 ]}
             >
                 {/* Header com Avatar */}
@@ -240,7 +240,7 @@ export default function Perfil() {
             {/* Modal Alterar Email */}
             <Modal animationType="fade" transparent visible={modalEmailVisivel} onRequestClose={fecharModais}>
                 <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                    <View style={[globalStyles.card, styles.modalContent]}>
+                    <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <Text style={globalStyles.title}>Alterar E-mail</Text>
                         <FormFeedback message={erroEmail} />
                         <Text style={styles.modalTexto}>
@@ -294,14 +294,14 @@ export default function Perfil() {
                                 )}
                             </Pressable>
                         </View>
-                    </View>
+                    </ScrollView>
                 </KeyboardAvoidingView>
             </Modal>
 
             {/* Modal Redefinir Senha */}
             <Modal animationType="fade" transparent visible={modalSenhaVisivel} onRequestClose={fecharModais}>
                 <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                    <View style={[globalStyles.card, styles.modalContent]}>
+                    <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <Text style={globalStyles.title}>Redefinir Senha</Text>
                         <Text style={styles.modalTexto}>
                             Deseja receber um link de redefinição de senha no seu e-mail cadastrado?
@@ -319,14 +319,14 @@ export default function Perfil() {
                                 )}
                             </Pressable>
                         </View>
-                    </View>
+                    </ScrollView>
                 </KeyboardAvoidingView>
             </Modal>
 
             {/* Modal Excluir Conta */}
             <Modal animationType="fade" transparent visible={modalDeletarVisivel} onRequestClose={fecharModais}>
                 <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                    <View style={[globalStyles.card, styles.modalContent]}>
+                    <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
                         <View style={styles.modalIcon}>
                             <Ionicons name="alert-circle" size={44} color={theme.colors.danger} />
                         </View>
@@ -374,7 +374,7 @@ export default function Perfil() {
                                 )}
                             </Pressable>
                         </View>
-                    </View>
+                    </ScrollView>
                 </KeyboardAvoidingView>
             </Modal>
         </View>
@@ -514,6 +514,7 @@ const styles = themedStyles(() => StyleSheet.create({
         justifyContent: 'center',
         padding: theme.spacing.lg,
     },
+    modalScroll: { flexGrow: 0, flexShrink: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
     modalContent: {
         borderRadius: theme.borderRadius.lg,
         padding: theme.spacing.lg,
