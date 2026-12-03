@@ -177,6 +177,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/mapa/CabecalhoMapa': { CabecalhoMapa: 'Header' },
         '../components/mapa/ControlesViagem': { ControlesViagem: 'Controls' },
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
+        '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
         ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
     const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };

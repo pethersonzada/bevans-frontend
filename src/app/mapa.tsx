@@ -48,6 +48,7 @@ import { layoutNavegacao } from '../styles/layoutNavegacao';
 
 import { ControlesViagem } from '../components/mapa/ControlesViagem';
 import { PainelManobra } from '../components/mapa/PainelManobra';
+import { AlteracoesViagemMotorista } from '../components/motorista/AlteracoesViagemMotorista';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '';
 MapboxGL.setAccessToken(MAPBOX_TOKEN);
@@ -297,6 +298,7 @@ export default function Mapa() {
     const [proximaParada, setProximaParada] = useState<string | null>(null);
     const [paradasRestantes, setParadasRestantes] = useState(0);
     const [painelAberto, setPainelAberto] = useState(false);
+    const [alteracoesAbertas, setAlteracoesAbertas] = useState(false);
 
     useFocusEffect(useCallback(() => {
         focadaRef.current = true;
@@ -648,7 +650,7 @@ export default function Mapa() {
                     assinaturaRef.current = assinatura;
                     rotaRef.current = pontos; setRota(pontos);
                 }
-                setFeedbackParada(revisou ? 'Ordem das paradas atualizada.' : avancou ? 'Confirmação registrada.' :
+                setFeedbackParada(revisou ? 'Roteiro das paradas atualizado.' : avancou ? 'Confirmação registrada.' :
                     'Registro operacional alterado. A parada voltou a ficar pendente.');
                 atualizarTrajetoPendente(pendentes, recebidoEm);
             } else if (!medidasRotaRef.current) solicitarRotaSeNecessaria(null);
@@ -854,7 +856,7 @@ export default function Mapa() {
             setParadasRestantes(0);
             execucaoRef.current = null;
             chegadaRef.current = null; setChegada(null);
-            setPainelOperacional(null); setFeedbackParada('');
+            setPainelOperacional(null); setFeedbackParada(''); setAlteracoesAbertas(false);
             setErroNavegacao(null);
             setManobraAtual(null);
             setEtaMinutos(null);
@@ -1647,7 +1649,32 @@ export default function Mapa() {
                         <Text style={styles.paradaAviso}>{deveAbrirConfiguracoes ? 'Abrir configurações de localização' : 'Tentar GPS agora'}</Text>
                     </TouchableOpacity>
                 )}
+                {privada && viagemAtiva && (painelOperacional?.alteracoesPendentes ?? 0) > 0 && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Analisar pedidos de alteração"
+                        style={styles.gpsAcao} onPress={()=>setAlteracoesAbertas(true)}>
+                        <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">{painelOperacional?.alteracoesPendentes} pedido(s) de mudança · pare para analisar</Text>
+                    </TouchableOpacity>
+                )}
             </PainelManobra>
+
+            {alteracoesAbertas && execucaoRef.current && viagemAtiva && <Modal visible transparent animationType="fade"
+                supportedOrientations={['portrait','landscape-left','landscape-right']} onRequestClose={()=>setAlteracoesAbertas(false)}>
+                <View style={[styles.detalhesOverlay,{
+                    paddingTop:insets.top+8,paddingBottom:insets.bottom+8,paddingLeft:insets.left+12,paddingRight:insets.right+12,
+                }]}>
+                    <View style={[styles.detalhesCard,styles.detalhesPaisagem]}>
+                        <View style={styles.detalhesCabecalho}>
+                            <Text style={styles.detalhesTitulo}>Alterações da viagem</Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar pedidos" style={styles.detalhesFechar}
+                                onPress={()=>setAlteracoesAbertas(false)}><Ionicons name="close" size={24} color={theme.colors.map.text}/></TouchableOpacity>
+                        </View>
+                        <ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled">
+                            <AlteracoesViagemMotorista key={execucaoRef.current.viagemId} viagemId={execucaoRef.current.viagemId}
+                                sentido={execucaoRef.current.sentido} onChanged={()=>void atualizarOperacao(new AbortController().signal)}/>
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>}
 
             <Modal
                 visible={painelAberto}
