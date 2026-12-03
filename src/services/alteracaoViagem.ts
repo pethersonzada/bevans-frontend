@@ -2,13 +2,14 @@ import { apiRequest } from '../config/api';
 import { recursoId } from './catalogo';
 
 export type PedidoAlteracao = { id:number; nome:string; enderecoId:number; enderecoNome:string;
-    estado:'PENDENTE'|'APROVADA'|'RECUSADA'|'CANCELADA'; criadaEm:string; novoPassageiro:boolean };
-export type MinhaAlteracao = { habilitada:boolean; sentido:'IDA'|'VOLTA'; motivo:string|null; solicitacao:PedidoAlteracao|null; podePlanejarVolta?:boolean; enderecoVoltaPlanejadoId?:number|null };
+    estado:'PENDENTE'|'APROVADA'|'RECUSADA'|'CANCELADA'; criadaEm:string; novoPassageiro:boolean; cancelamento?:boolean };
+export type MinhaAlteracao = { habilitada:boolean; sentido:'IDA'|'VOLTA'; motivo:string|null; solicitacao:PedidoAlteracao|null; podePlanejarVolta?:boolean; enderecoVoltaPlanejadoId?:number|null; podeCancelarPresenca?:boolean };
 
 const base=(viagem:number|string)=>`/operacoes/VIAGEM/${recursoId(viagem)}`;
 function validarPedido(p:PedidoAlteracao|null):PedidoAlteracao {
     if(!p||!Number.isSafeInteger(p.id)||p.id<=0||!Number.isSafeInteger(p.enderecoId)||p.enderecoId<=0||
         typeof p.nome!=='string'||typeof p.enderecoNome!=='string'||typeof p.novoPassageiro!=='boolean'||
+        (p.cancelamento!==undefined&&typeof p.cancelamento!=='boolean')||
         !['PENDENTE','APROVADA','RECUSADA','CANCELADA'].includes(p.estado))throw new Error('Pedido não confirmado pelo servidor.');
     return p;
 }
@@ -24,8 +25,13 @@ export async function solicitarAlteracao(viagem:number,enderecoId:number){
     const r=await apiRequest<PedidoAlteracao>(`${base(viagem)}/minha/alteracao`,{
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enderecoId:recursoId(enderecoId)})});
     const pedido=validarPedido(r);
-    if(pedido.estado!=='PENDENTE'||pedido.enderecoId!==enderecoId)throw new Error('O pedido retornado não corresponde ao enviado. Atualize.');
+    if(pedido.estado!=='PENDENTE'||pedido.cancelamento===true||pedido.enderecoId!==enderecoId)throw new Error('O pedido retornado não corresponde ao enviado. Atualize.');
     return pedido;
+}
+export async function solicitarCancelamentoPresenca(viagem:number){
+    const r=validarPedido(await apiRequest<PedidoAlteracao>(`${base(viagem)}/minha/cancelar-presenca`,{method:'POST'}));
+    if(r.estado!=='PENDENTE'||r.cancelamento!==true)throw new Error('Cancelamento não confirmado pelo servidor.');
+    return r;
 }
 export async function cancelarAlteracao(viagem:number,id:number){
     await apiRequest(`${base(viagem)}/minha/alteracao/${recursoId(id)}`,{method:'DELETE'});
@@ -35,8 +41,8 @@ export async function listarAlteracoes(viagem:number,signal?:AbortSignal){
     if(!Array.isArray(r))throw new Error('Pedidos indisponíveis.');
     return r.map(validarPedido).filter(p=>p.estado==='PENDENTE');
 }
-export async function decidirAlteracao(viagem:number,id:number,aprovar:boolean){
-    await apiRequest(`${base(viagem)}/alteracoes/${recursoId(id)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({aprovar})});
+export async function decidirAlteracao(viagem:number,id:number,aprovar:boolean,confirmouAusencia=false){
+    await apiRequest(`${base(viagem)}/alteracoes/${recursoId(id)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(confirmouAusencia&&aprovar?{aprovar,confirmouAusencia:true}:{aprovar})});
 }
 
 export async function planejarVoltaDuranteIda(viagem:number,enderecoId:number){
