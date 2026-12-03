@@ -1,11 +1,15 @@
 import { useEffect,useRef,useState } from 'react';
-import { Text,View } from 'react-native';
+import { ActivityIndicator,Pressable,StyleSheet,Text,View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useThemeRevision } from '../../hooks/useThemeRevision';
+import { themedStyles } from '../../styles/themedStyles';
+import { theme } from '../../styles/theme';
 import { useRemoteResource } from '../../hooks/useRemoteResource';
 import { decidirAlteracao,listarAlteracoes,type PedidoAlteracao } from '../../services/alteracaoViagem';
-import { ActionButton,Notice,Section,ui } from '../ui/Primitives';
 import { errorMessage } from '../../config/api';
 
 export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId:number;sentido:'IDA'|'VOLTA';onChanged:()=>void}){
+    useThemeRevision();
     const resource=useRemoteResource(`alteracoes-motorista:${viagemId}`,signal=>listarAlteracoes(viagemId,signal),10000);
     const [decisao,setDecisao]=useState<{pedido:PedidoAlteracao;aprovar:boolean}|null>(null);
     const [busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
@@ -21,27 +25,98 @@ export function AlteracoesViagemMotorista({viagemId,sentido,onChanged}:{viagemId
         }catch(e){if(mounted.current){setFeedback(errorMessage(e));setDecisao(null);}}
         finally{pending.current=false;if(mounted.current){setBusy(false);resource.reload();}}
     };
-    return <Section title="Pedidos de alteração" description="Pare a van antes de analisar. A aprovação exige GPS recente e veículo parado.">
-        {!!resource.error&&<Notice>{resource.error}</Notice>}
-        {!!feedback&&<Text style={ui.body} accessibilityLiveRegion="polite">{feedback}</Text>}
-        {!resource.data&&!resource.error&&<Text style={ui.body}>Consultando pedidos…</Text>}
-        {resource.data?.length===0&&<Notice>Nenhum pedido pendente.</Notice>}
-        {resource.data?.map(p=><View key={p.id} style={{gap:8,borderBottomWidth:1,borderColor:'#777',paddingBottom:12}}>
-            <Text style={ui.label}>{p.nome}</Text>
-            <Text style={ui.body}>{p.novoPassageiro?'Presença tardia':'Alteração de endereço'} · {p.enderecoNome}</Text>
-            <ActionButton title="Analisar aprovação" disabled={busy||!!decisao||!!resource.error} onPress={()=>setDecisao({pedido:p,aprovar:true})}/>
-            <ActionButton title="Recusar pedido" variant="danger" disabled={busy||!!decisao||!!resource.error} onPress={()=>setDecisao({pedido:p,aprovar:false})}/>
-        </View>)}
-        {decisao&&<>
-            <Notice>{decisao.aprovar
-                ? sentido==='VOLTA'&&decisao.pedido.novoPassageiro
-                    ? 'Confirme que este passageiro está realmente na van e que você pode realizar o desembarque solicitado.'
-                    : 'Confirme que pode atender o novo endereço. A aprovação muda o roteiro e a presença.'
-                : 'O roteiro e a presença atuais serão mantidos.'}</Notice>
-            <Text style={ui.label}>{decisao.pedido.nome} · {decisao.pedido.enderecoNome}</Text>
-            <ActionButton title={decisao.aprovar?'Confirmar aprovação':'Confirmar recusa'} variant={decisao.aprovar?'primary':'danger'} busy={busy} disabled={!!resource.error} onPress={()=>void confirmar()}/>
-            <ActionButton title="Voltar" disabled={busy} onPress={()=>setDecisao(null)}/>
-        </>}
-        <ActionButton title="Atualizar pedidos" disabled={busy} onPress={resource.reload}/>
-    </Section>;
+    const c=theme.colors.map;
+    const bloqueado=busy||!!decisao||!!resource.error;
+    return <View style={styles.container}>
+        <View style={styles.toolbar}>
+            <View style={styles.info}>
+                <Text style={styles.count}>{resource.data ? `${resource.data.length} ${resource.data.length===1?'pedido pendente':'pedidos pendentes'}` : 'Solicitações'}</Text>
+                <Text style={styles.hint}>Pare a van antes de aprovar.</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Atualizar pedidos" disabled={busy} onPress={resource.reload} style={styles.refresh}>
+                <Ionicons name="refresh" size={20} color={c.text}/>
+            </Pressable>
+        </View>
+        {!!resource.error&&<Text style={styles.error} accessibilityLiveRegion="polite">{resource.error}</Text>}
+        {!!feedback&&<Text style={styles.feedback} accessibilityLiveRegion="polite">{feedback}</Text>}
+        {!resource.data&&!resource.error&&<ActivityIndicator color={c.route}/>}
+        {resource.data?.length===0&&<View style={styles.empty}>
+            <Ionicons name="checkmark-circle-outline" size={30} color={c.success}/>
+            <Text style={styles.name}>Tudo em dia</Text>
+            <Text style={styles.hint}>Nenhum pedido pendente.</Text>
+        </View>}
+        {resource.data?.map(p=>{
+            const selecionado=decisao?.pedido.id===p.id?decisao:null;
+            return <View key={p.id} style={styles.card}>
+                <View style={styles.row}>
+                    <View style={styles.avatar}><Text style={styles.initial}>{p.nome.trim().slice(0,1).toUpperCase()}</Text></View>
+                    <View style={styles.info}>
+                        <Text style={styles.name}>{p.nome}</Text>
+                        <Text style={styles.type}>{p.novoPassageiro?'Presença tardia':'Novo endereço'}</Text>
+                    </View>
+                    <View style={styles.dot}/>
+                </View>
+                <View style={styles.address}>
+                    <Ionicons name="location-outline" size={22} color={c.route}/>
+                    <View style={styles.info}>
+                        <Text style={styles.label}>{sentido==='IDA'?'EMBARQUE SOLICITADO':'DESEMBARQUE SOLICITADO'}</Text>
+                        <Text style={styles.addressText}>{p.enderecoNome}</Text>
+                    </View>
+                </View>
+                {selecionado?<View style={styles.confirm}>
+                    <Text style={styles.confirmTitle}>{selecionado.aprovar?'Confirmar aprovação?':'Recusar solicitação?'}</Text>
+                    <Text style={styles.hint}>{selecionado.aprovar
+                        ? sentido==='VOLTA'&&p.novoPassageiro
+                            ? 'Confirme que este passageiro está na van e que pode desembarcar neste endereço.'
+                            : 'Confirme que pode atender este endereço. O roteiro e a presença serão atualizados.'
+                        : 'O roteiro e a presença atuais serão mantidos.'}</Text>
+                    <View style={styles.actions}>
+                        <Pressable accessibilityRole="button" disabled={busy} onPress={()=>setDecisao(null)} style={[styles.secondary,busy&&styles.disabled]}><Text style={styles.secondaryText}>Voltar</Text></Pressable>
+                        <Pressable accessibilityRole="button" accessibilityState={{busy,disabled:busy||!!resource.error}} disabled={busy||!!resource.error} onPress={()=>void confirmar()} style={[styles.primary,!selecionado.aprovar&&styles.rejectConfirm,(busy||!!resource.error)&&styles.disabled]}>
+                            {busy?<ActivityIndicator color={selecionado.aprovar?c.actionText:c.dangerText}/>:<Text style={[styles.primaryText,!selecionado.aprovar&&styles.rejectText]}>Confirmar</Text>}
+                        </Pressable>
+                    </View>
+                </View>:<View style={styles.actions}>
+                    <Pressable accessibilityRole="button" disabled={bloqueado} onPress={()=>setDecisao({pedido:p,aprovar:false})} style={[styles.secondary,bloqueado&&styles.disabled]}>
+                        <Ionicons name="close" size={18} color={c.dangerText}/><Text style={styles.rejectText}>Recusar</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" disabled={bloqueado} onPress={()=>setDecisao({pedido:p,aprovar:true})} style={[styles.primary,bloqueado&&styles.disabled]}>
+                        <Ionicons name="checkmark" size={19} color={c.actionText}/><Text style={styles.primaryText}>Aprovar</Text>
+                    </Pressable>
+                </View>}
+            </View>;
+        })}
+    </View>;
 }
+
+const styles=themedStyles(()=>StyleSheet.create({
+    container:{gap:12,paddingBottom:4},
+    toolbar:{flexDirection:'row',alignItems:'center',gap:12},
+    info:{flex:1,minWidth:0,gap:4},
+    count:{fontSize:14,fontWeight:'600',color:theme.colors.map.text},
+    hint:{fontSize:13,lineHeight:19,color:theme.colors.map.textLight},
+    refresh:{width:44,height:44,borderRadius:12,backgroundColor:theme.colors.map.input,alignItems:'center',justifyContent:'center'},
+    error:{fontSize:13,lineHeight:19,color:theme.colors.map.dangerText},
+    feedback:{fontSize:13,lineHeight:19,color:theme.colors.map.text},
+    empty:{alignItems:'center',gap:8,paddingVertical:20},
+    card:{borderWidth:1,borderColor:theme.colors.map.border,backgroundColor:theme.colors.map.surface,borderRadius:16,padding:12,gap:12},
+    row:{flexDirection:'row',alignItems:'center',gap:10},
+    avatar:{width:42,height:42,borderRadius:21,backgroundColor:theme.colors.map.input,alignItems:'center',justifyContent:'center'},
+    initial:{fontSize:19,fontWeight:'700',color:theme.colors.map.text},
+    name:{fontSize:17,fontWeight:'700',color:theme.colors.map.text},
+    type:{fontSize:12,fontWeight:'600',color:theme.colors.map.warning},
+    dot:{width:8,height:8,borderRadius:4,backgroundColor:theme.colors.map.warning},
+    address:{flexDirection:'row',alignItems:'flex-start',gap:9,padding:11,borderRadius:10,backgroundColor:theme.colors.map.input},
+    label:{fontSize:10,fontWeight:'700',letterSpacing:0.4,color:theme.colors.map.textLight},
+    addressText:{fontSize:14,lineHeight:20,fontWeight:'500',color:theme.colors.map.text},
+    actions:{flexDirection:'row',flexWrap:'wrap',gap:8},
+    secondary:{flex:1,minWidth:100,minHeight:46,borderRadius:10,borderWidth:1,borderColor:theme.colors.map.border,flexDirection:'row',gap:5,alignItems:'center',justifyContent:'center',padding:8},
+    primary:{flex:1,minWidth:100,minHeight:46,borderRadius:10,backgroundColor:theme.colors.map.action,flexDirection:'row',gap:5,alignItems:'center',justifyContent:'center',padding:8},
+    secondaryText:{fontSize:14,fontWeight:'600',color:theme.colors.map.text,textAlign:'center'},
+    primaryText:{fontSize:14,fontWeight:'700',color:theme.colors.map.actionText,textAlign:'center'},
+    rejectText:{fontSize:14,fontWeight:'600',color:theme.colors.map.dangerText,textAlign:'center'},
+    rejectConfirm:{backgroundColor:theme.colors.map.dangerSurface},
+    confirm:{gap:9},
+    confirmTitle:{fontSize:15,fontWeight:'700',color:theme.colors.map.text},
+    disabled:{opacity:0.45},
+}));
