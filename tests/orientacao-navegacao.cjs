@@ -28,7 +28,10 @@ test('paisagem reserva maior parte para mapa e respeita recortes dos dois lados'
     }
     const vertical = layoutNavegacao(390,844,{top:0,bottom:0,left:0,right:0});
     assert.equal(vertical.paisagem,false);
-    assert.equal(vertical.paddingCamera.paddingTop,400);
+    assert.equal(vertical.painel.width,366);
+    assert.equal(vertical.painel.height,'auto');
+    assert.equal(vertical.pitch,55);
+    assert.ok(vertical.paddingCamera.paddingTop>vertical.painel.top);
     assert.equal(vertical.inicioMapa,0);
 });
 
@@ -43,16 +46,57 @@ test('rotacionar durante viagem preserva GPS, consultas, mapa e comandos', async
     const horizontal = h.rotacionar(844,390,{left:24,right:8,bottom:16});
     const mapa = nodes(horizontal).find(n=>n.type==='Map');
     assert.ok(mapa.props.style[1].marginLeft > 0);
-    assert.ok(nodes(horizontal).find(n=>n.type==='Maneuver').props.larguraPaisagem > 0);
+    const manobraHorizontal=nodes(horizontal).find(n=>n.type==='Maneuver');
+    assert.equal(manobraHorizontal.props.paisagem,true);
+    assert.ok(manobraHorizontal.props.layoutPainel.width>0);
+    assert.equal(manobraHorizontal.props.layoutPainel.height,358);
+    manobraHorizontal.props.onMedirPainel(358);
+    nodes(horizontal).find(n=>n.type==='Controls').props.onMedirPainel(102);
+    h.render();
+    mapa.props.onLayout();
     assert.ok(nodes(horizontal).find(n=>n.type==='Controls').props.inicioPaisagem > 0);
     for (const label of ['Centralizar na van','Aumentar zoom','Diminuir zoom','Encerrar viagem'])
         assert.ok(nodes(horizontal).some(n=>n.props?.accessibilityLabel===label),label);
     assert.ok(h.cameras.at(-1).padding.paddingTop < 100);
+    assert.equal(h.cameras.at(-1).pitch,48);
     const vertical = h.rotacionar(390,844);
-    assert.equal(nodes(vertical).find(n=>n.type==='Maneuver').props.larguraPaisagem,undefined);
-    assert.equal(h.cameras.at(-1).padding.paddingTop,400);
+    const manobraVertical=nodes(vertical).find(n=>n.type==='Maneuver');
+    assert.equal(manobraVertical.props.paisagem,false);
+    assert.equal(manobraVertical.props.layoutPainel.width,366);
+    assert.equal(manobraVertical.props.layoutPainel.height,'auto');
+    assert.equal(nodes(vertical).find(n=>n.type==='Map').props.style[1].marginLeft,0);
+    assert.equal(h.cameras.at(-1).pitch,55);
+    manobraVertical.props.onMedirPainel(142);
+    nodes(vertical).find(n=>n.type==='Controls').props.onMedirPainel(128);
+    const medido=h.render();
+    nodes(medido).find(n=>n.type==='Map').props.onLayout();
+    assert.equal(h.cameras.at(-1).padding.paddingTop,213);
+    const deitadoOutroLado=h.rotacionar(844,390,{left:0,right:32,bottom:16});
+    assert.equal(nodes(deitadoOutroLado).find(n=>n.type==='Map').props.style[1].marginRight,32);
+    const novamente=h.rotacionar(390,844);
+    assert.equal(nodes(novamente).find(n=>n.type==='Maneuver').props.layoutPainel.width,366);
     assert.equal(h.gps().inscricoesGps,gps);
     assert.equal(h.requests.length,requests);
     assert.equal(h.direcoes.length,direcoes);
     h.unmount();
+});
+
+ test('painel usa medidas explícitas e conserva o mesmo conteúdo rolável nos dois sentidos',()=>{
+ const jsx=(type,props)=>({type,props});
+ const {PainelManobra}=load('src/components/mapa/PainelManobra.tsx',{
+ 'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},'react-native':{View:'View',Text:'Text',TouchableOpacity:'Button',ScrollView:'Scroll',StyleSheet:{create:x=>x,hairlineWidth:1}},'@expo/vector-icons':{Ionicons:'Icon'},'../../styles/theme':load('src/styles/theme.ts')});
+ const margens={top:16,bottom:16,left:0,right:0};
+ for(const [w,h] of [[844,390],[390,844],[844,390],[390,844]]){
+ const l=layoutNavegacao(w,h,margens);const tree=PainelManobra({layoutPainel:l.painel,paisagem:l.paisagem,manobraAtual:{instrucao:'Vire à esquerda para Rua Everaldo Farias Torres',tipo:'left'},children:'Aviso de GPS'});
+ assert.equal(tree.props.style[1].width,l.painel.width);assert.equal(tree.props.style[1].height,l.paisagem?l.painel.maxHeight:'auto');
+ assert.ok(nodes(tree).some(n=>n.type==='Scroll'));assert.ok(JSON.stringify(tree).includes('Aviso de GPS'));
+ }
+});
+ test('a âncora da câmera fica na área livre, com rodapé e cabeçalho medidos',()=>{
+ for(const [w,h] of [[568,320],[844,390],[390,844],[360,640]]){
+ const insets={left:8,right:12,top:18,bottom:20}; const l=layoutNavegacao(w,h,insets,104,180);
+ const {paddingTop:t,paddingBottom:b}=l.paddingCamera; const centro=(h+t-b)/2;
+ const inicio=l.paisagem?insets.top:l.painel.top+Math.min(180,l.painel.maxHeight);
+ assert.ok(centro>inicio&&centro<h-b);assert.ok(t+b<h);assert.ok(l.painel.width<=w-insets.left-insets.right);
+ }
 });
