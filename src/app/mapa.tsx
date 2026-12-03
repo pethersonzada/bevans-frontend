@@ -1664,8 +1664,13 @@ export default function Mapa() {
                 )}
                 {privada && viagemAtiva && (painelOperacional?.alteracoesPendentes ?? 0) > 0 && (
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Analisar pedidos de alteração"
-                        style={styles.gpsAcao} onPress={()=>setAlteracoesAbertas(true)}>
-                        <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">{painelOperacional?.alteracoesPendentes} pedido(s) de mudança · pare para analisar</Text>
+                        style={styles.pedidoAcao} onPress={()=>setAlteracoesAbertas(true)}>
+                        <Ionicons name="notifications-outline" size={20} color={theme.colors.map.text}/>
+                        <View style={{flex:1,minWidth:0,gap:2}}>
+                            <Text style={styles.pedidoTitulo} accessibilityLiveRegion="polite">{painelOperacional?.alteracoesPendentes} {(painelOperacional?.alteracoesPendentes ?? 0)===1?'novo pedido':'novos pedidos'}</Text>
+                            <Text style={styles.pedidoLegenda}>Pare para analisar</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={18} color={theme.colors.map.textLight}/>
                     </TouchableOpacity>
                 )}
             </PainelManobra>
@@ -1966,6 +1971,9 @@ export default function Mapa() {
 
 const styles = themedStyles(() => StyleSheet.create({
     gpsAcao: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
+    pedidoAcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: theme.colors.map.input },
+    pedidoTitulo: { fontSize: 13, fontWeight: '700', color: theme.colors.map.text },
+    pedidoLegenda: { fontSize: 11, color: theme.colors.map.textLight },
     conclusaoOverlay: { flex: 1, padding: 20, justifyContent: 'center', backgroundColor: theme.colors.map.overlay },
     conclusaoCard: { padding: 18, borderRadius: 16, gap: 12, backgroundColor: theme.colors.map.surface, borderWidth: 1, borderColor: theme.colors.map.border },
     conclusaoTitulo: { color: theme.colors.map.text, fontSize: 19, fontWeight: '700' },
