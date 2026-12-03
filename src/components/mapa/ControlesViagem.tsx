@@ -25,15 +25,18 @@ type ControlesViagemProps = {
     velocidadeAtual?: number;
     acaoPrincipal?: AcaoPrincipal;
     onConfigurarParada?: () => void;
+    inicioPaisagem?: number;
+    onMedirPainel?: (altura: number) => void;
 };
 
 export function ControlesViagem({
     distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
     encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
-    velocidadeAtual, acaoPrincipal, onConfigurarParada,
+    velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
 }: ControlesViagemProps) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
+    const paisagem = inicioPaisagem !== undefined;
     const etaValida = etaMinutos !== null && Number.isFinite(etaMinutos) && etaMinutos >= 0;
     const minutos = etaValida ? Math.round(etaMinutos!) : null;
     const chegada = minutos !== null ? new Date(Date.now() + minutos * 60000) : null;
@@ -45,8 +48,10 @@ export function ControlesViagem({
     const dicaEncerrar = desembarqueColetivo ? 'Confirme que todos desembarcaram. Quem ainda aguarda será registrado como não embarcou.' : undefined;
 
     return (
-        <View pointerEvents="box-none" style={styles.rodape}>
-            <View pointerEvents="box-none" style={styles.controlesFlutuantes}>
+        <View pointerEvents="box-none" style={[styles.rodape, paisagem && {
+            left: inicioPaisagem, right: insets.right, gap: 4,
+        }]}>
+            <View pointerEvents="box-none" style={[styles.controlesFlutuantes, paisagem && styles.flutuantesPaisagem]}>
                 {typeof velocidadeAtual === 'number' && Number.isFinite(velocidadeAtual) && (
                     <View style={styles.velocidade} accessibilityLabel={`${Math.max(0, Math.round(velocidadeAtual))} quilômetros por hora`}>
                         <Text style={styles.valorVelocidade}>{Math.max(0, Math.round(velocidadeAtual))}</Text>
@@ -54,14 +59,14 @@ export function ControlesViagem({
                     </View>
                 )}
                 <View style={styles.espaco} pointerEvents="none" />
-                <View pointerEvents="box-none" style={styles.colunaMapa}>
+                <View pointerEvents="box-none" style={[styles.colunaMapa, paisagem && styles.colunaPaisagem]}>
                     {(onZoomIn || onZoomOut) && (
-                        <View style={styles.zoom}>
+                        <View style={[styles.zoom, paisagem && styles.zoomPaisagem]}>
                             {onZoomIn && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Aumentar zoom"
                                 onPress={onZoomIn} activeOpacity={0.75} style={styles.botaoMapa}>
                                 <Ionicons name="add" size={25} color={theme.colors.map.text} />
                             </TouchableOpacity>}
-                            {onZoomIn && onZoomOut && <View style={styles.divisor} />}
+                            {onZoomIn && onZoomOut && <View style={[styles.divisor, paisagem && styles.divisorPaisagem]} />}
                             {onZoomOut && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Diminuir zoom"
                                 onPress={onZoomOut} activeOpacity={0.75} style={styles.botaoMapa}>
                                 <Ionicons name="remove" size={25} color={theme.colors.map.text} />
@@ -74,7 +79,8 @@ export function ControlesViagem({
                     </TouchableOpacity>}
                 </View>
             </View>
-            <View style={[styles.painel, { paddingBottom: insets.bottom + 6 }]}>
+            <View onLayout={onMedirPainel ? event => onMedirPainel(Math.max(0, Math.ceil(event.nativeEvent.layout.height) - insets.bottom)) : undefined}
+                style={[styles.painel, { paddingBottom: insets.bottom + 6 }, paisagem && styles.painelPaisagem]}>
                 <View style={styles.metricas}>
                     <View style={styles.espaco}>
                         <Text style={styles.tempo}>{minutos !== null ? `${minutos} min` : '—'}</Text>
@@ -131,6 +137,11 @@ export function ControlesViagem({
 const styles = themedStyles(() => StyleSheet.create({
     rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, gap: 10 },
     controlesFlutuantes: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 14, gap: 10 },
+    flutuantesPaisagem: { paddingHorizontal: 6, gap: 4, alignItems: 'center' },
+    colunaPaisagem: { flexDirection: 'row', gap: 6 },
+    zoomPaisagem: { flexDirection: 'row' },
+    divisorPaisagem: { width: StyleSheet.hairlineWidth, height: 'auto', marginHorizontal: 0, marginVertical: 8 },
+    painelPaisagem: { borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 6, paddingHorizontal: 8, gap: 4 },
     espaco: { flex: 1 },
     colunaMapa: { gap: 8 },
     zoom: { backgroundColor: theme.colors.map.surface, borderRadius: 15, overflow: 'hidden', elevation: 3 },

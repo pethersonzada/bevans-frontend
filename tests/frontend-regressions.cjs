@@ -1191,7 +1191,7 @@ function alertHarness() {
     const render = componentHarness('src/contexts/AppAlertContext.tsx', 'AppAlertProvider', {
         'expo-router': { useFocusEffect() {} },
         'react-native': {
-            StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Button',
+            StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Button', ScrollView: 'Scroll',
             AppState: { currentState: 'active', addEventListener: (_, callback) => { events.state = callback; return { remove() {} }; } },
             BackHandler: { addEventListener: (_, callback) => { events.back = callback; return { remove() {} }; } },
         },

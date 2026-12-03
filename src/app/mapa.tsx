@@ -15,6 +15,7 @@ import {
     StyleSheet,
     Text,
     TouchableOpacity,
+    useWindowDimensions,
     View,
 } from 'react-native';
 import { useAppAlert } from '../contexts/AppAlertContext';
@@ -42,6 +43,8 @@ import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { layoutNavegacao } from '../styles/layoutNavegacao';
 
 import { ControlesViagem } from '../components/mapa/ControlesViagem';
 import { PainelManobra } from '../components/mapa/PainelManobra';
@@ -74,12 +77,6 @@ const ESTILO_SETA_NAVEGACAO: NonNullable<
 const INTERVALO_QUADRO_MS = 32;
 const INTERVALO_CAMERA_MS = 100;
 
-const PADDING_CAMERA_NAVEGACAO = {
-    paddingTop: 400,
-    paddingBottom: 0,
-    paddingLeft: 0,
-    paddingRight: 0,
-};
 const ESPERA_RETORNO_CAMERA_MS = 1200;
 const DURACAO_RETORNO_CAMERA_MS = 2400;
 
@@ -176,6 +173,14 @@ export default function Mapa() {
 
     const { user } = useAuth();
 
+    const { width, height } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
+    const [alturaRodape, setAlturaRodape] = useState(0);
+    const layout = useMemo(() => layoutNavegacao(width, height, insets, alturaRodape),
+        [width, height, insets.top, insets.bottom, insets.left, insets.right, alturaRodape]);
+    const paddingCameraRef = useRef(layout.paddingCamera);
+    const assinaturaLayout = `${layout.paisagem}:${width}:${height}:${layout.inicioMapa}:${layout.paddingCamera.paddingTop}:${layout.paddingCamera.paddingBottom}`;
+    const ultimoLayoutRef = useRef(assinaturaLayout);
     const cameraRef = useRef<MapboxGL.Camera>(null);
 
     const [direcaoAtual, setDirecaoAtual] = useState<Sentido>(
@@ -371,7 +376,7 @@ export default function Mapa() {
         ultimoQuadroCameraRef.current = quadro.heading === null && anterior?.heading != null ? { ...quadro, heading: anterior.heading } : quadro;
         cameraRef.current.setCamera({
             centerCoordinate: [quadro.posicao.longitude, quadro.posicao.latitude],
-            padding: PADDING_CAMERA_NAVEGACAO,
+            padding: paddingCameraRef.current,
             heading: quadro.heading ?? anterior?.heading ?? 0,
             ...(recentralizar ? { zoomLevel: zoomNavegacaoRef.current } : {}),
             pitch: 65,
@@ -1427,7 +1432,18 @@ export default function Mapa() {
         const ponto = quadroVisualRef.current?.posicao ?? garagem;
         return ponto ? [ponto.longitude, ponto.latitude] : undefined;
     }, [garagem, temPosicao]);
-    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, padding: PADDING_CAMERA_NAVEGACAO, centerCoordinate: centroInicialCamera }), [centroInicialCamera]);
+    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, padding: layout.paddingCamera, centerCoordinate: centroInicialCamera }), [centroInicialCamera, layout.paddingCamera]);
+    useEffect(() => {
+        paddingCameraRef.current = layout.paddingCamera;
+        if (ultimoLayoutRef.current === assinaturaLayout) return;
+        ultimoLayoutRef.current = assinaturaLayout;
+        // A mudança é visual; GPS, snapshot e MapView continuam ativos.
+        if (quadroVisualRef.current && acompanhamentoCameraRef.current) {
+            seguirCamera(quadroVisualRef.current, true, true, 0);
+        } else if (acompanhamentoCameraRef.current) {
+            cameraRef.current?.setCamera({ padding: layout.paddingCamera, animationDuration: 0 });
+        }
+    }, [assinaturaLayout, layout.paddingCamera]);
     const indiceProximaParada = paradasRef.current[0]?.indiceRota ?? -1;
     const limiteVisual = indiceProximaParada >= 0 ? indiceProximaParada : indiceParadaVisualRef.current;
     const rotaFuturaGeoJSON = useMemo(() => linhaNavegacao(
@@ -1476,7 +1492,7 @@ export default function Mapa() {
 
     if (!temPosicao && (!garagem || !destino || aquisicaoGps === 'denied' || aquisicaoGps === 'blocked')) {
         return (
-            <View style={styles.loadingContainer}>
+            <ScrollView style={styles.falhaNavegacao} contentContainerStyle={[styles.falhaConteudo, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
                 <AsyncState appearance="map" title="Navegação indisponível" message={erroGps || erroNavegacao || erroRede || 'Não foi possível carregar a origem e o destino da rota.'}
                     onRetry={() => {
                         if (deveAbrirConfiguracoes) abrirConfiguracoesGps();
@@ -1506,7 +1522,7 @@ export default function Mapa() {
                     onPress={() => router.replace('/(tabs)/home')}>
                     <Text style={{ color: theme.colors.map.text }}>Voltar ao início</Text>
                 </TouchableOpacity>
-            </View>
+            </ScrollView>
         );
     }
 
@@ -1567,6 +1583,7 @@ export default function Mapa() {
             />
 
             <PainelManobra
+                larguraPaisagem={layout.paisagem ? layout.larguraPainel : undefined}
                 onBack={() => router.replace('/(tabs)/home')}
                 online={online}
                 direcaoAtual={direcaoAtual}
@@ -1634,12 +1651,16 @@ export default function Mapa() {
 
             <Modal
                 visible={painelAberto}
+                supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}
                 transparent
                 animationType="fade"
                 onRequestClose={() => setPainelAberto(false)}
             >
-                <View style={styles.detalhesOverlay}>
-                    <View style={styles.detalhesCard}>
+                <View style={[styles.detalhesOverlay, layout.paisagem && {
+                    paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8,
+                    paddingLeft: insets.left + 12, paddingRight: insets.right + 12,
+                }]}>
+                    <View style={[styles.detalhesCard, layout.paisagem && styles.detalhesPaisagem]}>
                         <View style={styles.detalhesCabecalho}>
                             <Text style={styles.detalhesTitulo}>
                                 Detalhes da parada
@@ -1731,7 +1752,7 @@ export default function Mapa() {
 
             <MapboxGL.MapView
                 scaleBarEnabled={false}
-                style={styles.mapa}
+                style={[styles.mapa, layout.paisagem && { marginLeft: layout.inicioMapa, marginRight: insets.right }]}
                 styleJSON={mapaEscuro ? ESTILO_NAVEGACAO_ESCURO : ESTILO_NAVEGACAO_CLARO}
                 logoEnabled={false}
                 attributionEnabled={false}
@@ -1872,6 +1893,8 @@ export default function Mapa() {
                 </MapboxGL.ShapeSource>
             </MapboxGL.MapView>
             {viagemAtiva && execucaoRef.current && <ControlesViagem
+                inicioPaisagem={layout.paisagem ? layout.inicioMapa : undefined}
+                onMedirPainel={layout.paisagem ? setAlturaRodape : undefined}
                 velocidadeAtual={velocidadeAtual}
                 acaoPrincipal={acaoParadaRodape}
                 onConfigurarParada={
@@ -1921,6 +1944,9 @@ const styles = themedStyles(() => StyleSheet.create({
         flex: 1,
     },
 
+    falhaNavegacao: { flex: 1, backgroundColor: theme.colors.map.background },
+    falhaConteudo: { flexGrow: 1, justifyContent: 'center', gap: 8 },
+    detalhesPaisagem: { alignSelf: 'center', width: '100%', maxWidth: 560, maxHeight: '100%' },
     loadingContainer: {
         flex: 1,
         backgroundColor: theme.colors.map.background,
