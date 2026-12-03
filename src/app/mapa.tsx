@@ -176,11 +176,20 @@ export default function Mapa() {
 
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
-    const [alturaRodape, setAlturaRodape] = useState(0);
-    const layout = useMemo(() => layoutNavegacao(width, height, insets, alturaRodape),
-        [width, height, insets.top, insets.bottom, insets.left, insets.right, alturaRodape]);
+    const chaveJanela = `${width}:${height}:${insets.top}:${insets.bottom}:${insets.left}:${insets.right}`;
+    const [rodapeMedido, setRodapeMedido] = useState({ chave: '', altura: 0 });
+    const [cabecalhoMedido, setCabecalhoMedido] = useState({ chave: '', altura: 0 });
+    const alturaRodape = rodapeMedido.chave === chaveJanela ? rodapeMedido.altura : 0;
+    const alturaCabecalho = cabecalhoMedido.chave === chaveJanela ? cabecalhoMedido.altura : 0;
+    const layout = useMemo(() => layoutNavegacao(width, height, insets, alturaRodape, alturaCabecalho),
+        [width, height, insets.top, insets.bottom, insets.left, insets.right, alturaRodape, alturaCabecalho]);
+    const medirRodape = useCallback((altura: number) => setRodapeMedido(anterior =>
+        anterior.chave === chaveJanela && anterior.altura === altura ? anterior : { chave: chaveJanela, altura }), [chaveJanela]);
+    const medirCabecalho = useCallback((altura: number) => setCabecalhoMedido(anterior =>
+        anterior.chave === chaveJanela && anterior.altura === altura ? anterior : { chave: chaveJanela, altura }), [chaveJanela]);
     const paddingCameraRef = useRef(layout.paddingCamera);
-    const assinaturaLayout = `${layout.paisagem}:${width}:${height}:${layout.inicioMapa}:${layout.paddingCamera.paddingTop}:${layout.paddingCamera.paddingBottom}`;
+    const pitchCameraRef = useRef(layout.pitch);
+    const assinaturaLayout = `${chaveJanela}:${layout.inicioMapa}:${layout.pitch}:${JSON.stringify(layout.paddingCamera)}`;
     const ultimoLayoutRef = useRef(assinaturaLayout);
     const cameraRef = useRef<MapboxGL.Camera>(null);
 
@@ -381,7 +390,7 @@ export default function Mapa() {
             padding: paddingCameraRef.current,
             heading: quadro.heading ?? anterior?.heading ?? 0,
             ...(recentralizar ? { zoomLevel: zoomNavegacaoRef.current } : {}),
-            pitch: 65,
+            pitch: pitchCameraRef.current,
             animationMode: recentralizar ? 'easeTo' : 'linearTo',
             animationDuration: recentralizar ? duracaoRetorno : INTERVALO_CAMERA_MS + 20,
         });
@@ -1434,18 +1443,20 @@ export default function Mapa() {
         const ponto = quadroVisualRef.current?.posicao ?? garagem;
         return ponto ? [ponto.longitude, ponto.latitude] : undefined;
     }, [garagem, temPosicao]);
-    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: 65, padding: layout.paddingCamera, centerCoordinate: centroInicialCamera }), [centroInicialCamera, layout.paddingCamera]);
-    useEffect(() => {
+    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: layout.pitch, padding: layout.paddingCamera, centerCoordinate: centroInicialCamera }), [centroInicialCamera, layout.pitch, layout.paddingCamera]);
+    function enquadrarJanelaAtual() {
         paddingCameraRef.current = layout.paddingCamera;
+        pitchCameraRef.current = layout.pitch;
+        if (!acompanhamentoCameraRef.current) return;
+        if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true, 0);
+        else cameraRef.current?.setCamera({ padding: layout.paddingCamera, pitch: layout.pitch, animationDuration: 0 });
+    }
+    useEffect(() => {
         if (ultimoLayoutRef.current === assinaturaLayout) return;
         ultimoLayoutRef.current = assinaturaLayout;
-        // A mudança é visual; GPS, snapshot e MapView continuam ativos.
-        if (quadroVisualRef.current && acompanhamentoCameraRef.current) {
-            seguirCamera(quadroVisualRef.current, true, true, 0);
-        } else if (acompanhamentoCameraRef.current) {
-            cameraRef.current?.setCamera({ padding: layout.paddingCamera, animationDuration: 0 });
-        }
-    }, [assinaturaLayout, layout.paddingCamera]);
+        // Reenquadra sem remontar o mapa, interromper o GPS ou pedir nova rota.
+        enquadrarJanelaAtual();
+    }, [assinaturaLayout]);
     const indiceProximaParada = paradasRef.current[0]?.indiceRota ?? -1;
     const limiteVisual = indiceProximaParada >= 0 ? indiceProximaParada : indiceParadaVisualRef.current;
     const rotaFuturaGeoJSON = useMemo(() => linhaNavegacao(
@@ -1585,7 +1596,9 @@ export default function Mapa() {
             />
 
             <PainelManobra
-                larguraPaisagem={layout.paisagem ? layout.larguraPainel : undefined}
+                layoutPainel={layout.painel}
+                paisagem={layout.paisagem}
+                onMedirPainel={medirCabecalho}
                 onBack={() => router.replace('/(tabs)/home')}
                 online={online}
                 direcaoAtual={direcaoAtual}
@@ -1779,7 +1792,8 @@ export default function Mapa() {
 
             <MapboxGL.MapView
                 scaleBarEnabled={false}
-                style={[styles.mapa, layout.paisagem && { marginLeft: layout.inicioMapa, marginRight: insets.right }]}
+                style={[styles.mapa, { marginLeft: layout.inicioMapa, marginRight: layout.fimMapa }]}
+                onLayout={enquadrarJanelaAtual}
                 styleJSON={mapaEscuro ? ESTILO_NAVEGACAO_ESCURO : ESTILO_NAVEGACAO_CLARO}
                 logoEnabled={false}
                 attributionEnabled={false}
@@ -1921,7 +1935,7 @@ export default function Mapa() {
             </MapboxGL.MapView>
             {viagemAtiva && execucaoRef.current && <ControlesViagem
                 inicioPaisagem={layout.paisagem ? layout.inicioMapa : undefined}
-                onMedirPainel={layout.paisagem ? setAlturaRodape : undefined}
+                onMedirPainel={medirRodape}
                 velocidadeAtual={velocidadeAtual}
                 acaoPrincipal={acaoParadaRodape}
                 onConfigurarParada={

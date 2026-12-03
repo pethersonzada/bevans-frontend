@@ -4,8 +4,7 @@ A orientação nativa segue o sistema nas telas autenticadas de motorista. Login
 cadastro público e contas de passageiros continuam em retrato. O mapa de navegação
 mantém o layout criado na alteração anterior; não muda a sequência nem o GPS.
 
-- Abas: barra lateral em paisagem com largura suficiente; barra inferior compacta
-  em aparelhos menores.
+- Abas: barra inferior compacta em paisagem, com os quatro itens centralizados.
 - Home: conteúdo limitado à largura útil e janelas de turma/passageiros ajustadas
   aos recortes.
 - Controle da viagem: lista centralizada e indicadores que quebram linha,
@@ -33,3 +32,11 @@ Validação Android em aparelho físico, parado:
 
 A versão anterior já liberou a orientação na configuração Expo. Gerar novo APK
 para distribuir o frontend. Não requer atualização do servidor.
+
+## Ajuste após teste em Android
+A largura do painel de manobras é explícita em retrato e paisagem, e o conteúdo
+permanece dentro de uma área rolável. Medidas de cabeçalho e rodapé de uma janela
+anterior não são reutilizadas automaticamente em outra orientação. A câmera usa
+as áreas livres e recortes atuais e reenquadra após o layout nativo do mapa, com
+inclinação menor em paisagem. Validar as duas rotações com a van parada e verificar
+que GPS, viagem e rota permanecem ativos.
