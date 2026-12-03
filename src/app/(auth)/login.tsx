@@ -14,6 +14,7 @@ import {
     Text,
     TouchableOpacity,
     View,
+    useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,6 +33,8 @@ export default function Login() {
     const Alert = useAppAlert();
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { width, height } = useWindowDimensions();
+    const lateral = width >= 580 && width > height;
     const { signIn } = useAuth();
 
     const [email, setEmail] = useState('');
@@ -104,20 +107,21 @@ export default function Login() {
 
     return (
         <KeyboardAvoidingView 
-            style={globalStyles.container} 
+            style={[globalStyles.container, { padding: 0 }]} 
             behavior="padding"
         >
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
             
             <ScrollView 
-                contentContainerStyle={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]} 
+                contentContainerStyle={[styles.content, { paddingTop: insets.top + (lateral ? 8 : 20), paddingBottom: insets.bottom + (lateral ? 8 : 20), paddingHorizontal: Math.max(insets.left, insets.right) + 16 }]} 
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 style={{ flex: 1 }}
                 bounces={false}
             >
-                <View style={styles.headerArea}>
+                <View style={[styles.loginLayout, lateral && styles.loginLateral]}>
+                <View style={[styles.headerArea, lateral && styles.headerLateral]}>
                     <View style={styles.logoContainer}>
                         <Image
                             accessible
@@ -125,18 +129,20 @@ export default function Login() {
                             source={darkMode
                                 ? require('../../../assets/images/vetor-com-nome-tema-escuro.png')
                                 : require('../../../assets/images/logo-app-sem-fundo-sem-titulo-claro.png')}
-                            style={styles.logoImage}
+                            style={[styles.logoImage, lateral && { maxWidth: 160 }]}
                         />
                     </View>
 
-                    <Text style={styles.title}>Bem-vindo de volta!</Text>
+                    <Text style={[styles.title, lateral && { fontSize: 23 }]}>Bem-vindo de volta!</Text>
                     <Text style={styles.subtitle}>Entre com seus dados para continuar.</Text>
                 </View>
 
-                <View style={styles.formCard}>
+                <View style={[styles.formColumn, lateral && styles.formLateral]}>
+                <View style={[styles.formCard, lateral && { padding: 16 }]}>
                     {exclusao==='pendente'&&<Text style={{ color: theme.colors.text }} accessibilityLiveRegion="polite">Solicitação de exclusão registrada. A exclusão da identidade de acesso ainda está pendente de processamento.</Text>}
                     <FormFeedback message={erroFormulario} />
                     <FormLogin 
+                        compact={lateral}
                         email={email} 
                         setEmail={setEmail} 
                         senha={senha} 
@@ -148,7 +154,7 @@ export default function Login() {
                     />
                 </View>
 
-                <View style={styles.registerContainer}>
+                <View style={[styles.registerContainer, lateral && { marginTop: 10 }]}>
                     <Text style={styles.text}>Ainda não tem conta?</Text>
                     <View style={styles.row}>
                         <Text style={styles.text}>Cadastre-se como</Text>
@@ -167,6 +173,8 @@ export default function Login() {
                         </TouchableOpacity>
                     </View>
                 </View>
+                </View>
+                </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -178,6 +186,11 @@ const styles = themedStyles(() => StyleSheet.create({
         justifyContent: 'center',
         paddingHorizontal: theme.spacing.lg,
     },
+    loginLayout: { width: '100%', maxWidth: theme.layout.formMaxWidth, alignSelf: 'center' },
+    loginLateral: { maxWidth: 720, flexDirection: 'row', alignItems: 'center', gap: 20 },
+    headerLateral: { flex: 1, minWidth: 0, marginBottom: 0 },
+    formColumn: { width: '100%', maxWidth: theme.layout.formMaxWidth },
+    formLateral: { flex: 1.4, minWidth: 0, width: 'auto' },
     headerArea: {
         alignItems: 'center',
         marginBottom: theme.spacing.xl,
@@ -229,6 +242,8 @@ const styles = themedStyles(() => StyleSheet.create({
     },
     row: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
         alignItems: 'center',
         gap: 6,
     },

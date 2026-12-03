@@ -43,6 +43,8 @@ export const theme = {
     },
   },
 
+  layout: { contentMaxWidth: 600, formMaxWidth: 440 },
+
   spacing: {
     xs: 4,
     sm: 8,

@@ -354,6 +354,7 @@ const styles = themedStyles(() => StyleSheet.create({
         flex: 1,
     },
     content: {
+        width: '100%', maxWidth: theme.layout.formMaxWidth + 48, alignSelf: 'center',
         paddingHorizontal: theme.spacing.lg + 4,
     },
     backButton: {
