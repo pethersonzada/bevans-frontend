@@ -512,7 +512,7 @@ const styles = themedStyles(() => StyleSheet.create({
         flex: 1,
     },
     scrollContent: {
-        width: '100%', maxWidth: theme.layout.contentMaxWidth, alignSelf: 'center',
+        width: '100%', maxWidth: (theme.layout?.contentMaxWidth ?? 600), alignSelf: 'center',
         padding: 20,
         paddingBottom: 24,
         gap: 14,

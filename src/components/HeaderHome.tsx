@@ -17,7 +17,7 @@ export function HeaderHome({ nome }: { nome: string }) {
         paddingTop: insets.top + theme.spacing.md,
         paddingHorizontal: margem,
     }]}>
-        <View style={[styles.headerContent, { maxWidth: theme.layout.contentMaxWidth - margem * 2 }]}>
+        <View style={[styles.headerContent, { maxWidth: (theme.layout?.contentMaxWidth ?? 600) - margem * 2 }]}>
         <View style={styles.textGroup}>
             <Text style={styles.dateText}>{agora.toLocaleDateString('pt-BR', { weekday: 'short', month: 'short', day: 'numeric' })}</Text>
             <Text accessibilityRole="header" style={styles.welcome}>Olá, {nome.trim() || 'Boas-vindas'}</Text>
