@@ -73,7 +73,7 @@ function logoutHarness() {
     let back, appState;
     const render = componentHarness('src/components/LogoutConfirmation.tsx', 'LogoutConfirmation', {
         './FormFeedback': { FormFeedback: 'FormFeedback' },
-        'react-native': {
+        'react-native': { ScrollView: 'Scroll',
             StyleSheet: { create: value => value }, Text: 'Text', View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner',
             Alert: { alert: () => assert.fail('Logout must not call Android native Alert') },
             BackHandler: { addEventListener: (_, callback) => { back = callback; return { remove() {} }; } },
@@ -1320,7 +1320,7 @@ function addressMapHarness(changes, saved = true) {
             if (saved) assert.fail('saved location must not request GPS');
             throw Error('GPS desligado');
         } },
-        'react-native': { StyleSheet: { create: value => value }, Text: 'Text', TextInput:'Input', View: 'View',
+        'react-native': { ScrollView: 'Scroll', StyleSheet: { create: value => value }, Text: 'Text', TextInput:'Input', View: 'View',
             TouchableOpacity: 'Button', ActivityIndicator: 'Spinner' },
         './EnderecoSearchInput': { __esModule: true, default: 'Search' },
         './MapMarker': { __esModule: true, default: 'Marker' },
