@@ -1,4 +1,5 @@
 import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fixRadarMaisRecente, type RadarFix } from '../services/radarVisual';
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
@@ -44,6 +45,7 @@ interface Coordenadas {
 
 export default function HomePassageiro() {
     const darkMode = useThemeRevision() === 'dark';
+    const insets = useSafeAreaInsets();
     const Alert = useAppAlert();
     const { user } = useAuth();
     const router = useRouter();
@@ -360,7 +362,7 @@ export default function HomePassageiro() {
 
             <HeaderHome nome={user.nome} />
 
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}
+            <ScrollView contentContainerStyle={[styles.scrollContent, { paddingHorizontal: Math.max(insets.left, insets.right, 20) }]} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}>
                 {erroCarga && <AsyncState message={erroCarga} onRetry={refresh} />}
                 {turmasPassageiro.length > 0 && (
