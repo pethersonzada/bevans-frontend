@@ -202,7 +202,7 @@ export default function Perfil() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[
                     styles.scrollContent,
-                    {width: '100%', maxWidth:theme.layout.contentMaxWidth, alignSelf:'center', gap:20},
+                    {width: '100%', maxWidth:(theme.layout?.contentMaxWidth ?? 600), alignSelf:'center', gap:20},
                     { paddingTop: insets.top + theme.spacing.md, paddingBottom: insets.bottom + theme.spacing.xl, paddingHorizontal: Math.max(insets.left, insets.right) },
                 ]}
             >
