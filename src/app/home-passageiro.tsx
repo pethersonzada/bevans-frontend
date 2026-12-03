@@ -32,6 +32,7 @@ import { theme } from '../styles/theme';
 
 import { MapaRadarPassageiro } from '../components/passageiro/MapaRadarPassageiro';
 import { PresencaTurma } from '../components/passageiro/PresencaTurma';
+import { AlteracaoViagemAtiva } from '../components/passageiro/AlteracaoViagemAtiva';
 import type { ConfirmacaoPresenca } from '../types/presenca';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -470,6 +471,10 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
+                        {statusViagem === 'ATIVA' && viagemAtivaRef.current !== null && (
+                            <AlteracaoViagemAtiva key={`alteracao:${turmaSelecionadaId}:${viagemAtivaRef.current}`}
+                                viagemId={viagemAtivaRef.current} enderecos={enderecos} />
+                        )}
                         <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
@@ -477,7 +482,7 @@ export default function HomePassageiro() {
                             enderecos={enderecos}
                             salvando={salvandoPresenca}
                             bloqueio={statusViagem === 'INATIVA' ? undefined : statusViagem === 'ATIVA'
-                                ? 'A viagem está em andamento. Você poderá alterar a presença após o encerramento.'
+                                ? 'A confirmação diária está protegida durante a viagem. Para alterar o sentido em andamento, use o pedido acima, quando disponível.'
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />
