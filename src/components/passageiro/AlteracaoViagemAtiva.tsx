@@ -1,13 +1,14 @@
 import { useEffect,useRef,useState } from 'react';
 import { Text,View } from 'react-native';
 import { useRemoteResource } from '../../hooks/useRemoteResource';
-import { cancelarAlteracao,consultarMinhaAlteracao,solicitarAlteracao } from '../../services/alteracaoViagem';
+import { cancelarAlteracao,consultarMinhaAlteracao,planejarVoltaDuranteIda,solicitarAlteracao } from '../../services/alteracaoViagem';
 import type { EnderecoPresenca } from '../../types/presenca';
 import { ActionButton,Choice,Notice,Section,ui } from '../ui/Primitives';
 import { errorMessage } from '../../config/api';
 
 export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;enderecos:EnderecoPresenca[]}){
     const resource=useRemoteResource(`alteracao-minha:${viagemId}`,signal=>consultarMinhaAlteracao(viagemId,signal),10000);
+    const [volta,setVolta]=useState<number|null>(null);
     const [endereco,setEndereco]=useState<number|null>(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
     const pending=useRef(false),mounted=useRef(true);
     useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -15,12 +16,12 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
     const executar=async(action:()=>Promise<unknown>,mensagem:string)=>{
         if(pending.current)return;
         pending.current=true;setBusy(true);setFeedback('');
-        try{await action();if(mounted.current){setFeedback(mensagem);setEndereco(null);}}
+        try{await action();if(mounted.current){setFeedback(mensagem);setEndereco(null);setVolta(null);}}
         catch(e){if(mounted.current)setFeedback(errorMessage(e));}
         finally{pending.current=false;if(mounted.current){setBusy(false);resource.reload();}}
     };
     if(!data&&!resource.error&&!feedback)return null;
-    if(data&&!data.habilitada&&!pedido&&!feedback)return <Notice>{data.motivo||'Alteração indisponível nesta viagem.'}</Notice>;
+    if(data&&!data.habilitada&&!data.podePlanejarVolta&&!pedido&&!feedback)return <Notice>{data.motivo||'Alteração indisponível nesta viagem.'}</Notice>;
     return <Section title="Alterar viagem em andamento" description="O motorista precisa aprovar o pedido antes de mudar o roteiro.">
         {!!resource.error&&<><Notice>{resource.error}</Notice><ActionButton title="Atualizar pedido" onPress={resource.reload}/></>}
         {!!feedback&&<Text accessibilityLiveRegion="polite" style={ui.body}>{feedback}</Text>}
@@ -43,5 +44,15 @@ export function AlteracaoViagemAtiva({viagemId,enderecos}:{viagemId:number;ender
                 onPress={()=>{if(endereco!==null)void executar(()=>solicitarAlteracao(viagemId,endereco),'Pedido enviado. Aguarde a decisão do motorista.');}}/>
         </>}
         {data&&!data.habilitada&&!!data.motivo&&<Notice>{data.motivo}</Notice>}
+        {data?.podePlanejarVolta&&<View style={{gap:10}}>
+            <Text accessibilityRole="header" style={ui.label}>Planejar a volta</Text>
+            <Notice>A volta ainda não começou. Você pode confirmar ou mudar o endereço de desembarque sem alterar a ida.</Notice>
+            {data.enderecoVoltaPlanejadoId!=null&&<Text style={ui.body}>Volta confirmada: {enderecos.find(e=>e.id===data.enderecoVoltaPlanejadoId)?.apelido||enderecos.find(e=>e.id===data.enderecoVoltaPlanejadoId)?.rua||'Endereço cadastrado'}</Text>}
+            {enderecos.map(e=><Choice key={e.id} label={e.apelido||e.rua||'Endereço cadastrado'}
+                description={[e.rua,e.numero,e.bairro].filter(Boolean).join(' · ')}
+                selected={(volta??data.enderecoVoltaPlanejadoId)===e.id} disabled={busy} onPress={()=>setVolta(e.id)}/>)}
+            <ActionButton title="Confirmar volta" variant="primary" busy={busy} disabled={volta===null||volta===data.enderecoVoltaPlanejadoId||!!resource.error}
+                onPress={()=>{if(volta!==null)void executar(()=>planejarVoltaDuranteIda(viagemId,volta),'Volta confirmada. O roteiro da ida permanece igual.');}}/>
+        </View>}
     </Section>;
 }

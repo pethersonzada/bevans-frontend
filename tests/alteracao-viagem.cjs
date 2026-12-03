@@ -1,6 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {load}=require('./helpers/roteiro.cjs');
-const {harness,nodes}=require('./helpers/mapa.cjs');
 const servicePath='src/services/alteracaoViagem.ts';
 const pedido={id:8,nome:'Pessoa teste',enderecoId:2,enderecoNome:'Casa',estado:'PENDENTE',criadaEm:'2026-12-01',novoPassageiro:true};
 test('pedido de alteração usa execução e endereço explícitos; não grava presença diretamente',async()=>{
@@ -19,4 +18,12 @@ test('API antiga ou resposta divergente não assume aprovação',async()=>{
  assert.equal(await load(servicePath,mocks).consultarMinhaAlteracao(42),null);
  mocks['../config/api'].apiRequest=async()=>({...pedido,estado:'APROVADA'});
  await assert.rejects(load(servicePath,mocks).solicitarAlteracao(42,2),/corresponde/);
+});
+
+test('planejamento da volta usa endpoint separado e confere confirmação oficial',async()=>{
+ const calls=[];
+ const s=load(servicePath,{'./catalogo':{recursoId:Number},'../config/api':{apiRequest:async(path,opts)=>{calls.push({path,opts});return opts.method==='PUT'?null:{habilitada:false,sentido:'IDA',podePlanejarVolta:true,enderecoVoltaPlanejadoId:2};}}});
+ await s.planejarVoltaDuranteIda(42,2);
+ assert.equal(calls[0].path,'/operacoes/VIAGEM/42/minha/planejar-volta');assert.deepEqual(JSON.parse(calls[0].opts.body),{enderecoId:2});
+ assert.equal(calls[1].path,'/operacoes/VIAGEM/42/minha/alteracao');
 });

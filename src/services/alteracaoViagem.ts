@@ -3,7 +3,7 @@ import { recursoId } from './catalogo';
 
 export type PedidoAlteracao = { id:number; nome:string; enderecoId:number; enderecoNome:string;
     estado:'PENDENTE'|'APROVADA'|'RECUSADA'|'CANCELADA'; criadaEm:string; novoPassageiro:boolean };
-export type MinhaAlteracao = { habilitada:boolean; sentido:'IDA'|'VOLTA'; motivo:string|null; solicitacao:PedidoAlteracao|null };
+export type MinhaAlteracao = { habilitada:boolean; sentido:'IDA'|'VOLTA'; motivo:string|null; solicitacao:PedidoAlteracao|null; podePlanejarVolta?:boolean; enderecoVoltaPlanejadoId?:number|null };
 
 const base=(viagem:number|string)=>`/operacoes/VIAGEM/${recursoId(viagem)}`;
 function validarPedido(p:PedidoAlteracao|null):PedidoAlteracao {
@@ -37,4 +37,11 @@ export async function listarAlteracoes(viagem:number,signal?:AbortSignal){
 }
 export async function decidirAlteracao(viagem:number,id:number,aprovar:boolean){
     await apiRequest(`${base(viagem)}/alteracoes/${recursoId(id)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({aprovar})});
+}
+
+export async function planejarVoltaDuranteIda(viagem:number,enderecoId:number){
+    await apiRequest(`${base(viagem)}/minha/planejar-volta`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enderecoId:recursoId(enderecoId)})});
+    const saved=await consultarMinhaAlteracao(viagem);
+    if(!saved?.podePlanejarVolta||saved.enderecoVoltaPlanejadoId!==enderecoId)throw new Error('Não foi possível conferir a volta salva. Atualize sua confirmação.');
+    return saved;
 }

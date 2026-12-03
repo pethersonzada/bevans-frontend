@@ -856,7 +856,7 @@ export default function Mapa() {
             setParadasRestantes(0);
             execucaoRef.current = null;
             chegadaRef.current = null; setChegada(null);
-            setPainelOperacional(null); setFeedbackParada('');
+            setPainelOperacional(null); setFeedbackParada(''); setAlteracoesAbertas(false);
             setErroNavegacao(null);
             setManobraAtual(null);
             setEtaMinutos(null);
