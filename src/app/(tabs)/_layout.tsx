@@ -12,25 +12,34 @@ export default function TabLayout() {
     const { user } = useAuth();
     const { width, height } = useWindowDimensions();
     const paisagem = user.tipo === 'MOTORISTA' && width >= 500 && width > height;
-    const margemHorizontal = Math.max(insets.left, insets.right, Math.floor((width - 520) / 2));
+    // O conteúdo interno da barra lateral começa no topo. Reserve margens
+    // iguais na área segura para centralizar o grupo de quatro abas.
+    const alturaUtil = Math.max(0, height - insets.top - insets.bottom);
+    const alturaItem = Math.min(64, Math.floor(alturaUtil / 4));
+    const margemVertical = Math.max(0, (alturaUtil - alturaItem * 4) / 2);
 
     return (
         <Tabs backBehavior="history" screenOptions={{
             headerShown: false,
             tabBarActiveTintColor: theme.colors.primary,
             tabBarInactiveTintColor: theme.colors.textLight,
-            tabBarPosition: 'bottom',
-            tabBarVariant: 'uikit',
-            tabBarLabelPosition: paisagem ? 'beside-icon' : undefined,
+            tabBarPosition: paisagem ? 'left' : 'bottom',
+            tabBarVariant: paisagem ? 'material' : 'uikit',
+            tabBarLabelPosition: paisagem ? 'below-icon' : undefined,
             tabBarHideOnKeyboard: paisagem,
-            tabBarLabelStyle: paisagem ? { fontSize: 12 } : undefined,
+            tabBarLabelStyle: paisagem ? { fontSize: 11 } : undefined,
+            tabBarItemStyle: paisagem ? {
+                height: alturaItem, flex: 0, marginVertical: 0,
+            } : undefined,
             tabBarStyle: paisagem ? {
                 backgroundColor: theme.colors.surface,
-                borderTopWidth: 1,
-                borderTopColor: theme.colors.border,
-                height: 48 + insets.bottom,
-                paddingBottom: insets.bottom,
-                paddingHorizontal: margemHorizontal,
+                borderRightWidth: 1,
+                borderRightColor: theme.colors.border,
+                width: 112 + insets.left,
+                paddingStart: insets.left + 6,
+                paddingEnd: 6,
+                paddingTop: insets.top + margemVertical,
+                paddingBottom: insets.bottom + margemVertical,
             } : {
                 backgroundColor: theme.colors.surface,
                 borderTopWidth: 1,
