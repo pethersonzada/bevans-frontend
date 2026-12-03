@@ -84,7 +84,7 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
                             </View>}
                             {data.habilitada && !pendente && opcao(data.podeCancelarPresenca ? 'Mudar endereço da ' + sentido : 'Confirmar ou mudar a ' + sentido, 'Solicitar ao motorista', 'location-outline', 'atual')}
                             {data.podePlanejarVolta && opcao(data.enderecoVoltaPlanejadoId == null ? 'Confirmar volta' : 'Mudar endereço da volta', 'Atualizar a próxima viagem', 'arrow-back-outline', 'volta')}
-                            {data.podeCancelarPresenca && !pendente && opcao('Não vou mais na ' + sentido, 'Solicitar cancelamento', 'close-circle-outline', 'cancelar', true)}
+                            {data.podeCancelarPresenca && !pendente && <ActionButton title={'Cancelar presença na ' + sentido} variant="danger" icon="close-circle-outline" disabled={bloqueado} onPress={() => escolher('cancelar')}/>}
                             {!data.habilitada && !data.podePlanejarVolta && !pendente && <Text style={styles.caption}>{data.motivo || 'Alteração indisponível nesta viagem.'}</Text>}
                         </>}
                         {(etapa === 'atual' || etapa === 'volta') && <>
