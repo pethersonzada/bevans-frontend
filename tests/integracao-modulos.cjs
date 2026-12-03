@@ -13,15 +13,22 @@ test('four tabs preserve Home and Profile, with routes, excursions and Android h
     dimensoes={width:844,height:390};
     assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
     tipo='MOTORISTA';
-    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
-    assert.equal(m.default().props.screenOptions.tabBarVariant,'uikit');
-    assert.equal(m.default().props.screenOptions.tabBarStyle.paddingHorizontal,162);
-    assert.equal(m.default().props.screenOptions.tabBarLabelPosition,'beside-icon');
-    dimensoes={width:568,height:320};
-    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
-    assert.equal(m.default().props.screenOptions.tabBarStyle.height,72);
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
+    assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
+    assert.equal(m.default().props.screenOptions.tabBarLabelPosition,'below-icon');
+    for(const [width,height] of [[844,390],[568,320],[720,280],[1280,800]]){
+        dimensoes={width,height};
+        const opts=m.default().props.screenOptions;
+        assert.equal(opts.tabBarPosition,'left');
+        assert.equal(opts.tabBarItemStyle.marginVertical,0);
+        assert.equal(opts.tabBarItemStyle.flex,0);
+        assert.equal(opts.tabBarStyle.paddingTop,opts.tabBarStyle.paddingBottom-24);
+        assert.equal(opts.tabBarStyle.paddingTop+4*opts.tabBarItemStyle.height+opts.tabBarStyle.paddingBottom,height);
+    }
     dimensoes={width:390,height:844};
     assert.equal(m.default().props.screenOptions.tabBarStyle.height,84);
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
+    assert.equal(m.default().props.screenOptions.tabBarItemStyle,undefined);
 });
 test('catalogue combines filters using encoded parameters and rejects malformed pages',async()=>{
     let path;const m=load('src/services/catalogo.ts',{'../config/api':{apiRequest:async p=>{path=p;return {itens:[],pagina:2,totalPaginas:3,total:41};}}});

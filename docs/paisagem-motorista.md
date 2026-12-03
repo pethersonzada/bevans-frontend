@@ -4,7 +4,8 @@ A orientação nativa segue o sistema nas telas autenticadas de motorista. Login
 cadastro público e contas de passageiros continuam em retrato. O mapa de navegação
 mantém o layout criado na alteração anterior; não muda a sequência nem o GPS.
 
-- Abas: barra inferior compacta em paisagem, com os quatro itens centralizados.
+- Abas: barra lateral esquerda em paisagem, com os quatro itens centralizados
+  verticalmente na área segura; barra inferior em retrato.
 - Home: conteúdo limitado à largura útil e janelas de turma/passageiros ajustadas
   aos recortes.
 - Controle da viagem: lista centralizada e indicadores que quebram linha,
