@@ -11,7 +11,9 @@ test('four tabs preserve Home and Profile, with routes, excursions and Android h
     const m=load('src/app/(tabs)/_layout.tsx',{'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},'@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{Tabs},'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:24,left:0,right:0,top:0})},'react-native':{useWindowDimensions:()=>dimensoes},'../../contexts/AuthContext':{useAuth:()=>({user:{tipo}})},'../../styles/theme':{theme:{colors:{}}}});
     const tree=m.default();assert.equal(tree.props.backBehavior,'history');assert.deepEqual(Array.from(tree.props.children,c=>c.props.name),['home','rotas','excursoes','perfil']);assert.equal(tree.props.screenOptions.tabBarStyle.paddingBottom,24);
     dimensoes={width:844,height:390};
-    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
+    assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
+    assert.equal(m.default().props.screenOptions.tabBarStyle.paddingTop,m.default().props.screenOptions.tabBarStyle.paddingBottom-24);
     tipo='MOTORISTA';
     assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
     assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
