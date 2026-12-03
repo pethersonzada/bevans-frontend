@@ -48,8 +48,8 @@ export function ControlesViagem({
     const dicaEncerrar = desembarqueColetivo ? 'Confirme que todos desembarcaram. Quem ainda aguarda será registrado como não embarcou.' : undefined;
 
     return (
-        <View pointerEvents="box-none" style={[styles.rodape, paisagem && {
-            left: inicioPaisagem, right: insets.right, gap: 4,
+        <View pointerEvents="box-none" style={[styles.rodape, {
+            left: inicioPaisagem ?? 0, right: paisagem ? insets.right : 0, gap: paisagem ? 4 : 10,
         }]}>
             <View pointerEvents="box-none" style={[styles.controlesFlutuantes, paisagem && styles.flutuantesPaisagem]}>
                 {typeof velocidadeAtual === 'number' && Number.isFinite(velocidadeAtual) && (

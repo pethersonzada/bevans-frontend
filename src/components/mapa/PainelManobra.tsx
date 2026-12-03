@@ -4,7 +4,7 @@ import { theme } from '../../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { PainelNavegacaoLayout } from '../../styles/layoutNavegacao';
 
 type Manobra = { instrucao: string; tipo: string };
 
@@ -17,7 +17,9 @@ type PainelManobraProps = {
     direcaoAtual?: string;
     horarioAtual?: string;
     children?: ReactNode;
-    larguraPaisagem?: number;
+    layoutPainel: PainelNavegacaoLayout;
+    paisagem: boolean;
+    onMedirPainel?: (altura: number) => void;
 };
 
 function iconePorManobra(tipo: string): keyof typeof Ionicons.glyphMap {
@@ -29,30 +31,26 @@ function iconePorManobra(tipo: string): keyof typeof Ionicons.glyphMap {
 }
 
 export function PainelManobra({
-    manobraAtual, mensagemSemManobra = 'Calculando rota…', onBack, online = true, direcaoAtual, children, larguraPaisagem,
+    manobraAtual, mensagemSemManobra = 'Calculando rota…', onBack, online = true, direcaoAtual, children, layoutPainel, paisagem, onMedirPainel,
 }: PainelManobraProps) {
     useThemeRevision();
-    const insets = useSafeAreaInsets();
     const sentido = direcaoAtual?.toLowerCase() === 'volta' ? 'Viagem de volta' : 'Viagem de ida';
 
-    const paisagem = larguraPaisagem !== undefined;
     const corpo = <>
         <View style={styles.manobra}>
             <View style={styles.icone}>
                 <Ionicons name={manobraAtual ? iconePorManobra(manobraAtual.tipo) : 'navigate-outline'}
                     size={30} color={theme.colors.map.text} />
             </View>
-            <Text style={styles.instrucao} numberOfLines={paisagem ? 4 : 3}>
+            <Text style={styles.instrucao} numberOfLines={4}>
                 {manobraAtual?.instrucao || mensagemSemManobra}
             </Text>
         </View>
         {children ? <View style={styles.detalhes}>{children}</View> : null}
     </>;
     return (
-        <View style={[styles.painel, { top: insets.top + 8 }, paisagem && {
-            left: insets.left + 6, right: undefined, width: larguraPaisagem,
-            bottom: insets.bottom + 8, paddingHorizontal: 10,
-        }]}>
+        <View style={[styles.painel, layoutPainel]}
+            onLayout={onMedirPainel ? event => onMedirPainel(Math.ceil(event.nativeEvent.layout.height)) : undefined}>
             <View style={styles.cabecalho}>
                 {onBack && (
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar ao início"
@@ -66,14 +64,15 @@ export function PainelManobra({
                     {!online && <Text style={styles.offline}>Sem conexão</Text>}
                 </View>
             </View>
-            {paisagem ? <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 6 }}>{corpo}</ScrollView> : corpo}
+            <ScrollView style={{ flexGrow: paisagem ? 1 : 0, flexShrink: 1 }} nestedScrollEnabled
+                showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 6 }}>{corpo}</ScrollView>
         </View>
     );
 }
 
 const styles = themedStyles(() => StyleSheet.create({
     painel: {
-        position: 'absolute', left: 12, right: 12, zIndex: 30,
+        position: 'absolute', zIndex: 30, overflow: 'hidden',
         backgroundColor: theme.colors.map.surface, borderRadius: 18,
         paddingHorizontal: 12, paddingTop: 0, paddingBottom: 6,
         elevation: 2, shadowColor: '#000000', shadowOpacity: 0.12,

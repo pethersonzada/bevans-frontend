@@ -13,8 +13,10 @@ test('four tabs preserve Home and Profile, with routes, excursions and Android h
     dimensoes={width:844,height:390};
     assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
     tipo='MOTORISTA';
-    assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
-    assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
+    assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
+    assert.equal(m.default().props.screenOptions.tabBarVariant,'uikit');
+    assert.equal(m.default().props.screenOptions.tabBarStyle.paddingHorizontal,162);
+    assert.equal(m.default().props.screenOptions.tabBarLabelPosition,'beside-icon');
     dimensoes={width:568,height:320};
     assert.equal(m.default().props.screenOptions.tabBarPosition,'bottom');
     assert.equal(m.default().props.screenOptions.tabBarStyle.height,72);

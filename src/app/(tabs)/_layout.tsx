@@ -12,28 +12,25 @@ export default function TabLayout() {
     const { user } = useAuth();
     const { width, height } = useWindowDimensions();
     const paisagem = user.tipo === 'MOTORISTA' && width >= 500 && width > height;
-    const lateral = paisagem && width >= 640 && height >= 280;
+    const margemHorizontal = Math.max(insets.left, insets.right, Math.floor((width - 520) / 2));
 
     return (
         <Tabs backBehavior="history" screenOptions={{
             headerShown: false,
             tabBarActiveTintColor: theme.colors.primary,
             tabBarInactiveTintColor: theme.colors.textLight,
-            tabBarPosition: lateral ? 'left' : 'bottom',
-            tabBarVariant: lateral ? 'material' : 'uikit',
-            tabBarLabelPosition: lateral ? 'below-icon' : paisagem ? 'beside-icon' : undefined,
+            tabBarPosition: 'bottom',
+            tabBarVariant: 'uikit',
+            tabBarLabelPosition: paisagem ? 'beside-icon' : undefined,
             tabBarHideOnKeyboard: paisagem,
-            tabBarStyle: lateral ? {
-                backgroundColor: theme.colors.surface,
-                borderRightWidth: 1,
-                borderRightColor: theme.colors.border,
-                width: 100 + insets.left,
-            } : paisagem ? {
+            tabBarLabelStyle: paisagem ? { fontSize: 12 } : undefined,
+            tabBarStyle: paisagem ? {
                 backgroundColor: theme.colors.surface,
                 borderTopWidth: 1,
                 borderTopColor: theme.colors.border,
                 height: 48 + insets.bottom,
                 paddingBottom: insets.bottom,
+                paddingHorizontal: margemHorizontal,
             } : {
                 backgroundColor: theme.colors.surface,
                 borderTopWidth: 1,
