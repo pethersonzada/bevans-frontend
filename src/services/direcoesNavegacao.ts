@@ -1,5 +1,5 @@
 import { distanciaMetros, projetarNoSegmento, type Coordenada, type LatLng } from './geometriaNavegacao';
-import { dividirPontosParaDirecoes, validarRespostaDirecoes } from './roteiroNavegacao';
+import { validarRespostaDirecoes } from './roteiroNavegacao';
 
 export type Manobra = {
     instrucao: string;
@@ -19,7 +19,7 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -34,6 +34,12 @@ export class ErroDirecoes extends Error {
             Servidor: 'Serviço de direções temporariamente indisponível.',
             RespostaInvalida: 'O Mapbox retornou uma geometria ou sequência de paradas incompleta.',
             Rede: 'Falha de conexão com o serviço de direções.',
+            EmCurso: 'Aguarde o intervalo de roteamento do servidor.',
+            SemGps: 'Aguardando uma posição GPS validada pelo servidor.',
+            Desativado: 'Roteamento viário indisponível. Continue com os pontos oficiais.',
+            ContadorIndisponivel: 'Roteamento temporariamente indisponível.',
+            TrechoLocal: 'Trecho fora do limite do gateway. Continue com as paradas oficiais.',
+            Revisao: 'Roteiro alterado. Atualize os pontos oficiais.',
             Orcamento: 'Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local.',
         };
         super(mensagens[codigo]);
@@ -63,105 +69,62 @@ function indiceSequencial(coordenadas: Coordenada[], alvo: Coordenada, inicio: n
     return melhor;
 }
 
-export async function buscarDirecoes(
-    pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes, registrar?: RegistrarTentativa,
-    antesEnviar?: () => boolean,
-): Promise<Direcoes> {
-    if (!token) throw new Error('Token do Mapbox ausente.');
-    const coordenadas: Coordenada[] = [], manobras: Manobra[] = [], indicesWaypoints: number[] = [];
-    const duracoes: Direcoes['duracoes'] = [];
-    for (const trecho of dividirPontosParaDirecoes(pontos)) {
-        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
-        const ultimo = coordenadas.at(-1);
-        const entrada = ultimo ? [{ longitude: ultimo[0], latitude: ultimo[1] }, ...trecho.slice(1)] : trecho;
-        const restricao = ultimo ? { rumo: null, precisao: 3, conexao: true } : origem;
-        const parte = await buscarTrecho(entrada, token, signal, restricao, registrar, antesEnviar);
-        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
-        const primeiro = parte.coordenadas[0];
-        if (ultimo && distanciaMetros(pontoCoordenada(ultimo), pontoCoordenada(primeiro)) > 2) {
-            throw new ErroDirecoes('RespostaInvalida');
-        }
-        const deslocamento = ultimo ? coordenadas.length - 1 : 0;
-        coordenadas.push(...parte.coordenadas.slice(ultimo ? 1 : 0));
-        indicesWaypoints.push(...parte.indicesWaypoints.slice(ultimo ? 1 : 0).map(indice => indice + deslocamento));
-        manobras.push(...parte.manobras.map(manobra => ({ ...manobra, indiceRota: manobra.indiceRota + deslocamento })));
-        duracoes.push(...parte.duracoes);
-    }
-    if (indicesWaypoints.length !== pontos.length) throw new Error('O roteiro dividido perdeu pontos obrigatórios.');
-    return { coordenadas, manobras, indicesWaypoints, duracoes };
-}
-
+export type PedidoGateway = { viagemId: number; revisao: number; inicio: number; fim: number; tentativa: 'RAIO' | 'PADRAO' };
+type Requisitar = (path: string, options: RequestInit & { timeoutMs?: number; affectsData?: boolean }) => Promise<Response>;
 type Step = { geometry?: { coordinates?: Coordenada[] }; maneuver?: {
     location?: Coordenada; instruction?: string; type?: string; modifier?: string;
 } };
 type Leg = { steps?: Step[]; duration?: number };
 
-async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes,
-    registrar?: RegistrarTentativa, antesEnviar?: () => boolean): Promise<Direcoes> {
-    const waypoints = pontos.map(p => `${p.longitude},${p.latitude}`).join(';');
-    const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${waypoints}` +
-        `?geometries=geojson&overview=full&steps=true&language=pt-BR&continue_straight=false&access_token=${encodeURIComponent(token)}`;
-    const etapas: { etapa: EtapaDirecoes; params: string; raio?: number }[] = [];
-    if (origem) {
-        const raio = origem.conexao ? 6 : Math.max(25, Math.min(100, Math.ceil(origem.precisao * 2.2)));
-        const radiuses = `&radiuses=${[raio, ...pontos.slice(1).map(() => 'unlimited')].join(';')}`;
-        if (origem.rumo != null && Number.isFinite(origem.rumo)) {
-            const bearing = ((Math.round(origem.rumo) % 360) + 360) % 360;
-            etapas.push({ etapa: 'rumo-e-raio', params: `${radiuses}&bearings=${bearing},60${';'.repeat(pontos.length - 1)}`, raio });
-        }
-        etapas.push({ etapa: 'raio', params: radiuses, raio });
+export function pedidoGateway(viagemId: number, revisao: number, indices: number[], tentativa: PedidoGateway['tentativa']): PedidoGateway {
+    if (!Number.isSafeInteger(viagemId) || viagemId <= 0 || !Number.isSafeInteger(revisao) || revisao < 0 ||
+        !indices.length || indices.some((n,i) => !Number.isSafeInteger(n) || n < 1 || (i > 0 && n !== indices[i-1]+1)))
+        throw new ErroDirecoes('TrechoLocal',15000);
+    // Não omite pontos nem tenta montar chunks concorrentes: servidor limita 24 destinos
+    // por envio e impõe cooldown persistente. Roteiro maior permanece local.
+    if(indices.length>24)throw new ErroDirecoes('TrechoLocal',15000);
+    return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa };
+}
+export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
+    registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
+    if(signal.aborted)throw new Error('Consulta cancelada.');
+    if(antesEnviar&&!antesEnviar())throw new ErroDirecoes('Orcamento');
+    const {viagemId,...body}=pedido;
+    const inicio=Date.now(), etapa=pedido.tentativa==='RAIO'?'raio':'padrao';
+    let resposta:Response;
+    try{
+        resposta=await requisitar(`/viagens/${viagemId}/directions`,{method:'POST',signal,timeoutMs:15000,affectsData:false,
+            headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
+    }catch{
+        registrar?.({etapa,codigo:signal.aborted?'Cancelada':'Rede',ms:Date.now()-inicio});
+        if(signal.aborted)throw new Error('Consulta cancelada.');
+        throw new ErroDirecoes('Rede',15000);
     }
-    etapas.push({ etapa: 'padrao', params: '' });
-
-    for (let i = 0; i < etapas.length; i++) {
-        const { etapa, params, raio } = etapas[i];
-        if (signal.aborted) throw new Error('Consulta de direções cancelada.');
-        if (antesEnviar && !antesEnviar()) throw new ErroDirecoes('Orcamento');
-        const inicio = Date.now();
-        let resposta: Response;
-        try {
-            resposta = await fetch(url + params, { signal });
-        } catch {
-            registrar?.({ etapa, codigo: signal.aborted ? 'Cancelada' : 'Rede', raio, ms: Date.now() - inicio });
-            if (signal.aborted) throw new Error('Consulta de direções cancelada.');
-            throw new ErroDirecoes('Rede');
-        }
-        const http = resposta.status;
-        // Limites e falhas de autenticação/servidor já são conhecidos pelo cabeçalho.
-        // Um corpo lento ou inválido não deve esconder o período de espera.
-        const falhaHttp = http === 429 ? 'Limite' : http === 401 || http === 403 ? 'SemAcesso' :
-            http >= 500 ? 'Servidor' : null;
-        const dados = falhaHttp ? null : await resposta.json().catch(() => null);
-        const reportar = (codigo: CodigoDirecoes) => registrar?.({ etapa, codigo, http, raio, ms: Date.now() - inicio });
-        if (signal.aborted) {
-            reportar('Cancelada');
-            throw new Error('Consulta de direções cancelada.');
-        }
-        const codigo: Exclude<CodigoDirecoes, 'Cancelada'> = falhaHttp ?? (dados?.code === 'NoRoute' || dados?.code === 'NoSegment' || dados?.code === 'InvalidInput'
-            ? dados.code : resposta.ok && dados?.code === 'Ok' ? 'Ok' : 'RespostaInvalida');
-        if (codigo === 'Ok') {
-            try {
-                validarRespostaDirecoes(dados, pontos.length);
-                const resultado = interpretarGeometria(dados);
-                reportar('Ok');
-                return resultado;
-            } catch {
-                reportar('RespostaInvalida');
-                throw new ErroDirecoes('RespostaInvalida', 30000);
-            }
-        }
-        reportar(codigo);
-        if ((codigo === 'NoRoute' || codigo === 'NoSegment') && i < etapas.length - 1) continue;
-        // InvalidInput não é recuperável com segurança. Só NoRoute/NoSegment
-        // justificam relaxar parâmetros; cancelamento nunca inicia outra etapa.
-        const retryAfter = resposta.headers.get('Retry-After')?.trim() ?? '';
-        const msEspera = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-        const esperaServidor = Number.isFinite(msEspera) ? msEspera : 0;
-        const espera = codigo === 'Limite' ? Math.max(15000, esperaServidor) : codigo === 'Servidor' ? Math.max(0, esperaServidor) :
-            codigo === 'SemAcesso' || codigo === 'InvalidInput' || codigo === 'RespostaInvalida' ? 30000 : 0;
-        throw new ErroDirecoes(codigo, espera);
+    if(signal.aborted)throw new Error('Consulta cancelada.');
+    const http=resposta.status;
+    const reportar=(codigo:CodigoDirecoes)=>registrar?.({etapa,codigo,http,ms:Date.now()-inicio});
+    const header=resposta.headers.get('Retry-After')?.trim()??'';
+    const h=/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
+    const espera=Number.isFinite(h)?Math.max(0,h):0;
+    const falha=http===429?'Limite':http===401||http===403?'SemAcesso':http===409?'Revisao':http===404?'Desativado':http>=500?'Servidor':null;
+    if(falha){reportar(falha);throw new ErroDirecoes(falha,Math.max(15000,espera));}
+    const envelope=await resposta.json().catch(()=>null);
+    if(signal.aborted)throw new Error('Consulta cancelada.');
+    if(!resposta.ok||!envelope||envelope.revisao!==pedido.revisao){reportar('Revisao');throw new ErroDirecoes('Revisao',15000);}
+    if(Number.isSafeInteger(envelope.consultasDirections)&&envelope.consultasDirections>=0&&envelope.consultasDirections<=12)
+        atualizarContador?.(envelope.consultasDirections);
+    const prazo=Math.max(15000,espera,Number.isFinite(envelope.retryAfterSegundos)?envelope.retryAfterSegundos*1000:0);
+    if(envelope.estado==='LOCAL'){
+        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao'];
+        const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
+        reportar(codigo);throw new ErroDirecoes(codigo,prazo);
     }
-    throw new ErroDirecoes('RespostaInvalida');
+    try{
+        if(envelope.estado!=='VIARIA'||envelope.codigo!=='Ok')throw new Error();
+        validarRespostaDirecoes(envelope.dados,pedido.fim-pedido.inicio+2);
+        const resultado=interpretarGeometria(envelope.dados);
+        reportar('Ok');return resultado;
+    }catch{reportar('RespostaInvalida');throw new ErroDirecoes('RespostaInvalida',30000);}
 }
 
 function lerManobra(passo: Step, indiceRota: number): Manobra | null {

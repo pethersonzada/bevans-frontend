@@ -92,16 +92,13 @@ test('Mapbox indisponível preserva o mapa sem carregar geometrias persistidas o
     assert.equal(nodes(parcial.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.some(f => f.properties.tipo === 'rota-atual'), false); parcial.unmount();
 });
 
-test('mais de 25 waypoints consulta trechos viários sobrepostos e mantém todos os pontos', async () => {
-    const dados = fixture('PRIVADA_PARADAS', 'IDA');
-    dados.splice(1, 0, ...Array.from({ length: 22 }, (_, i) => ({ tipo: 'PARADA', paradaId: 100 + i, nome: `Parada ${i}`, latitude: -8.1, longitude: -35.1, passageiros: [] })));
-    const antes = JSON.stringify(dados), h = harness({ dados }); h.render(); await flush(); const tree = h.render();
-    assert.equal(h.direcoes.length, 2); assert.equal(JSON.stringify(dados), antes);
-    assert.ok(h.direcoes.every(t=>t.length<=25));
-    assert.deepEqual(h.direcoes[0].at(-1),h.direcoes[1][0]);
-    assert.deepEqual(h.direcoes.flatMap((t,i)=>i?t.slice(1):t).slice(1),dados.slice(1).map(p=>[p.longitude,p.latitude]));
-    assert.equal(nodes(tree).some(n => n.type === 'Map'), true);
-    h.unmount();
+test('roteiro acima do limite do gateway mantém todos os pontos sem consulta parcial',async()=>{
+    const dados=fixture('PRIVADA_PARADAS','IDA');
+    dados.splice(1,0,...Array.from({length:22},(_,i)=>({tipo:'PARADA',paradaId:100+i,nome:`Parada ${i}`,latitude:-8.1,longitude:-35.1,passageiros:[]})));
+    const antes=JSON.stringify(dados),h=harness({dados});h.render();await flush();
+    const tree=nodes(h.render());assert.equal(h.direcoes.length,0);assert.equal(JSON.stringify(dados),antes);
+    assert.equal(tree.find(n=>n.props.id==='pontosOperacionaisSource').props.shape.features.length,dados.length-1);
+    assert.ok(tree.some(n=>n.type==='Map'));h.unmount();
 });
 
 test('falha da geometria permite encerramento coletivo da ida sem abrir controle', async () => {

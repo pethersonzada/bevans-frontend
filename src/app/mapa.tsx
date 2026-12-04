@@ -29,19 +29,21 @@ import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
 import { iniciarLocalizacaoNavegacao, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, pontosParaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
-import { buscarDirecoes, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { buscarDirecoes, pedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
     iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, LIMITE_DIRECTIONS_VIAGEM,
     type SessaoDirecoes } from '../services/economiaDirecoes';
 import {
-    coordenadasRestantesDoTrecho, distanciaMetros, interpolarHeading, linhaNavegacao, medirRota,
+    coordenadasRestantesDoTrecho, distanciaMetros, linhaNavegacao, medirRota,
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { ANIMACAO_MAXIMA_MS, avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
+import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
+import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
+import { limitesVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
@@ -78,10 +80,10 @@ const ESTILO_SETA_NAVEGACAO: NonNullable<
     iconPadding: 0,
 };
 
-const INTERVALO_QUADRO_MS = 32;
+
 const INTERVALO_CAMERA_MS = 100;
 
-const ESPERA_RETORNO_CAMERA_MS = 1200;
+
 const DURACAO_RETORNO_CAMERA_MS = 2400;
 
 type Sentido = 'ida' | 'volta';
@@ -191,7 +193,6 @@ export default function Mapa() {
     const medirCabecalho = useCallback((altura: number) => setCabecalhoMedido(anterior =>
         anterior.chave === chaveJanela && anterior.altura === altura ? anterior : { chave: chaveJanela, altura }), [chaveJanela]);
     const paddingCameraRef = useRef(layout.paddingCamera);
-    const pitchCameraRef = useRef(layout.pitch);
     const assinaturaLayout = `${chaveJanela}:${layout.inicioMapa}:${layout.pitch}:${JSON.stringify(layout.paddingCamera)}`;
     const ultimoLayoutRef = useRef(assinaturaLayout);
     const cameraRef = useRef<MapboxGL.Camera>(null);
@@ -256,9 +257,16 @@ export default function Mapa() {
 
     const headingRef = useRef<number | null>(null);
     const ultimaCameraRef = useRef(-Infinity);
-    const acompanhamentoCameraRef = useRef(true);
+    const modoCameraRef = useRef<ModoCamera>('ACOMPANHAMENTO');
+    const [modoCamera,setModoCamera] = useState<ModoCamera>('ACOMPANHAMENTO');
+    const perfilCameraRef = useRef<PerfilCamera | null>(null);
+    const velocidadeCameraRef = useRef(0);
+    const distanciaCameraRef = useRef<number | null>(null);
+    const historicoRef = useRef<HistoricoFisico>({trechos:[],ultimo:null});
+    const [historico,setHistorico] = useState<HistoricoFisico>(historicoRef.current);
+    const histereseVisualRef = useRef(criarHistereseVisual());
+    const alternativaRef = useRef<string | null>(null);
     const zoomNavegacaoRef = useRef(18);
-    const retornoCameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retomadaCameraAteRef = useRef(-Infinity);
     const ultimoQuadroCameraRef = useRef<QuadroNavegacao | null>(null);
     const quadroVisualRef = useRef<QuadroNavegacao | null>(null);
@@ -266,7 +274,6 @@ export default function Mapa() {
     const medidasRotaRef = useRef<MedidasRota | null>(null);
     const ultimaValidadaRef = useRef<AmostraValidada | null>(null);
     const ultimoRumoConfiavelRef = useRef<number | null>(null);
-    const rumoDirecoesRef = useRef<number | null>(null);
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
@@ -315,12 +322,10 @@ export default function Mapa() {
 
     useFocusEffect(useCallback(() => {
         focadaRef.current = true;
-        if (!acompanhamentoCameraRef.current && quadroVisualRef.current) centralizarNaVan();
         return () => {
             focadaRef.current = false;
             direcoesRef.current?.abort();
             publisherRef.current?.cancel();
-            cancelarRetornoCamera();
             ++leituraOperacaoRef.current;
             chegadaRef.current = null;
             setChegada(null);
@@ -381,73 +386,59 @@ export default function Mapa() {
     // Segue o quadro realmente exibido, não a próxima posição bruta do GPS.
     // Limita comandos nativos e usa uma transição curta para acompanhar as curvas.
     function seguirCamera(quadro: QuadroNavegacao, forcar = false, recentralizar = false, duracaoRetorno = DURACAO_RETORNO_CAMERA_MS) {
-        if (!montadoRef.current || !focadaRef.current || !cameraRef.current || !acompanhamentoCameraRef.current) return;
+        if (!montadoRef.current || !focadaRef.current || !cameraRef.current || modoCameraRef.current !== 'ACOMPANHAMENTO') return;
         const agora = Date.now();
         if (!recentralizar && agora < retomadaCameraAteRef.current) return;
         if (!forcar && agora - ultimaCameraRef.current < INTERVALO_CAMERA_MS) return;
         const anterior = ultimoQuadroCameraRef.current;
-        if (!forcar && anterior && distanciaMetros(anterior.posicao, quadro.posicao) < 0.15 &&
-            diferencaAngular(quadro.heading ?? anterior.heading ?? 0, anterior.heading ?? 0) < 0.4) return;
+        const perfilAnterior = perfilCameraRef.current;
+        const perfil = perfilCamera(velocidadeCameraRef.current,distanciaCameraRef.current,perfilAnterior,layout.paisagem);
+        perfilCameraRef.current = perfil;
+        if (!forcar && anterior && perfilAnterior && distanciaMetros(anterior.posicao, quadro.posicao) < 0.15 &&
+            diferencaAngular(quadro.heading ?? anterior.heading ?? 0, anterior.heading ?? 0) < 0.4 &&
+            Math.abs(perfil.zoom-perfilAnterior.zoom)<0.01 && Math.abs(perfil.pitch-perfilAnterior.pitch)<0.1) return;
         ultimaCameraRef.current = agora;
         ultimoQuadroCameraRef.current = quadro.heading === null && anterior?.heading != null ? { ...quadro, heading: anterior.heading } : quadro;
         cameraRef.current.setCamera({
             centerCoordinate: [quadro.posicao.longitude, quadro.posicao.latitude],
             padding: paddingCameraRef.current,
             heading: quadro.heading ?? anterior?.heading ?? 0,
-            ...(recentralizar ? { zoomLevel: zoomNavegacaoRef.current } : {}),
-            pitch: pitchCameraRef.current,
+            zoomLevel: Math.max(13,Math.min(20,perfil.zoom+zoomNavegacaoRef.current-18)),
+            pitch: perfil.pitch,
             animationMode: recentralizar ? 'easeTo' : 'linearTo',
             animationDuration: recentralizar ? duracaoRetorno : INTERVALO_CAMERA_MS + 20,
         });
     }
 
-    function cancelarRetornoCamera() {
-        if (retornoCameraTimerRef.current !== null) {
-            clearTimeout(retornoCameraTimerRef.current);
-            retornoCameraTimerRef.current = null;
-        }
+    function mudarModoCamera(modo:ModoCamera){
+        modoCameraRef.current=modo;setModoCamera(modo);
     }
-
     function centralizarNaVan() {
-        cancelarRetornoCamera();
         if (!montadoRef.current || !focadaRef.current) return;
-        acompanhamentoCameraRef.current = true;
-        // A transição nativa deve terminar antes de qualquer comando curto de
-        // acompanhamento, inclusive os disparados pelo último quadro do GPS.
+        mudarModoCamera('ACOMPANHAMENTO');
+        zoomNavegacaoRef.current=18;
         retomadaCameraAteRef.current = Date.now() + DURACAO_RETORNO_CAMERA_MS + INTERVALO_CAMERA_MS;
         if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true);
     }
-
-    function ajustarZoom(delta: number) {
-        if (!cameraRef.current || !quadroVisualRef.current) return;
-
-        cancelarRetornoCamera();
-
-        zoomNavegacaoRef.current = Math.max(
-            13,
-            Math.min(20, zoomNavegacaoRef.current + delta)
-        );
-
-        acompanhamentoCameraRef.current = true;
-
-        retomadaCameraAteRef.current =
-            Date.now() + 450;
-
-        seguirCamera(
-            quadroVisualRef.current,
-            true,
-            true,
-            350
-        );
+    function visaoGeral(){
+        if(!cameraRef.current)return;
+        const pontos:Coordenada[]=rotaRef.current.filter(p=>p.tipo!=='ORIGEM'&&!visitadosRef.current.has(p.chave))
+            .map(p=>[p.longitude,p.latitude]);
+        const quadro=quadroVisualRef.current;
+        if(quadro)pontos.push([quadro.posicao.longitude,quadro.posicao.latitude]);
+        const limites=limitesVisaoGeral([...pontos,...coordenadasRotaRef.current]);
+        if(!limites)return;
+        mudarModoCamera('VISAO_GERAL');
+        cameraRef.current.setCamera({pitch:0,heading:0,animationDuration:0});
+        const p=paddingCameraRef.current;
+        cameraRef.current.fitBounds(limites.ne,limites.sw,[p.paddingTop+28,p.paddingRight+28,p.paddingBottom+28,p.paddingLeft+28],450);
     }
-
-    function agendarRetornoCamera() {
-        if (acompanhamentoCameraRef.current || retornoCameraTimerRef.current !== null ||
-            !montadoRef.current || !focadaRef.current) return;
-        retornoCameraTimerRef.current = setTimeout(() => {
-            retornoCameraTimerRef.current = null;
-            centralizarNaVan();
-        }, ESPERA_RETORNO_CAMERA_MS);
+    function ajustarZoom(delta:number){
+        if(!cameraRef.current)return;
+        zoomNavegacaoRef.current=Math.max(13,Math.min(20,zoomNavegacaoRef.current+delta));
+        if(modoCameraRef.current==='ACOMPANHAMENTO'&&quadroVisualRef.current)
+            seguirCamera(quadroVisualRef.current,true,true,350);
+        else cameraRef.current.setCamera({zoomLevel:zoomNavegacaoRef.current,animationDuration:200});
     }
 
     function publicarQuadro(quadro: QuadroNavegacao, forcarCamera = false) {
@@ -479,7 +470,7 @@ export default function Mapa() {
             publicarQuadro(alvo, !anterior);
             medirNavegacao('apresentacao', Date.now() - instanteAmostra);
         };
-        const duracao = Math.min(ANIMACAO_MAXIMA_MS, intervalo * 0.6);
+        const duracao = duracaoVisual(intervalo);
         // Saia da linha imediatamente quando a posição não sustentar o encaixe.
         // Entre dois fixes próximos fora da linha, interpole apenas o movimento observado.
         const juntosNaRota = anterior?.progresso && alvo.progresso &&
@@ -502,15 +493,7 @@ export default function Mapa() {
             }
             if (agora - ultimoQuadro >= INTERVALO_QUADRO_MS) {
                 ultimoQuadro = agora;
-                const heading = anterior.heading !== null && rumo !== null ? interpolarHeading(anterior.heading, rumo, fracao) : rumo;
-                if (juntosNaRota && anterior.progresso && alvo.progresso) {
-                    const metros = anterior.progresso.metros + (alvo.progresso.metros - anterior.progresso.metros) * fracao;
-                    publicarQuadro(quadroNaRota(anterior.progresso.medidas, metros, heading));
-                } else {
-                    const { latitude, longitude } = anterior.posicao;
-                    publicarQuadro({ posicao: { latitude: latitude + (alvo.posicao.latitude - latitude) * fracao,
-                        longitude: longitude + (alvo.posicao.longitude - longitude) * fracao }, heading, progresso: null });
-                }
+                publicarQuadro(interpolarQuadro(anterior,alvo,fracao));
             }
             animFrameRef.current = requestAnimationFrame(passo);
         };
@@ -532,6 +515,7 @@ export default function Mapa() {
         coordenadasRotaRef.current = coordenadas;
         cancelarAnimacaoVisual();
         medidasRotaRef.current = medirRota(coordenadas);
+        histereseVisualRef.current.reset();
         progressoLinhaRef.current = null;
         estimativaRef.current = duracoes?.every(d => d === null || (Number.isFinite(d) && d >= 0))
             ? { duracoes, limites: paradas.map(p => p.indiceRota) } : null;
@@ -678,6 +662,10 @@ export default function Mapa() {
                 if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current) return;
                 visitadosRef.current = validas;
                 if (revisou) {
+                    // Geometria da revisão anterior não representa mais o roteiro oficial.
+                    coordenadasRotaRef.current=[];setCoordenadasRota([]);medidasRotaRef.current=null;
+                    progressoLinhaRef.current=null;cancelarAnimacaoVisual();
+                    if(quadroVisualRef.current)publicarQuadro({...quadroVisualRef.current,progresso:null});
                     ordemRevisaoRef.current = revisao;
                     assinaturaRef.current = assinatura;
                     rotaRef.current = pontos; setRota(pontos);
@@ -861,8 +849,10 @@ export default function Mapa() {
             estimativaRef.current = null;
             retentativaRef.current = { liberadaEm: 0, falhas: 0 };
             ultimaCameraRef.current = -Infinity;
-            cancelarRetornoCamera();
-            acompanhamentoCameraRef.current = true;
+            perfilCameraRef.current=null;velocidadeCameraRef.current=0;distanciaCameraRef.current=null;
+            historicoRef.current={trechos:[],ultimo:null};setHistorico(historicoRef.current);
+            histereseVisualRef.current.reset();alternativaRef.current=null;
+            mudarModoCamera('ACOMPANHAMENTO');
             retomadaCameraAteRef.current = -Infinity;
             ultimoQuadroCameraRef.current = null;
             quadroVisualRef.current = null;
@@ -870,7 +860,6 @@ export default function Mapa() {
             headingRef.current = null;
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
-            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
@@ -899,9 +888,10 @@ export default function Mapa() {
 
         function perderSinal() {
             motor.perderSinal();
+            histereseVisualRef.current.reset();
+            historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
-            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             chegadaRef.current = null;
             setChegada(null);
@@ -965,7 +955,7 @@ export default function Mapa() {
                 return 'rejeitada';
             }
             const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde, intervaloMs,
-                orientacao, motivoOrientacao, distanciaLateral, anguloComVia, rumoDirecoes } = resultado;
+                orientacao, motivoOrientacao, distanciaLateral, anguloComVia } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
                     precisaoM: amostra.precisao, lateralM: distanciaLateral, angulo: anguloComVia,
@@ -978,7 +968,6 @@ export default function Mapa() {
             setQualidadeVisual(estado === 'degradado' || orientacao?.aproximada ? 'imprecisa' : 'atual');
             ultimaValidadaRef.current = amostra;
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
-            rumoDirecoesRef.current = rumoDirecoes;
             clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
             setEstadoGps(estado);
@@ -986,6 +975,9 @@ export default function Mapa() {
             setOrientacaoEstimada(orientacao?.aproximada ?? false);
             const velocidadeKmh = (movimento.velocidade ?? 0) * 3.6;
             setVelocidadeAtual(Math.round(velocidadeKmh));
+            velocidadeCameraRef.current=velocidadeKmh;
+            distanciaCameraRef.current=parada?distanciaMetros(amostra.ponto,parada.ponto):null;
+            if(execucaoRef.current&&viagemAtivaRef.current){const h=adicionarHistorico(historicoRef.current,amostra);if(h!==historicoRef.current){historicoRef.current=h;setHistorico(h);}}
             if (parada && focadaRef.current) {
                 chegadaRef.current = atualizarChegada(chegadaRef.current, parada.chave, distanciaMetros(amostra.ponto, parada.ponto),
                     amostra.precisao, amostra.velocidade === null ? Infinity : amostra.velocidade * 3.6, amostra.instante, agora);
@@ -993,7 +985,7 @@ export default function Mapa() {
             }
             const naTrajetoria = estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral';
             animarParaNovaPosicao(naTrajetoria ? pontoFiltrado : amostra.ponto,
-                projecao, movimento.rumo, amostra.instante, intervaloMs,
+                histereseVisualRef.current.avaliar(!!projecao,naTrajetoria)?projecao:null, movimento.rumo, amostra.instante, intervaloMs,
                 movimento.emMovimento && estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral');
 
             if (medidas && orientacao && parada) {
@@ -1081,7 +1073,6 @@ export default function Mapa() {
             clearTimeout(timerSinal);
             clearTimeout(timerVisual);
             cancelarAnimacaoVisual();
-            cancelarRetornoCamera();
             publisher.cancel();
             direcoesRef.current?.abort();
             controladoresAtivosRef.current.forEach(c => c.abort());
@@ -1326,12 +1317,13 @@ export default function Mapa() {
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, pendentes.length > 24 ? 23000 : 12000);
         const rumo = ultimoRumoConfiavelRef.current;
-        const aproximacao = { rumo: rumoDirecoesRef.current, precisao: origem.precisao };
+        const chaveAlternativa = JSON.stringify([revisao,chaves]);
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
         setRecalculandoRota(true);
         try {
             const { coordenadas, manobras, indicesWaypoints, duracoes } = await buscarDirecoes(
-                pontosParaDirecoes(origem.ponto, pendentes), MAPBOX_TOKEN, controller.signal, aproximacao,
+                pedidoGateway(execucao.viagemId,revisao,pendentes.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
+                    alternativaRef.current===chaveAlternativa?'PADRAO':'RAIO'), apiFetch, controller.signal,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
                     { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
                         consultasDirecoes: execucao === execucaoRef.current ? sessao.consultas : undefined }),
@@ -1340,7 +1332,7 @@ export default function Mapa() {
                     const permitido = reservarEnvio(sessao);
                     if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
                     return permitido;
-                });
+                }, n=>{sessao.consultas=Math.max(sessao.consultas,n);if(n>=LIMITE_DIRECTIONS_VIAGEM)setOrcamentoEsgotado(true);});
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
             if (agora) {
@@ -1363,6 +1355,7 @@ export default function Mapa() {
             sessao.ultimoSucesso = Date.now();
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
+            alternativaRef.current=null;
             retentativaRef.current = { liberadaEm: 0, falhas: 0 };
             setErroNavegacao(null);
             medirNavegacao('directions', Date.now() - inicio);
@@ -1378,11 +1371,15 @@ export default function Mapa() {
                 return;
             }
             if (error instanceof ErroDirecoes && error.codigo === 'Orcamento') {
-                if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
+                sessao.consultas=LIMITE_DIRECTIONS_VIAGEM;setOrcamentoEsgotado(true);
+                setErroNavegacao(error.message);
                 return;
             }
+            if(error instanceof ErroDirecoes && (error.codigo==='NoRoute'||error.codigo==='NoSegment')) alternativaRef.current=chaveAlternativa;
+            if(error instanceof ErroDirecoes && error.codigo==='Revisao') { /* polling operacional revalida o snapshot */ }
+            if(error instanceof ErroDirecoes && error.codigo==='TrechoLocal') {setErroNavegacao(error.message);retentativaRef.current={falhas:0,liberadaEm:Date.now()+15000};return;}
             const falhas = retentativaRef.current.falhas + 1;
-            const espera = Math.min(30000, 2500 * 2 ** (falhas - 1));
+            const espera = Math.min(60000, 15000 * 2 ** (falhas - 1));
             retentativaRef.current = { falhas, liberadaEm: Date.now() + Math.max(espera,
                 error instanceof ErroDirecoes ? error.tentarAposMs : 0) };
             erroDirecoesRef.current = true;
@@ -1495,6 +1492,7 @@ export default function Mapa() {
                         label: p.tipo === 'DESTINO' ? 'D' : visitadosRef.current.has(p.chave) ? '✓' : String(index + 1),
                         nome: p.nome, tipo: p.tipo, paradaId: p.paradaId,
                         passageiros: p.passageiros.map(a => a.nome).join(', '),
+                        proxima: p.chave===rota.find(q=>q.tipo!=='ORIGEM'&&!visitadosRef.current.has(q.chave))?.chave,
                         cor: visitadosRef.current.has(p.chave) ? '#10B981' : '#3B82F6',
                     },
 
@@ -1507,7 +1505,7 @@ export default function Mapa() {
                     },
                 })),
         }),
-        [rota, paradasRestantes]
+        [rota, paradasRestantes, proximaParada]
     );
 
     const temPosicao = quadroVisual !== null;
@@ -1518,8 +1516,8 @@ export default function Mapa() {
     const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: layout.pitch, padding: layout.paddingCamera, centerCoordinate: centroInicialCamera }), [centroInicialCamera, layout.pitch, layout.paddingCamera]);
     function enquadrarJanelaAtual() {
         paddingCameraRef.current = layout.paddingCamera;
-        pitchCameraRef.current = layout.pitch;
-        if (!acompanhamentoCameraRef.current) return;
+        if (modoCameraRef.current === 'VISAO_GERAL') {visaoGeral();return;}
+        if (modoCameraRef.current !== 'ACOMPANHAMENTO') return;
         if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true, 0);
         else cameraRef.current?.setCamera({ padding: layout.paddingCamera, pitch: layout.pitch, animationDuration: 0 });
     }
@@ -1875,43 +1873,18 @@ export default function Mapa() {
                 style={[styles.mapa, { marginLeft: layout.inicioMapa, marginRight: layout.fimMapa }]}
                 onLayout={enquadrarJanelaAtual}
                 styleJSON={mapaEscuro ? ESTILO_NAVEGACAO_ESCURO : ESTILO_NAVEGACAO_CLARO}
-                logoEnabled={false}
-                attributionEnabled={false}
+                logoEnabled={true}
+                attributionEnabled={true}
                 compassEnabled={false}
                 onCameraChanged={estado => {
-                    if (estado.gestures.isGestureActive) {
-                        cancelarRetornoCamera();
-
-                        acompanhamentoCameraRef.current = false;
-                        retomadaCameraAteRef.current = -Infinity;
-
-                        const zoom = estado.properties.zoom;
-
-                        if (Number.isFinite(zoom)) {
-                            zoomNavegacaoRef.current = Math.max(
-                                13,
-                                Math.min(20, zoom)
-                            );
-                        }
-                    } else {
-                        agendarRetornoCamera();
+                    if(estado.gestures.isGestureActive){
+                        mudarModoCamera('LIVRE');retomadaCameraAteRef.current=-Infinity;
+                        if(Number.isFinite(estado.properties.zoom))zoomNavegacaoRef.current=estado.properties.zoom;
                     }
                 }}
-                onMapIdle={estado => {
-                    if (estado.gestures.isGestureActive) return;
-
-                    if (!acompanhamentoCameraRef.current) {
-                        const zoom = estado.properties.zoom;
-
-                        if (Number.isFinite(zoom)) {
-                            zoomNavegacaoRef.current = Math.max(
-                                13,
-                                Math.min(20, zoom)
-                            );
-                        }
-                    }
-
-                    agendarRetornoCamera();
+                onMapIdle={estado=>{
+                    if(modoCameraRef.current!=='ACOMPANHAMENTO'&&Number.isFinite(estado.properties.zoom))
+                        zoomNavegacaoRef.current=estado.properties.zoom;
                 }}
                 onDidFinishLoadingStyle={() => {
                     if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true);
@@ -1926,6 +1899,9 @@ export default function Mapa() {
                 />
 
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
+                <MapboxGL.ShapeSource id="historicoFisicoSource" shape={{type:'FeatureCollection',features:historico.trechos.flatMap(t=>linhaNavegacao(t,'percorrido').features)}}>
+                    <MapboxGL.LineLayer id="historicoFisicoLine" style={{lineColor:'#9CA3AF',lineWidth:4,lineOpacity:0.65,lineCap:'round',lineJoin:'round'}} />
+                </MapboxGL.ShapeSource>
                 <MapboxGL.ShapeSource id="rotaFuturaSource" shape={rotaFuturaGeoJSON}>
                     <MapboxGL.LineLayer id="rotaFuturaLine" style={{
                         lineColor: theme.colors.map.futureRoute, lineEmissiveStrength: 1, lineWidth: 5, lineCap: 'round',
@@ -1970,6 +1946,8 @@ export default function Mapa() {
                     id="pontosOperacionaisSource"
                     shape={pontosOperacionaisGeoJSON}
                 >
+                    <MapboxGL.CircleLayer id="proximaParadaHalo" filter={['==',['get','proxima'],true] as any}
+                        style={{circleRadius:23,circleColor:'#3B82F6',circleOpacity:0.25,circleStrokeWidth:2,circleStrokeColor:'#3B82F6'}} />
                     <MapboxGL.CircleLayer
                         id="pontosOperacionaisCirculo"
                         style={{
@@ -2036,6 +2014,8 @@ export default function Mapa() {
                 onEncerrarViagem={handleEncerrarViagem}
                 encerrando={finalizando}
                 desembarqueColetivo={idaPrivada}
+                modoCamera={modoCamera}
+                onVisaoGeral={visaoGeral}
                 onCentralizar={centralizarNaVan}
                 onZoomIn={() => ajustarZoom(0.5)}
                 onZoomOut={() => ajustarZoom(-0.5)}
