@@ -55,7 +55,7 @@ test('recalcular após desvio preserva sequência de todos os pontos pendentes',
     const dados = fixture('FLEXIVEL', 'VOLTA'), h = harness({ dados, sentido: 'VOLTA' });
     h.render(); await flush(); h.render();
     h.tick({ latitude: -9, longitude: -36 }, { speed: 6 });
-    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 800 });
+    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 2200 });
     await flush(); h.render();
     assert.equal(h.direcoes.length, 2);
     assert.deepEqual(h.direcoes[1].slice(1), dados.slice(1).map(p => [p.longitude, p.latitude]));
@@ -123,7 +123,7 @@ test('resposta de recálculo atrasada não ressuscita ponto visitado durante a c
     const h = harness({ dados, mapboxHandler: (coords, chamada) => chamada === 1 ? response(coords) : new Promise(resolve => { concluir = () => resolve(response(coords)); }) });
     h.render(); await flush(); h.render();
     h.tick({ latitude: -9, longitude: -36 }, { speed: 6 });
-    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 800 }); await flush();
+    h.tick({ latitude: -9, longitude: -35.99995 }, { speed: 6, advance: 2200 }); await flush();
     assert.equal(typeof concluir, 'function');
     await h.concluir(dados[1]); concluir(); await flush();
     const tree = h.render();

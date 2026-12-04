@@ -60,6 +60,7 @@ type Resultado = {
     rumoDirecoes: number | null;
     projecao: Projecao | null;
     desvio: Desvio | null;
+    desvioEvidente: boolean;
     evidenciasDesde: number | null;
     intervaloMs: number;
 };
@@ -147,6 +148,15 @@ function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Mov
     if (acumuladas[rota.fim] - acumuladas[rota.inicio] < 0.2) {
         const [longitude, latitude] = coordenadas[rota.fim];
         menorDistancia = distanciaMetros(amostra.ponto, { longitude, latitude });
+    }
+    // Candidatos de encaixe são filtrados por proximidade. Meça o afastamento
+    // real da perna obrigatória quando nenhum segmento passou nesse filtro.
+    if (!Number.isFinite(menorDistancia)) {
+        for (let i=rota.inicio;i<rota.fim;i++) {
+            const [lngA,latA]=coordenadas[i], [lngB,latB]=coordenadas[i+1];
+            menorDistancia=Math.min(menorDistancia,projetarNoSegmento(amostra.ponto,
+                {longitude:lngA,latitude:latA},{longitude:lngB,latitude:latB}).distancia);
+        }
     }
     const distancia = Number.isFinite(menorDistancia) ? menorDistancia : null;
     const base = { distancia, angulo: null, candidato: null, indicio: null, tempo: 0, exato: false } as const;
@@ -331,13 +341,20 @@ export function criarMotorNavegacao() {
                 }
             }
             candidatoAnterior = candidato ? { metros: candidato.metros, instante: amostra.instante } : null;
-            const indicio = analise?.indicio ?? null;
+            // O encaixe visual permanece responsivo; só a consulta externa exige
+            // afastamento adaptativo e persistência. Não trate ausência de candidato como 60 m.
+            const lateral = analise?.distancia ?? 0;
+            const indicio = analise?.indicio === 'fora' &&
+                lateral <= Math.max(25, amostra.precisao * 1.3) ? null : analise?.indicio ?? null;
             if (!indicio) inicioDesvio = null;
             else if (inicioDesvio?.tipo !== indicio) inicioDesvio = { tipo: indicio, instante: amostra.instante };
             const evidenciasDesde = inicioDesvio?.instante ?? null;
-            const desvio = evidenciasDesde !== null && analise && amostra.instante - evidenciasDesde >= analise.tempo ? indicio : null;
+            const evidente = amostra.precisao <= 25 && movimento.emMovimento &&
+                (indicio === 'contramao' || (indicio === 'fora' && lateral > 60));
+            const persistencia = evidente ? 1300 : movimento.emMovimento ? 2000 : 2100;
+            const desvio = evidenciasDesde !== null && amostra.instante - evidenciasDesde >= persistencia ? indicio : null;
             return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico },
-                projecao, estado, desvio, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
+                projecao, estado, desvio, desvioEvidente: !!desvio && evidente, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
                 distanciaLateral: analise?.distancia ?? null, anguloComVia: analise?.angulo ?? null };
         },
     };

@@ -76,6 +76,9 @@ export default function HomePassageiro() {
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
     const [posicaoVan, setPosicaoVan] = useState<RadarFix | null>(null);
     const alturaRadar = Math.max(224, Math.min(320, useWindowDimensions().height * .36));
+    const scrollRadarRef = useRef<ScrollView>(null);
+    const centroRadarRef = useRef<{chave:string; centro:Coordenadas} | null>(null);
+    const [radarExpandidoChave, setRadarExpandidoChave] = useState<string | null>(null);
     const gpsExpiryTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
     const [statusViagem, setStatusViagem] = useState('CARREGANDO');
     const statusViagemRef = useRef('CARREGANDO');
@@ -343,6 +346,17 @@ export default function HomePassageiro() {
     }, [posicaoVan]);
     const radarAoVivo = statusViagem === 'ATIVA' && statusGps === 'ONLINE' && !!posicaoVan && posicaoVan.expiresAt > Date.now();
     const centroMapa = useMemo(() => posicaoVan || minhaLocalizacao, [minhaLocalizacao, posicaoVan]);
+    const radarChave = JSON.stringify([user?.id, turmaSelecionadaId, viagemAtivaRef.current]);
+    // Ao perder foco o fix é apagado por segurança. Conserva somente o centro
+    // da instância da mesma viagem; não exibe marcador antigo como posição atual.
+    if (statusViagem !== 'ATIVA' || centroRadarRef.current?.chave !== radarChave) centroRadarRef.current = null;
+    if (statusViagem === 'ATIVA' && posicaoVan && centroMapa) centroRadarRef.current = {chave:radarChave, centro:centroMapa};
+    const centroRadar = centroRadarRef.current?.centro;
+    const radarExpandido = !!centroRadar && radarExpandidoChave === radarChave;
+    const expandirRadar = useCallback((expandido: boolean) => {
+        setRadarExpandidoChave(expandido ? radarChave : null);
+        if (expandido) scrollRadarRef.current?.scrollTo({y:0,animated:false});
+    }, [radarChave]);
 
     if (!loading && erroCarga && turmasPassageiro.length === 0) {
         return <View style={[globalStyles.container, styles.center]}><AsyncState message={erroCarga} onRetry={refresh} /></View>;
@@ -360,12 +374,15 @@ export default function HomePassageiro() {
         <View style={styles.container}>
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
-            <HeaderHome nome={user.nome} />
+            {!radarExpandido && <HeaderHome nome={user.nome} />}
 
-            <ScrollView contentContainerStyle={[styles.scrollContent, { paddingHorizontal: Math.max(insets.left, insets.right, 20) }]} showsVerticalScrollIndicator={false}
+            <ScrollView ref={scrollRadarRef} scrollEnabled={!radarExpandido} removeClippedSubviews={false}
+                contentContainerStyle={[styles.scrollContent, { paddingHorizontal: Math.max(insets.left, insets.right, 20) },
+                    radarExpandido && {flexGrow:1,maxWidth:'100%',padding:0,paddingHorizontal:0,paddingBottom:insets.bottom,gap:0}]}
+                showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}>
-                {erroCarga && <AsyncState message={erroCarga} onRetry={refresh} />}
-                {turmasPassageiro.length > 0 && (
+                {!radarExpandido && erroCarga && <AsyncState message={erroCarga} onRetry={refresh} />}
+                {!radarExpandido && turmasPassageiro.length > 0 && (
                     <CardsTurmasPassageiro
                         turmas={turmasPassageiro}
                         turmaSelecionadaId={turmaSelecionadaId}
@@ -391,7 +408,7 @@ export default function HomePassageiro() {
                     />
                 )}
 
-                {!temEndereco && (
+                {!radarExpandido && !temEndereco && (
                     <TouchableOpacity
                         style={styles.bannerAlerta}
                         onPress={() => router.push('/cadastro-endereco')}
@@ -411,7 +428,7 @@ export default function HomePassageiro() {
 
                 {turma ? (
                     <>
-                        <View style={styles.radarHeader}>
+                        <View style={[styles.radarHeader,radarExpandido && {display:'none'}]}>
                             <Text style={styles.sectionTitle}>Radar da Van</Text>
                             <View style={[
                                 styles.statusBadge,
@@ -430,7 +447,8 @@ export default function HomePassageiro() {
                             </View>
                         </View>
 
-                        <View style={[styles.radarCard,{height:statusViagem === 'ATIVA' && posicaoVan ? alturaRadar : 180}]}>
+                        <View style={[styles.radarCard,{height:statusViagem === 'ATIVA' && centroRadar ? alturaRadar : 180},
+                            radarExpandido && {height:undefined,flex:1,borderRadius:0}]}>
                             {statusViagem === 'CARREGANDO' ? (
                                 <AsyncState loading title="Consultando a viagem" message="Verificando o estado atual da van." />
                             ) : statusViagem === 'INDETERMINADO' ? (
@@ -443,8 +461,8 @@ export default function HomePassageiro() {
                                     <Text style={styles.cadeadoTitulo}>Nenhuma viagem ativa</Text>
                                     <Text style={styles.cadeadoSubtitulo}>O radar será ativado quando a viagem começar.</Text>
                                 </View>
-                            ) : centroMapa && posicaoVan ? (
-                                <MapaRadarPassageiro key={`${turmaSelecionadaId}:${viagemAtivaRef.current ?? 'sem-viagem'}`} centroMapa={centroMapa} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} atual={radarAoVivo} />
+                            ) : centroRadar ? (
+                                <MapaRadarPassageiro key={radarChave} centroMapa={centroRadar} minhaLocalizacao={minhaLocalizacao} posicaoVan={posicaoVan} atual={radarAoVivo} onExpandir={expandirRadar} />
                             ) : (
                                 <View style={styles.center}>
                                     <AsyncState status="empty" title="Viagem em andamento; localização indisponível" message="Aguardando uma localização recente da van. O radar tenta atualizar automaticamente." />
@@ -452,7 +470,7 @@ export default function HomePassageiro() {
                             )}
                         </View>
 
-                        {statusViagem === 'ATIVA' && (
+                        {!radarExpandido && statusViagem === 'ATIVA' && (
                             <View style={styles.statusViagemCard}>
                                 <View style={styles.statusViagemHeader}>
                                     <View style={styles.statusViagemTitleBox}>
@@ -473,7 +491,7 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
-                        <PresencaTurma
+                        {!radarExpandido && <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
                             confirmacao={confirmacao}
@@ -487,7 +505,7 @@ export default function HomePassageiro() {
                                 ? 'Viagem em andamento.'
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
-                        />
+                        />}
                     </>
                 ) : (
                     <View style={styles.emptyStateCard}>

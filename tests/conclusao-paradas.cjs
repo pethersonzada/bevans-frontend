@@ -177,7 +177,7 @@ test('troca de execução antes do clique bloqueia conclusão da execução ante
 
 test('desvio após passar perto recalcula incluindo o mesmo ponto não concluído', async () => {
     const dados = fixture('FIXA', 'IDA'), h = await start({ dados }); chegar(h, dados[1]);
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 7000 }); await flush();
+    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 2200 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 2200 }); await flush();
     assert.deepEqual(h.direcoes.at(-1).slice(1), dados.slice(1).map(p => [p.longitude, p.latitude])); assert.equal(saved(h).length, 0); h.unmount();
 });
 
@@ -205,7 +205,7 @@ test('recálculo anterior à correção operacional não oculta ponto reaberto',
     const dados = fixture('PORTA_A_PORTA', 'IDA'), h = await start({ dados, estados: { 11: 'EMBARCADO' },
         mapboxHandler: (coords, n) => n === 2 ? new Promise(resolve => { concluir = () => resolve(response(coords)); }) : response(coords) });
      await h.concluir(dados[1]);
-    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 7000 }); await flush();
+    h.tick({ latitude: -9, longitude: -36 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 2200 }); h.tick({ latitude: -9, longitude: -36 }, { advance: 2200 }); await flush();
     h.setEstado(11, 'AGUARDANDO'); await h.refresh(); assert.equal(saved(h).length, 0);
     concluir(); await flush();
     assert.deepEqual(h.direcoes.at(-1).slice(1), dados.slice(1).map(p => [p.longitude, p.latitude]));
