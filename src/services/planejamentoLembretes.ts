@@ -1,7 +1,7 @@
 export type SentidoLembrete='IDA'|'VOLTA';
 export type PerfilLembrete='passageiro'|'motorista';
-export type ConfigLembretes={ida:string;volta:string;viagem:string;margem:string;antecedencia:string;dias:number[]};
-export const configVazia=():ConfigLembretes=>({ida:'',volta:'',viagem:'',margem:'',antecedencia:'',dias:[]});
+export type ConfigLembretes={ida:string;volta:string;antecedencia:string;dias:number[]};
+export const configVazia=():ConfigLembretes=>({ida:'',volta:'',antecedencia:'',dias:[]});
 export type Lembrete={id:string;at:number;sentido:SentidoLembrete;data:string;title:string;body:string};
 export const prefixoLembretes='bevans:lembrete:';
 export function dataLocal(d:Date){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
@@ -48,18 +48,37 @@ export function normalizarConfig(c:unknown,perfil:PerfilLembrete):ConfigLembrete
     const ida=normalizarHorario(v.ida),volta=normalizarHorario(v.volta);
     if(ida===null||volta===null||(!ida&&!volta)||!Array.isArray(v.dias)||!v.dias.length||
         !v.dias.every(d=>Number.isInteger(d)&&d>=0&&d<=6))return null;
-    const viagem=minutos(v.viagem),margem=minutos(v.margem),antecedencia=minutos(v.antecedencia);
-    if(perfil==='motorista'?(viagem===null||viagem<=0||margem===null):(antecedencia===null||antecedencia<=0))return null;
-    return {ida,volta,viagem:viagem===null?'':String(viagem),margem:margem===null?'':String(margem),
-        antecedencia:antecedencia===null?'':String(antecedencia),dias:[...new Set(v.dias)].sort((a,b)=>a-b)};
+    const antecedencia=minutos(v.antecedencia);
+    if(perfil==='passageiro'&&(antecedencia===null||antecedencia<=0))return null;
+    return {ida,volta,antecedencia:perfil==='passageiro'?String(antecedencia):'',dias:[...new Set(v.dias)].sort((a,b)=>a-b)};
+}
+// Compatibilidade somente na leitura de preferências anteriores à versão direta.
+// Nunca subtrair novamente de um horário já salvo como alerta.
+export function lerConfigLembretes(c:unknown,perfil:PerfilLembrete){
+    if(perfil!=='motorista'||!c||typeof c!=='object')return {config:normalizarConfig(c,perfil),legado:false,diaAnterior:false};
+    const v=c as Partial<ConfigLembretes>&{viagem?:unknown;margem?:unknown};
+    if(!('viagem' in v)&&!('margem' in v))return {config:normalizarConfig(c,perfil),legado:false,diaAnterior:false};
+    const viagem=minutos(v.viagem),margem=minutos(v.margem);
+    const base=normalizarConfig(v,perfil);
+    if(!base||viagem===null||viagem<=0||margem===null)return {config:null,legado:true,diaAnterior:false};
+    let diaAnterior=false;
+    const converter=(s:string)=>{
+        const h=hora(s);
+        if(h===null)return '';
+        const total=h-viagem-margem;
+        if(total<0)diaAnterior=true;
+        const m=((total%1440)+1440)%1440;
+        return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+    };
+    const config={...base,ida:converter(base.ida),volta:converter(base.volta)};
+    return {config,legado:true,diaAnterior};
 }
 export function validarConfig(c:ConfigLembretes,perfil:PerfilLembrete){return normalizarConfig(c,perfil)!==null;}
 function minutosAlerta(c:ConfigLembretes,perfil:PerfilLembrete,sentido:SentidoLembrete){
     const h=hora(sentido==='IDA'?c.ida:c.volta);
-    const viagem=minutos(c.viagem),margem=minutos(c.margem),antecedencia=minutos(c.antecedencia);
-    const lead=perfil==='motorista'?(viagem!==null&&viagem>0&&margem!==null?viagem+margem:null):
-        (antecedencia!==null&&antecedencia>0?antecedencia:null);
-    return h===null||lead===null?null:h-lead;
+    if(h===null||perfil==='motorista')return h;
+    const antecedencia=minutos(c.antecedencia);
+    return antecedencia===null||antecedencia<=0?null:h-antecedencia;
 }
 export function previaLembrete(c:ConfigLembretes,perfil:PerfilLembrete,sentido:SentidoLembrete){
     const total=minutosAlerta(c,perfil,sentido);
@@ -84,8 +103,8 @@ export function planejarLembretes(owner:string,turma:number,perfil:PerfilLembret
             const at=new Date(dia);at.setMinutes(total,0,0);
             if(at.getTime()<=agora.getTime())continue;
             result.push({id:idLembrete(owner,turma,data,sentido,perfil),at:at.getTime(),sentido,data,
-                title:perfil==='motorista'?'Horário estimado de partida':'Confirme sua presença',
-                body:perfil==='motorista'?'Hora estimada de sair para o turno de '+sentido.toLowerCase()+'. Confira as condições da viagem.':
+                title:perfil==='motorista'?'Lembrete de partida':'Confirme sua presença',
+                body:perfil==='motorista'?'Horário de alerta de '+sentido.toLowerCase()+' configurado por você. Confira as condições da viagem.':
                     'Confirme a '+sentido.toLowerCase()+' antes do horário-limite que você configurou.'});
         }
     }

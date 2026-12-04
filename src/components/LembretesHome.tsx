@@ -2,12 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 import { theme } from '../styles/theme';
-import { configVazia, dataLocal, dataSeletorHorario, formatarHorario, normalizarConfig, planejarLembretes, previaLembrete, type Lembrete, type ConfigLembretes, type PerfilLembrete, type SentidoLembrete } from '../services/planejamentoLembretes';
+import { configVazia, dataLocal, dataSeletorHorario, formatarHorario, lerConfigLembretes, normalizarConfig, planejarLembretes, previaLembrete, type Lembrete, type ConfigLembretes, type PerfilLembrete, type SentidoLembrete } from '../services/planejamentoLembretes';
 import { consultarLembretesAgendados, partidasRegistradasHoje, sincronizarLembretes } from '../services/lembretesLocais';
 
 export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permissionRevision}:{
@@ -18,7 +18,8 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
     const [config,setConfig]=useState<ConfigLembretes|null>(null);
     const [draft,setDraft]=useState(configVazia);
     const [editing,setEditing]=useState(false);
-    const [seletor,setSeletor]=useState<'ida'|'volta'|null>(null);
+    const [seletor,setSeletor]=useState<{key:'ida'|'volta';data:Date}|null>(null);
+    const seletorAndroidRef=useRef<object|null>(null);
     const [fallback,setFallback]=useState(false);
     const salvarRef=useRef(false);
     const [loaded,setLoaded]=useState(false);
@@ -36,10 +37,15 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
         void AsyncStorage.getItem(storageKey).then(value=>{
             if(!active)return;
             const parsed=value?JSON.parse(value) as ConfigLembretes:null;
-            const valid=normalizarConfig(parsed,perfil);
+            const {config:valid,legado,diaAnterior}=lerConfigLembretes(parsed,perfil);
             setConfig(valid);setDraft(valid??configVazia());setLoaded(true);
+            if(legado&&valid){
+                setMessage(diaAnterior?'Horários antigos convertidos em alertas diretos. Confira os dias: agora o alerta toca no próprio dia selecionado.':'Horários anteriores convertidos em alertas diretos.');
+            }
         }).catch(()=>{if(active){setLoaded(true);setMessage('Não foi possível ler os lembretes locais.');}});
-        return ()=>{active=false;setFocused(false);sub.remove();};
+        return ()=>{active=false;setFocused(false);sub.remove();
+            if(seletorAndroidRef.current){seletorAndroidRef.current=null;void DateTimePickerAndroid.dismiss('time').catch(()=>{});}
+        };
     },[storageKey,perfil]));
     useEffect(()=>{
         setResumo(null);
@@ -60,7 +66,7 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
     const salvar=async()=>{
         if(busy||salvarRef.current)return;
         const normal=normalizarConfig(draft,perfil);
-        if(!normal){setMessage('Informe pelo menos um horário válido, os minutos (duração ou antecedência de 1 a 720; margem de 0 a 720) e um dia de operação.');return;}
+        if(!normal){setMessage(perfil==='motorista'?'Selecione pelo menos um horário de alerta válido e um dia da semana.':'Informe pelo menos um horário válido, a antecedência de 1 a 720 minutos e um dia de operação.');return;}
         salvarRef.current=true;setBusy(true);
         try{await AsyncStorage.setItem(storageKey,JSON.stringify(normal));setConfig(normal);setDraft(normal);setSeletor(null);setEditing(false);setMessage('Preferências salvas neste aparelho.');}
         catch{setMessage('Não foi possível salvar.');}
@@ -85,21 +91,44 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
     const statusGeral=!loaded?'Carregando':!config?'Desativados':!resumo?'Configurados':resumo.agendados.length?'Ativos':'Configurados';
     const hora=(at:number)=>new Date(at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
     const dia=(at:number)=>dataLocal(new Date(at))===hoje?'Hoje':new Date(at).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
-    const alterar=(key:'ida'|'volta'|'viagem'|'margem'|'antecedencia',value:string)=>{
+    const alterar=(key:'ida'|'volta'|'antecedencia',value:string)=>{
         setDraft(prev=>({...prev,[key]:value}));setMessage('');
     };
-    const input=(key:'ida'|'volta'|'viagem'|'margem'|'antecedencia',label:string,placeholder:string)=><View style={styles.campo}>
+    const input=(key:'ida'|'volta'|'antecedencia',label:string,placeholder:string)=><View style={styles.campo}>
         <Text style={styles.label}>{label}</Text>
         <TextInput accessibilityLabel={label} value={draft[key]} onChangeText={value=>alterar(key,value)}
             editable={!busy} keyboardType={key==='ida'||key==='volta'?'default':'number-pad'} placeholder={placeholder} placeholderTextColor={theme.colors.textLight}
             style={styles.input}/>
     </View>;
+    const abrirHorario=(key:'ida'|'volta')=>{
+        if(busy||seletorAndroidRef.current)return;
+        const data=dataSeletorHorario(draft[key]);
+        if(Platform.OS!=='android'){setSeletor({key,data});return;}
+        const sessao={};
+        seletorAndroidRef.current=sessao;
+        const falha=()=>{
+            if(seletorAndroidRef.current!==sessao)return;
+            seletorAndroidRef.current=null;setFallback(true);
+        };
+        try{
+            // Diálogo imperativo Android: abrir uma vez por toque, sem reabrir
+            // quando o AppState ou a sincronização dos lembretes renderizar.
+            DateTimePickerAndroid.open({value:data,mode:'time',is24Hour:true,display:'clock',
+                onChange:(event:DateTimePickerEvent,selected?:Date)=>{
+                    if(seletorAndroidRef.current!==sessao)return;
+                    seletorAndroidRef.current=null;
+                    if(event.type==='set'&&selected){
+                        const h=formatarHorario(selected);if(h)alterar(key,h);
+                    }
+                },onError:falha});
+        }catch{falha();}
+    };
     const horaInput=(key:'ida'|'volta',label:string)=>{
-        if(fallback||Platform.OS==='web'||!DateTimePicker)return input(key,label,'HH:MM');
+        if(fallback||Platform.OS==='web'||(Platform.OS==='android'?!DateTimePickerAndroid?.open:!DateTimePicker))return input(key,label,'HH:MM');
         return <View style={styles.campo}>
             <Text style={styles.label}>{label}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{text:draft[key]||'Não selecionado'}}
-                disabled={busy} onPress={()=>setSeletor(key)} style={[styles.input,styles.seletor]}>
+                disabled={busy} onPress={()=>abrirHorario(key)} style={[styles.input,styles.seletor]}>
                 <Text style={draft[key]?styles.valorHorario:styles.subtitulo}>{draft[key]||'Selecionar horário'}</Text>
                 <Ionicons name="time-outline" size={22} color={theme.colors.primary}/>
             </Pressable>
@@ -116,7 +145,7 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
             </View>
             <View style={styles.badge}><Text style={[styles.badgeTexto,statusGeral==='Ativos'&&styles.sucesso]}>{statusGeral}</Text></View>
         </View>
-        <Text style={styles.descricao}>{motorista?'Organize a partida com tempo de viagem e margem de segurança.':'Receba um aviso antes do limite de confirmação de ida ou volta.'}</Text>
+        <Text style={styles.descricao}>{motorista?'Escolha os horários exatos em que deseja receber os alertas de ida e volta.':'Receba um aviso antes do limite de confirmação de ida ou volta.'}</Text>
         {config&&!editing&&<View style={styles.lista}>
             {(['IDA','VOLTA'] as const).filter(sentido=>!!config[sentido==='IDA'?'ida':'volta']).map(sentido=>{
                 const proximo=resumo?.plan.find(p=>p.sentido===sentido&&p.at>Date.now());
@@ -127,7 +156,7 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
                     <View style={styles.identidade}>
                         <Text style={styles.label}>{sentido==='IDA'?'Ida':'Volta'}</Text>
                         <Text style={styles.hora}>{feito?'Concluído':proximo?hora(proximo.at):'—'}</Text>
-                        <Text style={styles.subtitulo}>{feito?(motorista?'Partida registrada':'Presença respondida'):proximo?(dia(proximo.at)+' · '+(motorista?'Saída estimada':'Aviso de presença')):(motorista?'Horário do turno: ':'Limite configurado: ')+config[sentido==='IDA'?'ida':'volta']}</Text>
+                        <Text style={styles.subtitulo}>{feito?(motorista?'Partida registrada':'Presença respondida'):proximo?(dia(proximo.at)+' · '+(motorista?'Alerta de partida':'Aviso de presença')):(motorista?'Horário do alerta: ':'Limite configurado: ')+config[sentido==='IDA'?'ida':'volta']}</Text>
                         {feito&&proximo&&<Text style={styles.subtitulo}>Próximo: {dia(proximo.at)}, {hora(proximo.at)}{agendado?' · Agendado':''}</Text>}
                     </View>
                     <View style={styles.badge}><Text style={[styles.badgeTexto,(feito||agendado)&&styles.sucesso]}>{status}</Text></View>
@@ -135,16 +164,16 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
             })}
         </View>}
         {editing?<View style={styles.formulario}>
-            {horaInput('ida',motorista?'Horário do turno de ida':'Limite de confirmação de ida')}
-            {horaInput('volta',motorista?'Horário do turno de volta':'Limite de confirmação de volta')}
-            {seletor&&!fallback&&<DateTimePicker value={dataSeletorHorario(draft[seletor])} mode="time" is24Hour
+            {horaInput('ida',motorista?'Horário do alerta de ida':'Limite de confirmação de ida')}
+            {horaInput('volta',motorista?'Horário do alerta de volta':'Limite de confirmação de volta')}
+            {seletor&&!fallback&&<DateTimePicker value={seletor.data} mode="time" is24Hour
                 display={Platform.OS==='android'?'clock':'default'} onError={()=>{setSeletor(null);setFallback(true);}}
                 onChange={(event,selected)=>{
                     if(Platform.OS!=='ios'||event.type!=='set')setSeletor(null);
-                    if(event.type==='set'&&selected)alterar(seletor,formatarHorario(selected));
+                    if(event.type==='set'&&selected){const h=formatarHorario(selected);if(h){alterar(seletor.key,h);if(Platform.OS==='ios')setSeletor({key:seletor.key,data:selected});}}
                 }}/>}
             {seletor&&Platform.OS==='ios'&&<Pressable accessibilityRole="button" onPress={()=>setSeletor(null)} style={styles.secundario}><Text style={styles.label}>Concluir seleção de horário</Text></Pressable>}
-            {motorista?<>{input('viagem','Duração estimada da viagem (min)','60')}{input('margem','Margem de segurança (min)','10')}</>:input('antecedencia','Antecedência do lembrete (min)','15')}
+            {!motorista&&input('antecedencia','Antecedência do lembrete (min)','15')}
             <View style={styles.linha}>
                 <View style={styles.identidade}>
                     <Text style={styles.label}>Prévia dos alertas</Text>
@@ -169,7 +198,7 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
             </Pressable>
             <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setDraft(config??configVazia());setSeletor(null);setEditing(false);setMessage('');}} style={styles.secundario}><Text style={styles.label}>Cancelar edição</Text></Pressable>
         </View>:<>
-            <Pressable accessibilityRole="button" disabled={!loaded||busy} accessibilityState={{disabled:!loaded||busy}} onPress={()=>setEditing(true)}
+            <Pressable accessibilityRole="button" disabled={!loaded||busy} accessibilityState={{disabled:!loaded||busy}} onPress={()=>{setDraft(config??configVazia());setMessage('');setEditing(true);}}
                 style={({pressed})=>[styles.primario,(pressed||!loaded||busy)&&styles.pressionado]}>
                 <Ionicons name={config?'create-outline':'add-circle-outline'} size={20} color={theme.colors.surface}/>
                 <Text style={styles.primarioTexto}>{config?'Editar horários e dias':'Configurar lembretes'}</Text>

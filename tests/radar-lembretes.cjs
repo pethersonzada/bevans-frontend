@@ -58,10 +58,10 @@ test('permissões recusadas não registram GPS; Android reutiliza FCM e motorist
  platform.OS='ios';assert.equal(await permissions.permitirNotificacoesHome('25',()=>true),false);
 });
 const planner=load('src/services/planejamentoLembretes.ts');
-const config={ida:'08:00',volta:'17:00',viagem:'60',margem:'10',antecedencia:'15',dias:[0,1,2,3,4,5,6]};
-test('lembretes usam H - T - margem e presença cancela só o sentido concluído',()=>{
+const config={ida:'08:00',volta:'17:00',antecedencia:'15',dias:[0,1,2,3,4,5,6]};
+test('motorista usa horário direto e passageiro conserva antecedência e cancelamento por sentido',()=>{
  const now=new Date(2030,0,2,6,0),p=planner.planejarLembretes('25',7,'motorista',config,[],now,1);
- assert.equal(p.length,2);assert.equal(new Date(p[0].at).getHours(),6);assert.equal(new Date(p[0].at).getMinutes(),50);
+ assert.equal(p.length,2);assert.equal(new Date(p[0].at).getHours(),8);assert.equal(new Date(p[0].at).getMinutes(),0);
  const passenger=planner.planejarLembretes('25',7,'passageiro',config,planner.sentidosConfirmados('IDA'),now,1);
  assert.equal(passenger.length,1);assert.equal(passenger[0].sentido,'VOLTA');assert.equal(new Date(passenger[0].at).getMinutes(),45);
  assert.equal(planner.planejarLembretes('25',7,'passageiro',config,planner.sentidosConfirmados('NAO_VOU'),now,1).length,0);
@@ -89,26 +89,40 @@ test('reconciliação nativa é idempotente, cancela presença e partida e não 
  await m.sincronizarLembretes('25',7,plan,()=>true);granted=false;assert.equal((await m.consultarLembretesAgendados('25',7)).length,0);await m.sincronizarLembretes('25',7,plan,()=>true);assert.equal(scheduled.size,0);
 });
 
-test('validação normaliza horários e minutos do teclado e mantém regras explícitas',()=>{
- const c={...config,ida:' 17:00\u200e',volta:'２２：００',viagem:' 60 ',margem:'10\u200b',dias:[5,1,2,3,4,1]};
+test('horário direto valida ida, volta ou ambos sem minutos de cálculo',()=>{
+ const c={ida:' 15:50\u200e',volta:'２０：５０',dias:[5,1,2,3,4,1]};
  const n=planner.normalizarConfig(c,'motorista');
- assert.equal(n.ida,'17:00');assert.equal(n.volta,'22:00');
- assert.equal(n.viagem,'60');assert.equal(n.margem,'10');assert.deepEqual(Array.from(n.dias),[1,2,3,4,5]);
- assert.equal(planner.validarConfig({...config,ida:'17:00',volta:'22:00',dias:[1,2,3,4,5]},'motorista'),true);
- for(const invalid of [{ida:'24:00'},{volta:'22:60'},{viagem:'0'},{margem:'-1'},{margem:'721'},{dias:[]},{dias:[7]},{ida:'',volta:''}]){
+ assert.equal(n.ida,'15:50');assert.equal(n.volta,'20:50');
+ assert.equal('viagem' in n,false);assert.equal('margem' in n,false);
+ assert.deepEqual(Array.from(n.dias),[1,2,3,4,5]);
+ for(const valid of [{ida:'15:50',volta:''},{ida:'',volta:'20:50'},{ida:'00:00',volta:''}]){
+  assert.ok(planner.normalizarConfig({...c,...valid},'motorista'));
+ }
+ for(const invalid of [{ida:'24:00'},{volta:'22:60'},{dias:[]},{dias:[7]},{ida:'',volta:''}]){
   assert.equal(planner.normalizarConfig({...c,...invalid},'motorista'),null);
  }
- assert.equal(planner.normalizarConfig({...c,margem:'0'},'motorista').margem,'0');
  assert.equal(planner.normalizarConfig(null,'motorista'),null);
+ assert.equal(planner.normalizarConfig({...c,antecedencia:'0'},'passageiro'),null);
  assert.equal(planner.formatarHorario(new Date(2030,0,2,7,5)),'07:05');
  const date=planner.dataSeletorHorario('22:00',new Date(2030,0,2,8,17));
  assert.equal(date.getHours(),22);assert.equal(date.getMinutes(),0);
  assert.equal(planner.previaLembrete(n,'motorista','IDA').horario,'15:50');
  assert.equal(planner.previaLembrete(n,'motorista','VOLTA').horario,'20:50');
- const overnight=planner.previaLembrete({...n,ida:'00:30'},'motorista','IDA');
- assert.equal(overnight.horario,'23:20');assert.equal(overnight.diasAntes,1);
+ assert.equal(planner.previaLembrete({...n,ida:'00:30'},'motorista','IDA').diasAntes,0);
  const p=planner.planejarLembretes('25',7,'motorista',n,[],new Date(2030,0,2,6),1);
  assert.equal(p.length,2);assert.equal(planner.formatarHorario(new Date(p[0].at)),'15:50');assert.equal(planner.formatarHorario(new Date(p[1].at)),'20:50');
+ const only=planner.planejarLembretes('25',7,'motorista',{...n,ida:''},[],new Date(2030,0,2,6),1);
+ assert.equal(only.length,1);assert.equal(only[0].sentido,'VOLTA');
+ assert.equal(planner.planejarLembretes('25',7,'motorista',n,[],new Date(2030,0,5,6),1).length,0);
+});
+test('preferências legadas são convertidas na leitura uma vez, sem subtração no novo formato',()=>{
+ const antiga={ida:'17:00',volta:'22:00',viagem:'60',margem:'10',antecedencia:'',dias:[1,2,3,4,5]};
+ const migrada=planner.lerConfigLembretes(antiga,'motorista');
+ assert.equal(migrada.legado,true);assert.equal(migrada.config.ida,'15:50');assert.equal(migrada.config.volta,'20:50');
+ const nova=planner.lerConfigLembretes(JSON.parse(JSON.stringify(migrada.config)),'motorista');
+ assert.equal(nova.legado,false);assert.equal(nova.config.ida,'15:50');
+ assert.equal(planner.lerConfigLembretes({...antiga,ida:'00:30'},'motorista').diaAnterior,true);
+ assert.equal(planner.lerConfigLembretes({...antiga,antecedencia:'15'},'passageiro').config.ida,'17:00');
 });
 test('card Android seleciona horas, exibe prévia, salva e confirma notificações realmente agendadas',async()=>{
  const {harness,nodes}=require('./helpers/excursoes.cjs');
@@ -118,14 +132,16 @@ test('card Android seleciona horas, exibe prévia, salva e confirma notificaçõ
  const native={getPermissionsAsync:async()=>({status:granted?'granted':'denied'}),getAllScheduledNotificationsAsync:async()=>[...scheduled.values()],
  scheduleNotificationAsync:async req=>{scheduled.set(req.identifier,req);return req.identifier;},cancelScheduledNotificationAsync:async id=>{if(failCancel)throw Error('cancelamento indisponível');scheduled.delete(id);},
  SchedulableTriggerInputTypes:{DATE:'date'},AndroidImportance:{DEFAULT:3},AndroidNotificationVisibility:{PRIVATE:0},setNotificationChannelAsync:async()=>{}};
- const platform={OS:'android'};
+ const platform={OS:'android'};let picker=null,opens=0;
+ const pickerAndroid={open:args=>{opens++;picker=args;},dismiss:async()=>{picker=null;}};
  const local=load('src/services/lembretesLocais.ts',{'expo-notifications':native,'react-native':{Platform:platform},
  './planejamentoLembretes':planner,'@react-native-async-storage/async-storage':{__esModule:true,default:store}});
  const rn={Text:'Text',TextInput:'Input',View:'View',Pressable:'Button',ActivityIndicator:'Spinner',Platform:platform,
  StyleSheet:{create:x=>x},AppState:{addEventListener:()=>({remove(){}})}};
  const h=harness('src/components/LembretesHome.tsx',{extras:{'react-native':rn,
  '@react-native-async-storage/async-storage':{__esModule:true,default:store},
- '../services/lembretesLocais':local,'../services/planejamentoLembretes':planner}});
+ '../services/lembretesLocais':local,'../services/planejamentoLembretes':planner,
+ '@react-native-community/datetimepicker':{__esModule:true,default:'NativeDatePicker',DateTimePickerAndroid:pickerAndroid}}});
  const props={owner:'25',turma:7,turno:'Noite',perfil:'motorista',concluidos:[],ready:true,permissionRevision:0};
  const render=()=>h.render('LembretesHome',props);
  const words=t=>nodes(t).filter(n=>n.type==='Text').map(n=>[n.props.children].flat(Infinity).join(''));
@@ -133,31 +149,46 @@ test('card Android seleciona horas, exibe prévia, salva e confirma notificaçõ
  const settle=()=>new Promise(r=>setImmediate(r));
  try{
   render();await settle();let t=render();button(t,'Configurar lembretes').props.onPress();t=render();
-  button(t,'Horário do turno de ida').props.onPress();t=render();
-  let picker=nodes(t).find(n=>n.type==='NativeDatePicker');
-  assert.equal(picker.props.mode,'time');assert.equal(picker.props.is24Hour,true);assert.equal(picker.props.display,'clock');
-  picker.props.onChange({type:'set'},new Date(2030,0,2,17));t=render();
-  button(t,'Horário do turno de volta').props.onPress();t=render();
-  picker=nodes(t).find(n=>n.type==='NativeDatePicker');picker.props.onChange({type:'dismissed'});t=render();
-  assert.equal(button(t,'Horário do turno de volta').props.accessibilityValue.text,'Não selecionado');
-  button(t,'Horário do turno de volta').props.onPress();t=render();
-  nodes(t).find(n=>n.type==='NativeDatePicker').props.onChange({type:'set'},new Date(2030,0,2,22));t=render();
-  nodes(t).find(n=>n.props.accessibilityLabel==='Duração estimada da viagem (min)').props.onChangeText('60');
-  nodes(t).find(n=>n.props.accessibilityLabel==='Margem de segurança (min)').props.onChangeText('10');t=render();
-  assert.ok(words(t).includes('Saída/Ida: 15:50'));assert.ok(words(t).includes('Volta: 20:50'));
+  assert.equal(button(t,'Horário do alerta de ida').props.accessibilityValue.text,'Não selecionado');
+  assert.equal(nodes(t).filter(n=>n.type==='Input').length,0);
+  button(t,'Salvar lembretes').props.onPress();t=render();assert.ok(words(t).some(x=>x.includes('Selecione pelo menos')));
+  button(t,'Horário do alerta de ida').props.onPress();t=render();
+  assert.equal(picker.mode,'time');assert.equal(picker.is24Hour,true);assert.equal(picker.display,'clock');
+  button(t,'Horário do alerta de ida').props.onPress();assert.equal(opens,1);
+  picker.onChange({type:'set'},new Date(2030,0,2,15,50));t=render();
+  assert.ok(words(t).includes('Saída/Ida: 15:50'));
+  button(t,'Horário do alerta de volta').props.onPress();t=render();
+  picker.onChange({type:'dismissed'});t=render();
+  assert.equal(button(t,'Horário do alerta de volta').props.accessibilityValue.text,'Não selecionado');
   for(const day of ['Seg','Ter','Qua','Qui','Sex']){button(t,day).props.onPress();t=render();}
   button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
-  const saved=JSON.parse(storage.get('@bevans:lembretes:config:25:7:motorista'));
-  assert.equal(saved.ida,'17:00');assert.equal(saved.volta,'22:00');assert.deepEqual(saved.dias,[1,2,3,4,5]);
-  assert.ok(scheduled.size>0);assert.ok(words(t).includes('Ativos'));assert.ok(!words(t).some(x=>x.includes('Informe')));
+  const key='@bevans:lembretes:config:25:7:motorista';
+  assert.equal(JSON.parse(storage.get(key)).ida,'15:50');assert.equal(JSON.parse(storage.get(key)).volta,'');
+  assert.ok(words(t).includes('Ativos'));assert.ok(scheduled.size>0);
+  assert.ok([...scheduled.keys()].every(id=>id.includes(':IDA:')));
+  button(t,'Editar horários e dias').props.onPress();t=render();
+  assert.equal(button(t,'Horário do alerta de ida').props.accessibilityValue.text,'15:50');
+  button(t,'Horário do alerta de volta').props.onPress();picker.onChange({type:'set'},new Date(2030,0,2,20,50));t=render();
+  assert.ok(words(t).includes('Volta: 20:50'));
+  button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
+  const saved=JSON.parse(storage.get(key));
+  assert.equal(saved.ida,'15:50');assert.equal(saved.volta,'20:50');assert.deepEqual(saved.dias,[1,2,3,4,5]);
+  assert.equal('viagem' in saved,false);assert.equal('margem' in saved,false);
+  assert.ok(words(t).includes('Ativos'));
   for(const req of scheduled.values())assert.ok(['15:50','20:50'].includes(planner.formatarHorario(req.trigger.date)));
+  button(t,'Editar horários e dias').props.onPress();t=render();
+  button(t,'Remover horário do alerta de ida').props.onPress();t=render();
+  assert.ok(words(t).includes('Saída/Ida: —'));
+  button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
+  assert.equal(JSON.parse(storage.get(key)).ida,'');assert.equal(JSON.parse(storage.get(key)).volta,'20:50');
+  assert.ok(words(t).includes('Ativos'));assert.ok(scheduled.size>0);assert.ok([...scheduled.keys()].every(id=>id.includes(':VOLTA:')));
   granted=false;props.permissionRevision++;render();await settle();t=render();assert.equal(scheduled.size,0);assert.ok(!words(t).includes('Ativos'));
   button(t,'Editar horários e dias').props.onPress();t=render();
-  button(t,'Horário do turno de ida').props.onPress();t=render();
-  nodes(t).find(n=>n.type==='NativeDatePicker').props.onError(new Error('seletor indisponível'));t=render();
-  const manual=nodes(t).find(n=>n.type==='Input'&&n.props.accessibilityLabel==='Horário do turno de ida');
-  assert.equal(manual.props.value,'17:00');manual.props.onChangeText(' 18:00 ');t=render();
-  assert.ok(words(t).includes('Saída/Ida: 16:50'));button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
+  button(t,'Horário do alerta de ida').props.onPress();t=render();
+  picker.onError(new Error('seletor indisponível'));t=render();
+  const manual=nodes(t).find(n=>n.type==='Input'&&n.props.accessibilityLabel==='Horário do alerta de ida');
+  assert.equal(manual.props.value,'');manual.props.onChangeText(' 18:00 ');t=render();
+  assert.ok(words(t).includes('Saída/Ida: 18:00'));button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
   assert.equal(JSON.parse(storage.get('@bevans:lembretes:config:25:7:motorista')).ida,'18:00');
   assert.ok(!words(t).includes('Ativos'));
   granted=true;props.permissionRevision++;render();await settle();t=render();
