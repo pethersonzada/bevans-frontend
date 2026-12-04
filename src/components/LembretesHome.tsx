@@ -53,8 +53,9 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
     const desativar=async()=>{
         if(busy)return;
         setBusy(true);
-        try{await AsyncStorage.removeItem(storageKey);await sincronizarLembretes(owner,turma,[],()=>true);setConfig(null);setDraft(configVazia());setEditing(false);setMessage('Lembretes desativados.');}
-        catch{setMessage('Não foi possível desativar os lembretes. Tente novamente.');}
+        const previous=config;setConfig(null);
+        try{await AsyncStorage.removeItem(storageKey);await sincronizarLembretes(owner,turma,[],()=>true);setDraft(configVazia());setEditing(false);setMessage('Lembretes desativados.');}
+        catch{setConfig(previous);setMessage('Não foi possível desativar os lembretes. Tente novamente.');}
         finally{setBusy(false);}
     };
     const input=(key:'ida'|'volta'|'viagem'|'margem'|'antecedencia',label:string,placeholder:string)=><View style={{gap:4}}>
