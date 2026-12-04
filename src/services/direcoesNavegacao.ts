@@ -19,7 +19,7 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -40,6 +40,7 @@ export class ErroDirecoes extends Error {
             ContadorIndisponivel: 'Roteamento temporariamente indisponível.',
             TrechoLocal: 'Trecho fora do limite do gateway. Continue com as paradas oficiais.',
             Revisao: 'Roteiro alterado. Atualize os pontos oficiais.',
+            OrcamentoGlobal: 'Orçamento compartilhado de rotas temporariamente indisponível. Continue com os pontos oficiais.',
             Orcamento: 'Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local.',
         };
         super(mensagens[codigo]);
@@ -88,7 +89,7 @@ export function pedidoGateway(viagemId: number, revisao: number, indices: number
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
     registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
     if(signal.aborted)throw new Error('Consulta cancelada.');
-    if(antesEnviar&&!antesEnviar())throw new ErroDirecoes('Orcamento');
+    if(antesEnviar&&!antesEnviar())throw new ErroDirecoes('EmCurso');
     const {viagemId,...body}=pedido;
     const inicio=Date.now(), etapa=pedido.tentativa==='RAIO'?'raio':'padrao';
     let resposta:Response;
@@ -111,11 +112,11 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     const envelope=await resposta.json().catch(()=>null);
     if(signal.aborted)throw new Error('Consulta cancelada.');
     if(!resposta.ok||!envelope||envelope.revisao!==pedido.revisao){reportar('Revisao');throw new ErroDirecoes('Revisao',15000);}
-    if(Number.isSafeInteger(envelope.consultasDirections)&&envelope.consultasDirections>=0&&envelope.consultasDirections<=12)
+    if(Number.isSafeInteger(envelope.consultasDirections)&&envelope.consultasDirections>=0)
         atualizarContador?.(envelope.consultasDirections);
     const prazo=Math.max(15000,espera,Number.isFinite(envelope.retryAfterSegundos)?envelope.retryAfterSegundos*1000:0);
     if(envelope.estado==='LOCAL'){
-        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao'];
+        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao'];
         const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
         reportar(codigo);throw new ErroDirecoes(codigo,prazo);
     }

@@ -22,17 +22,23 @@ test('cooldown de 15 s e exceção evidente não entram em loop',()=>{
  assert.equal(e.podeConsultar(s,122000,false),true);
 });
 
-test('teto conta todos os envios incluindo fallback, e sobrevive à reabertura e revisão',()=>{
+test('contador é exclusivamente remoto e só orçamento confirmado bloqueia viagem',()=>{
  const e=service(),s=e.obterSessaoDirecoes(exec);
- assert.equal(e.iniciarConsulta(s,100000),true);
- for(let i=0;i<12;i++)assert.equal(e.reservarEnvio(s),true);
- assert.equal(e.reservarEnvio(s),false);
- e.finalizarConsulta(s);
+ for(let i=0;i<20;i++){
+  assert.equal(e.iniciarConsulta(s,100000+i*16000),true);
+  assert.equal(e.reservarEnvio(s),true);
+  e.finalizarConsulta(s);
+ }
+ assert.equal(s.consultas,0);
+ e.confirmarContador(s,13);e.confirmarContador(s,12);e.confirmarContador(s,NaN);
+ assert.equal(s.consultas,13);
+ assert.equal(e.podeConsultar(s,999999),true);
+ s.orcamentoEsgotado=true;
  assert.equal(e.obterSessaoDirecoes({...exec}),s);
  assert.equal(e.podeConsultar(s,999999,true,true),false);
  assert.equal(e.obterSessaoDirecoes({...exec,viagemId:43}).consultas,0);
 });
-
+ 
 test('geometria só volta na mesma assinatura, revisão, viagem e paradas',()=>{
  const e=service(),s=e.obterSessaoDirecoes(exec);
  const p={chave:'1:INDIVIDUAL:',nome:'P',...ponto(100,0)};
@@ -92,18 +98,28 @@ test('orçamento esgotado interrompe fallback antes de enviar e cancelamento nã
  }
 });
 
-test('último envio esgota o teto sem bloquear os pontos oficiais nem liberar outra requisição ao reabrir',async()=>{
+test('contador acima de 12 não bloqueia e somente orçamento por viagem confirmado impede novos pedidos',async()=>{
  const e=service(),s=e.obterSessaoDirecoes(exec);
- e.iniciarConsulta(s,1000);
- for(let i=0;i<11;i++)e.reservarEnvio(s);
- e.finalizarConsulta(s,1000);
+ e.confirmarContador(s,12);
  const dados=fixture('PORTA_A_PORTA','IDA');
- const a=harness({dados,sessaoDirecoes:e,mapboxHandler:()=>Response.json({code:'NoSegment'})});
- a.render();await flush();assert.equal(a.direcoes.length,1);assert.equal(s.consultas,12);
+ const a=harness({dados,sessaoDirecoes:e,mapboxHandler:()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0,consultasDirections:48})});
+ a.render();await flush();assert.equal(a.direcoes.length,1);assert.equal(s.consultas,48);
  const nodes=require('./helpers/mapa.cjs').nodes;
  const tela=nodes(a.render());
  assert.ok(tela.some(n=>n.type==='Controls'));
  assert.ok(tela.some(n=>n.type==='Text'&&String(n.props.children).includes('Limite de consultas desta viagem')));
  a.advance(60000);a.tick(ponto(0,0));await flush();assert.equal(a.direcoes.length,1);a.unmount();
  const b=harness({dados,sessaoDirecoes:e});b.render();await flush();assert.equal(b.direcoes.length,0);b.unmount();
+});
+
+test('cota global e recusas sem reserva não esgotam orçamento da viagem',async()=>{
+ const e=service(),s=e.obterSessaoDirecoes(exec);
+ const h=harness({sessaoDirecoes:e,mapboxHandler:(_p,n)=>Response.json({
+  estado:'LOCAL',codigo:n===1?'OrcamentoGlobal':'SemGps',revisao:0,consultasDirections:null,retryAfterSegundos:60
+ })});
+ h.render();await flush();h.render();
+ assert.equal(h.direcoes.length,1);assert.equal(s.consultas,0);assert.equal(s.orcamentoEsgotado,false);
+ h.tick(ponto(0,0),{advance:61000});await flush();h.render();
+ assert.equal(h.direcoes.length,2);assert.equal(s.consultas,0);assert.equal(s.orcamentoEsgotado,false);
+ h.unmount();
 });

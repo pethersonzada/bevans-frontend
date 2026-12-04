@@ -46,7 +46,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             const body=await resposta.json();
             if(body.estado)return Response.json(body);
             return Response.json({estado:body.code==='Ok'?'VIARIA':'LOCAL',codigo:body.code,revisao:pedido.revisao,
-                retryAfterSegundos:15,dados:body.code==='Ok'?body:null});
+                retryAfterSegundos:15,consultasDirections:direcoes.length,dados:body.code==='Ok'?body:null});
         }
         assert.ok(!url.includes('api.mapbox.com'),'Directions direto proibido');
         assert.equal(options.headers.get('Authorization'), 'Bearer token-teste');
