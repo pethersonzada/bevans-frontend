@@ -384,7 +384,8 @@ test('modo livre persiste até recenter e visão geral não é interrompida pelo
     mapa().props.onMapIdle({gestures:{isGestureActive:false},properties:{zoom:13}});
     h.advance(5000);h.tick({latitude:-8.5999,longitude:-35.5999},{speed:6,heading:45});h.frame(320);
     assert.equal(h.cameras.length,antes);assert.equal(controles().modoCamera,'LIVRE');
-    controles().onVisaoGeral();assert.equal(controles().modoCamera,'VISAO_GERAL');
+    controles().onAlternarCamera();assert.equal(controles().modoCamera,'ACOMPANHAMENTO');
+    controles().onAlternarCamera();assert.equal(controles().modoCamera,'VISAO_GERAL');
     assert.ok(h.cameras.at(-1).fitBounds);
     const depois=h.cameras.length;
     h.tick({latitude:-8.5998,longitude:-35.5998},{speed:6,heading:45});h.frame(320);

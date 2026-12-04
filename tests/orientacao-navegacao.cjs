@@ -106,3 +106,46 @@ test('rotacionar durante viagem preserva GPS, consultas, mapa e comandos', async
  assert.ok(centro>inicio&&centro<h-b);assert.ok(t+b<h);assert.ok(l.painel.width<=w-insets.left-insets.right);
  }
 });
+
+test('botão de câmera alterna acompanhamento, visão geral e retorna do modo livre', async () => {
+    const { acaoAlternarCamera } = load('src/services/cameraNavegacao.ts');
+    let modo = 'ACOMPANHAMENTO';
+    modo = acaoAlternarCamera(modo).proximo;
+    assert.equal(modo, 'VISAO_GERAL');
+    modo = acaoAlternarCamera(modo).proximo;
+    assert.equal(modo, 'ACOMPANHAMENTO');
+    assert.equal(acaoAlternarCamera('LIVRE').proximo, 'ACOMPANHAMENTO');
+
+    const h = harness();
+    h.render(); await flush(); h.render();
+    try {
+        const encontrar = label => nodes(h.render()).find(n => n.props?.accessibilityLabel === label);
+        const modoAtual = () => nodes(h.render()).find(n => n.type === 'Controls').props.modoCamera;
+        const icone = botao => nodes(botao).find(n => n.type === 'Icon').props.name;
+        assert.equal(modoAtual(), 'ACOMPANHAMENTO');
+        let botao = encontrar('Visão geral do roteiro');
+        assert.equal(icone(botao), 'map-outline');
+        botao.props.onPress();
+        assert.equal(modoAtual(), 'VISAO_GERAL');
+        assert.ok(h.cameras.at(-1).fitBounds);
+        botao = encontrar('Retomar acompanhamento da van');
+        assert.equal(icone(botao), 'navigate');
+        botao.props.onPress();
+        assert.equal(modoAtual(), 'ACOMPANHAMENTO');
+        const retorno = h.cameras.at(-1);
+        assert.ok(retorno.centerCoordinate && retorno.pitch > 0 && retorno.zoomLevel >= 13);
+        assert.equal(retorno.animationDuration, 450);
+        assert.ok(encontrar('Visão geral do roteiro'));
+
+        const mapa = nodes(h.render()).find(n => n.type === 'Map');
+        mapa.props.onCameraChanged({ gestures: { isGestureActive: true }, properties: { zoom: 12 } });
+        assert.equal(modoAtual(), 'LIVRE');
+        botao = encontrar('Retomar acompanhamento da van');
+        assert.equal(icone(botao), 'navigate');
+        botao.props.onPress();
+        assert.equal(modoAtual(), 'ACOMPANHAMENTO');
+        assert.ok(h.cameras.at(-1).pitch > 0);
+        assert.equal(h.cameras.at(-1).zoomLevel, retorno.zoomLevel);
+        assert.ok(encontrar('Visão geral do roteiro'));
+    } finally { h.unmount(); }
+});
