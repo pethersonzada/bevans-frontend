@@ -5,6 +5,7 @@ import { auth } from './firebase';
 import { consumirRadar, criarParserRadar, type SnapshotRadar } from '../services/radarEventos';
 
 export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:SnapshotRadar)=>void) {
+    const owner=auth.currentUser;
     return consumirRadar(viagemId,signal,async (apply, parent)=>{
         const controller=new AbortController();
         const stop=()=>controller.abort();
@@ -16,7 +17,7 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
         try {
             await auth.authStateReady();
             const user=auth.currentUser;
-            if(!user || !API_URL || controller.signal.aborted) throw new Error('Sessão indisponível.');
+            if(!user || user!==owner || !API_URL || controller.signal.aborted) throw new Error('Sessão indisponível.');
             const headers:Record<string,string>={Accept:'text/event-stream','Cache-Control':'no-store'};
             if(/\.loca\.lt(?:\/|$)/i.test(API_URL)&&(!process.env.EXPO_PUBLIC_APP_ENV||process.env.EXPO_PUBLIC_APP_ENV==='development')) headers['Bypass-Tunnel-Reminder']='true';
             const send=async(refresh:boolean)=>{
@@ -41,6 +42,7 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
             } finally {void reader.cancel().catch(()=>{});}
         } finally {clearTimeout(timeout);parent.removeEventListener('abort',stop);controller.abort();}
     },async active=>{
+        if(!owner||auth.currentUser!==owner||active.aborted)throw new Error('Sessão mudou.');
         const response=await apiFetch('/viagens/'+viagemId+'/radar',{signal:active,headers:{'Cache-Control':'no-store'}});
         if(!response.ok) throw await readApiError(response);
         return readApiJson<unknown>(response);
