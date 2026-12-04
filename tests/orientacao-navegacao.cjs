@@ -172,3 +172,18 @@ test('bounding box ignora coordenadas inválidas e conserva ordem longitude lati
     assert.equal(extremo.ne[0],180);assert.equal(extremo.ne[1],90);
     assert.equal(extremo.sw[0],-180);assert.equal(extremo.sw[1],-90);
 });
+
+test('visão geral real exclui origem distante e usa GPS bruto mais recente',async()=>{
+    const h=harness();
+    try{
+        h.render();await flush();h.render();
+        h.tick({longitude:-35.61,latitude:-8.61});
+        const controls=nodes(h.render()).find(n=>n.type==='Controls');
+        controls.props.onAlternarCamera();
+        const bounds=h.cameras.at(-1).fitBounds;
+        assert.ok(bounds);
+        assert.ok(bounds[0][0]<-35.05,'origem excluída');
+        assert.ok(bounds[0][1]<-8.05,'origem excluída');
+        assert.ok(bounds[1][0]<=-35.61&&bounds[1][1]<=-8.61,'GPS bruto incluído');
+    }finally{h.unmount();}
+});
