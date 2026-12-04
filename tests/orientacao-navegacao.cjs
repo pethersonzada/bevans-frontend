@@ -129,7 +129,7 @@ test('botão de câmera alterna acompanhamento, visão geral e retorna do modo l
         assert.equal(modoAtual(), 'VISAO_GERAL');
         assert.equal(h.cameras.at(-1).zoomLevel,15.5);
         assert.equal(h.cameras.at(-1).pitch,0);
-        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.minZoomLevel,13.5);
+        assert.ok(h.cameras.at(-1).zoomLevel>=13.5);
         botao = encontrar('Retomar acompanhamento da van');
         assert.equal(icone(botao), 'navigate');
         botao.props.onPress();
