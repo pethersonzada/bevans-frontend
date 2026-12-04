@@ -10,7 +10,7 @@ import { interpolarRadar, type RadarFix } from '../../services/radarVisual';
 import { distanciaMetros } from '../../services/geometriaNavegacao';
 
 MapboxGL.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
-type Coordinates = { latitude: number; longitude: number };
+type Coordinates = { latitude: number; longitude: number; heading?:number };
 type Props = { centroMapa: Coordinates; minhaLocalizacao: Coordinates | null; posicaoVan: RadarFix | null; atual: boolean; onExpandir?: (expandido: boolean) => void };
 const lngLat = (p:Coordinates):[number,number] => [p.longitude,p.latitude];
 const MIN_ZOOM = 5;
@@ -115,8 +115,8 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
         return () => subscription.remove();
     }, [focused, expandido, posicaoVan, onExpandir]);
 
-    const hora = posicaoVan ? new Date(posicaoVan.expiresAt - 30000).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : null;
-    const marcadorVan = posicaoVan ? visual ?? posicaoVan : null;
+    const hora = posicaoVan ? new Date(posicaoVan.observadoEm ?? posicaoVan.expiresAt - 30000).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : null;
+    const marcadorVan = aoVivo && posicaoVan ? visual ?? posicaoVan : null;
     const mapa = <View style={styles.mapaArea}>
         <MapboxGL.MapView style={styles.mapa}
             styleURL={mapaEscuro ? MapboxGL.StyleURL.Dark : MapboxGL.StyleURL.Light}
@@ -142,7 +142,7 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
             </MapboxGL.PointAnnotation>}
             {marcadorVan && <MapboxGL.PointAnnotation id="van-passageiro" coordinate={lngLat(marcadorVan)}>
                 <View style={[styles.markerVan,!aoVivo&&styles.atrasado]}>
-                    <Ionicons name="bus" size={21} color="#FFFFFF"/>
+                    <Ionicons name={marcadorVan.heading === undefined ? "bus" : "navigate"} size={21} color="#FFFFFF" style={{transform:[{rotate:`${marcadorVan.heading??0}deg`}]}}/>
                 </View>
             </MapboxGL.PointAnnotation>}
         </MapboxGL.MapView>

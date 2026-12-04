@@ -1,3 +1,6 @@
+import { OnboardingPermissoes } from '../components/OnboardingPermissoes';
+import { LembretesHome } from '../components/LembretesHome';
+import { registrarPartidaLembrete } from '../services/lembretesLocais';
 import { getThemeMode } from '../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -91,6 +94,7 @@ export default function HomeMotorista() {
     const [loading, setLoading] = useState(true);
     const [erroCarga, setErroCarga] = useState<string | null>(null);
 
+    const [permissionRevision,setPermissionRevision]=useState(0);
     const primeiraCarga = useRef(true);
     const turmaSelecionadaRef = useRef<Turma | null>(null);
 
@@ -656,11 +660,13 @@ export default function HomeMotorista() {
                             setIniciando(true);
 
                             try {
+                                const dataPartida=new Date();
                                 await iniciarViagem(id, sentido);
 
                                 const oficial =
                                     await consultarEstadoViagem(id);
 
+                                if (oficial.status==='ATIVA'&&oficial.sentido===sentido) void registrarPartidaLembrete(String(user.id),id,sentido,dataPartida).catch(()=>{});
                                 if (!vigente()) return;
 
                                 setEstadoViagem(oficial);
@@ -848,6 +854,7 @@ export default function HomeMotorista() {
                     />
                 }
             >
+                {user.id && <OnboardingPermissoes key={user.id} owner={user.id} motorista onPermissionChange={()=>setPermissionRevision(r=>r+1)}/>}
                 {erroCarga && (
                     <AsyncState
                         message={erroCarga}
@@ -946,6 +953,7 @@ export default function HomeMotorista() {
                             </View>
                         </View>
 
+                        {user.id && <LembretesHome key={user.id+':'+turmaSelecionada.id} owner={user.id} turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista" concluidos={estadoViagem?.status==='ATIVA' && (estadoViagem.sentido==='IDA'||estadoViagem.sentido==='VOLTA')?[estadoViagem.sentido]:[]} ready={!!estadoViagem} permissionRevision={permissionRevision}/>}
                         <PainelTurmaSelecionada
                             turma={turmaSelecionada}
                             onAtualizarTurma={t => {
