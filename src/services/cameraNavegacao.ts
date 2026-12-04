@@ -17,3 +17,10 @@ export function limitesVisaoGeral(pontos:readonly (readonly [number,number])[]){
         minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
     return {ne:[maxX+0.00005,maxY+0.00005] as [number,number],sw:[minX-0.00005,minY-0.00005] as [number,number]};
 }
+
+/** A ação exibida sempre descreve o próximo modo, inclusive após um gesto manual. */
+export function acaoAlternarCamera(modo: ModoCamera) {
+    return modo === 'ACOMPANHAMENTO'
+        ? { proximo: 'VISAO_GERAL', icone: 'map-outline', label: 'Visão geral do roteiro' } as const
+        : { proximo: 'ACOMPANHAMENTO', icone: 'navigate', label: 'Retomar acompanhamento da van' } as const;
+}

@@ -81,8 +81,10 @@ test('reconciliação nativa é idempotente, cancela presença e partida e não 
  const plan=[{id,at:Date.now()+3600000,sentido:'IDA',data,title:'Teste',body:'Confirme'}];
  await m.sincronizarLembretes('25',7,plan,()=>true);await m.sincronizarLembretes('25',7,plan,()=>true);
  assert.equal(created,1);assert.equal(scheduled.size,1);
+ assert.equal(Array.from(await m.consultarLembretesAgendados('25',7)).join(','),id);
+ assert.equal((await m.consultarLembretesAgendados('26',7)).length,0);
  await m.cancelarLembretesHoje('25',7,'passageiro',['IDA'],date);assert.equal(scheduled.size,0);
  await m.registrarPartidaLembrete('25',7,'VOLTA',date);assert.equal(Array.from(await m.partidasRegistradasHoje('25',7,date)).join(','),'VOLTA');
  await m.sincronizarLembretes('25',7,plan,()=>true);await m.limparLembretesDeOutrasContas('26');assert.equal(scheduled.size,0);
- await m.sincronizarLembretes('25',7,plan,()=>true);granted=false;await m.sincronizarLembretes('25',7,plan,()=>true);assert.equal(scheduled.size,0);
+ await m.sincronizarLembretes('25',7,plan,()=>true);granted=false;assert.equal((await m.consultarLembretesAgendados('25',7)).length,0);await m.sincronizarLembretes('25',7,plan,()=>true);assert.equal(scheduled.size,0);
 });
