@@ -200,7 +200,7 @@ export default function HomePassageiro() {
                 const turmaAtualId =
                     turmaAtual?.id ?? null;
 
-                if(turmaSelecionadaRef.current!==turmaAtualId){setPosicaoVan(null);setStatusGps('AGUARDANDO');viagemAtivaRef.current=null;setViagemRadarId(null);}
+                if(turmaSelecionadaRef.current!==turmaAtualId){setConfirmacao(null);setConfirmacaoTurmaId(null);setPosicaoVan(null);setStatusGps('AGUARDANDO');viagemAtivaRef.current=null;setViagemRadarId(null);}
                 turmaSelecionadaRef.current = turmaAtualId;
                 setTurmaSelecionadaId(turmaAtualId);
                 setTurma(turmaAtual);
@@ -369,7 +369,7 @@ export default function HomePassageiro() {
 
     useEffect(() => {
         if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
-        if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => {setPosicaoVan(current=>current===posicaoVan?null:current);setStatusGps('AGUARDANDO');}, Math.max(0,posicaoVan.expiresAt-Date.now()));
+        if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => {setPosicaoVan(current=>current&&current.expiresAt<=Date.now()?null:current);}, Math.max(0,posicaoVan.expiresAt-Date.now()));
         return () => { if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current); };
     }, [posicaoVan]);
     const radarAoVivo = statusViagem === 'ATIVA' && statusGps === 'ONLINE' && !!posicaoVan && posicaoVan.expiresAt > Date.now();
