@@ -1,6 +1,7 @@
+import { acompanharRadar } from '../config/radarStream';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fixRadarMaisRecente, type RadarFix } from '../services/radarVisual';
+import { atualizarFixRadar, type RadarFix } from '../services/radarVisual';
 import { themedStyles } from '../styles/themedStyles';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { HeaderHome } from '../components/HeaderHome';
@@ -11,7 +12,7 @@ import { getCurrentCoordinates } from '../services/location';
 import { useFocusEffect,useRouter } from 'expo-router';
 import { useHomeRefresh } from '../hooks/useHomeRefresh';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
-import { fetchMinhaConfirmacao, fetchMinhaPosicao, fetchPassengerRadar, mensagemMinhaOperacao, type PosicaoPassageiro } from '../services/passageiroHome';
+import { fetchMinhaConfirmacao, fetchMinhaPosicao, consultarViagemRadar, mensagemMinhaOperacao, type PosicaoPassageiro } from '../services/passageiroHome';
 import { salvarPresencaPassageiro } from '../services/presencaPassageiro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -88,6 +89,7 @@ export default function HomePassageiro() {
     const [minhaOperacao, setMinhaOperacao] = useState<PosicaoPassageiro | null>(null);
     const [erroOperacao, setErroOperacao] = useState('');
     const viagemAtivaRef = useRef<number | null>(null);
+    const [viagemRadarId, setViagemRadarId] = useState<number|null>(null);
     useFocusEffect(useCallback(() => {
         const clear = () => {
             if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
@@ -116,7 +118,7 @@ export default function HomePassageiro() {
         setConfirmacao(null); setEnderecos([]); setMinhaLocalizacao(null);
         setPosicaoVan(null); statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO'); setStatusGps('AGUARDANDO');
         setErroRadar(''); setLoading(true);
-        setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null;
+        setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null; setViagemRadarId(null);
         return () => { dadosRequestRef.current++; gpsController.current?.abort(); if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current); };
     }, [user?.id]);
 
@@ -191,6 +193,7 @@ export default function HomePassageiro() {
                 const turmaAtualId =
                     turmaAtual?.id ?? null;
 
+                if(turmaSelecionadaRef.current!==turmaAtualId){setPosicaoVan(null);setStatusGps('AGUARDANDO');viagemAtivaRef.current=null;setViagemRadarId(null);}
                 turmaSelecionadaRef.current = turmaAtualId;
                 setTurmaSelecionadaId(turmaAtualId);
                 setTurma(turmaAtual);
@@ -246,15 +249,13 @@ export default function HomePassageiro() {
         const turmaId = turmaSelecionadaRef.current;
         if (!turmaId) return;
         try {
-            const radar = await fetchPassengerRadar(turmaId, signal);
+            const radar = await consultarViagemRadar(turmaId, signal);
             if (signal.aborted || turmaSelecionadaRef.current !== turmaId) return;
             statusViagemRef.current = radar.status; setStatusViagem(radar.status);
-            setStatusGps(radar.gps);
             setErroRadar('');
-            const mesmaViagem = viagemAtivaRef.current === radar.viagemId;
-            setPosicaoVan(previous => radar.status === 'ATIVA' ? fixRadarMaisRecente(mesmaViagem ? previous : null, radar.position) : null);
+            if (radar.status !== 'ATIVA' || viagemAtivaRef.current !== radar.viagemId) { setPosicaoVan(null); setStatusGps(radar.gps); }
             if (viagemAtivaRef.current !== radar.viagemId) {
-                viagemAtivaRef.current = radar.viagemId;
+                viagemAtivaRef.current = radar.viagemId; setViagemRadarId(radar.viagemId);
                 setMinhaOperacao(null);
                 setErroOperacao('');
             }
@@ -275,12 +276,30 @@ export default function HomePassageiro() {
                 setMinhaOperacao(null);
             }
         } catch (error) {
-            if (!signal.aborted && turmaSelecionadaRef.current === turmaId) {statusViagemRef.current = 'INDETERMINADO';setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;}
+            if (!signal.aborted && turmaSelecionadaRef.current === turmaId) {statusViagemRef.current = 'INDETERMINADO';setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;setViagemRadarId(null);}
         }
     }, 10000, pollingKey, true, () => {
+        setPosicaoVan(null); setStatusGps('AGUARDANDO');
         setMinhaOperacao(null);
         setErroOperacao('Sem conexão. A posição na fila está indisponível.');
     });
+
+    useFocusedPolling(async signal => {
+        const id = viagemRadarId, turmaId = turmaSelecionadaId;
+        if (!id || !turmaId) return;
+        const atual=()=>!signal.aborted && turmaSelecionadaRef.current===turmaId && viagemAtivaRef.current===id;
+        await acompanharRadar(id,signal,snapshot=>{
+            if(!atual()) return;
+            setPosicaoVan(previous=>atualizarFixRadar(previous,snapshot.position));
+            setStatusGps(snapshot.position?'ONLINE':'AGUARDANDO');
+            if(snapshot.estado==='FINALIZADA'||snapshot.estado==='SEM_AUTORIZACAO'){
+                const status=snapshot.estado==='FINALIZADA'?'INATIVA':'INDETERMINADO';
+                statusViagemRef.current=status;setStatusViagem(status);
+                viagemAtivaRef.current=null;setViagemRadarId(null);setMinhaOperacao(null);
+            }
+        });
+    }, 10000, pollingKey && viagemRadarId && statusViagem==='ATIVA' ? pollingKey+':'+viagemRadarId : false, true,
+        ()=>{setPosicaoVan(null);setStatusGps('AGUARDANDO');});
 
     useFocusedPolling(async signal => {
         const turmaId = turmaSelecionadaRef.current;
@@ -341,7 +360,7 @@ export default function HomePassageiro() {
 
     useEffect(() => {
         if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
-        if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => setStatusGps('AGUARDANDO'), Math.max(0,posicaoVan.expiresAt-Date.now()));
+        if (posicaoVan) gpsExpiryTimer.current = setTimeout(() => {setPosicaoVan(current=>current===posicaoVan?null:current);setStatusGps('AGUARDANDO');}, Math.max(0,posicaoVan.expiresAt-Date.now()));
         return () => { if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current); };
     }, [posicaoVan]);
     const radarAoVivo = statusViagem === 'ATIVA' && statusGps === 'ONLINE' && !!posicaoVan && posicaoVan.expiresAt > Date.now();
@@ -404,7 +423,7 @@ export default function HomePassageiro() {
                             statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO');
                             setStatusGps('AGUARDANDO');
                             setErroRadar('');
-                            setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null;
+                            setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null; setViagemRadarId(null);
                             void carregarDadosSilencioso(item.id);
                         }}
                         onEntrarTurma={() => router.push('/entrar-turma')}
@@ -473,6 +492,19 @@ export default function HomePassageiro() {
                             )}
                         </View>
 
+                        {!radarExpandido && radarAoVivo && posicaoVan?.eta && (
+                            <View style={styles.statusViagemCard}>
+                                <View style={styles.statusViagemHeader}>
+                                    <Text style={styles.statusViagemTitle}>Previsão individual</Text>
+                                    <View style={styles.emCursoBadge}><Text style={styles.emCursoText}>Confiança {posicaoVan.eta.confianca==='MEDIA'?'média':'baixa'}</Text></View>
+                                </View>
+                                <View style={styles.filaBox}>
+                                    <Text accessibilityLiveRegion="polite" style={styles.filaValue}>{Math.ceil(posicaoVan.eta.etaMinSegundos/60)}–{Math.ceil(posicaoVan.eta.etaMaxSegundos/60)} min</Text>
+                                    <Text style={styles.filaLabel}>{posicaoVan.eta.paradasAntes} parada(s) antes · {(posicaoVan.eta.distanciaRestanteMetros/1000).toFixed(1)} km restantes</Text>
+                                    <Text style={styles.filaLabel}>Estimativa até {posicaoVan.eta.alvo==='EMBARQUE'?'seu embarque':posicaoVan.eta.alvo==='DESTINO'?'o destino':'seu desembarque'}</Text>
+                                </View>
+                            </View>
+                        )}
                         {!radarExpandido && statusViagem === 'ATIVA' && (
                             <View style={styles.statusViagemCard}>
                                 <View style={styles.statusViagemHeader}>
