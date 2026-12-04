@@ -58,10 +58,53 @@ jobs:
           printf '%s' "$FIREBASE_CONFIG" > "$RUNNER_TEMP/google-services.json"
           node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/google-services.json","utf8")); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")) throw new Error("Firebase incompatível com com.bevans.app")'
           echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+      - name: Liberar espaço e preparar diagnóstico do Gradle
+        shell: bash
+        run: |
+          echo "Espaço antes da limpeza:"
+          df -h / "$RUNNER_TEMP"
+          # Apenas SDKs que não fazem parte do build Android, no runner hospedado descartável.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+          # O NDK e o CMake são necessários aos módulos nativos; preservar o SDK Android.
+          sudo apt-get clean
+          if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+            docker system prune --all --force
+          fi
+          echo "Espaço após a limpeza:"
+          df -h / "$RUNNER_TEMP"
+          free -h
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_home"
+          # EAS invoca o Gradle internamente. As propriedades no Gradle User Home
+          # prevalecem sobre o gradle.properties do projeto gerado pelo prebuild.
+          cat >> "$gradle_home/gradle.properties" <<'GRADLE_PROPERTIES'
+
+          org.gradle.daemon=false
+          org.gradle.logging.stacktrace=all
+          org.gradle.logging.level=info
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          org.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
+          GRADLE_PROPERTIES
+          echo "GRADLE_USER_HOME=$gradle_home" >> "$GITHUB_ENV"
       - name: Instalar dependências
         run: npm ci
       - name: Gerar APK com EAS local e assinatura remota
-        run: npx --yes eas-cli@latest build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/bevans-preview.apk"
+        shell: bash
+        run: |
+          df -h / "$RUNNER_TEMP"
+          # Registrar espaço e memória durante o build, inclusive no empacotamento.
+          (while true; do date -u; df -h / "$RUNNER_TEMP"; free -h; sleep 60; done) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          npx --yes eas-cli@27.11.0 build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/bevans-preview.apk"
+      - name: Diagnóstico final do runner
+        if: always()
+        shell: bash
+        run: |
+          df -h / "$RUNNER_TEMP"
+          df -i / "$RUNNER_TEMP"
+          free -h
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
