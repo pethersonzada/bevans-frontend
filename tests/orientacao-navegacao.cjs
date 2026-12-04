@@ -186,11 +186,11 @@ test('visão geral exclui origem e destino distantes, inclui GPS bruto e parada 
         h.tick({longitude:-35.61,latitude:-8.61});
         const controls=nodes(h.render()).find(n=>n.type==='Controls');
         controls.props.onAlternarCamera();
-        const bounds=h.cameras.at(-1).fitBounds;
-        assert.ok(bounds);
-        assert.ok(bounds[0][0]<-35.60&&bounds[0][1]<-8.60,'origem e destino distantes excluídos');
-        assert.ok(bounds[0][0]>-35.605&&bounds[0][1]>-8.605,'parada próxima incluída');
-        assert.ok(bounds[1][0]<=-35.61&&bounds[1][1]<=-8.61,'GPS bruto incluído');
+        const geral=h.cameras.at(-1);
+        assert.deepEqual(Array.from(geral.centerCoordinate),[-35.61,-8.61]);
+        assert.equal(geral.pitch,0);
+        assert.ok(geral.zoomLevel>=13.5&&geral.zoomLevel<=15.5);
+        assert.equal(geral.fitBounds,undefined);
         h.tick({longitude:-35.61001,latitude:-8.61002},{speed:4,heading:190});
         nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
         const camera=h.cameras.at(-1);
@@ -220,6 +220,48 @@ test('retorno do modo livre usa última leitura física mesmo sem novo quadro an
         nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
         assert.deepEqual(Array.from(h.cameras.at(-1).centerCoordinate),[-35.5999,-8.5999]);
         assert.equal(h.cameras.at(-1).zoomLevel,17.5);
-        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.defaultSettings.centerCoordinate,undefined);
+        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.defaultSettings,undefined);
     }finally{h.unmount();}
+});
+
+test('GPS stale e alternância rápida mantêm um único comando completo por toque, sem origem estática',async()=>{
+    const h=harness();
+    try{
+        h.render();await flush();h.render();
+        const gps=[-35.5999,-8.5999];
+        h.tick({longitude:gps[0],latitude:gps[1]},{speed:5,heading:45});
+        h.frame(320);
+        h.advance(5500);
+        const tela=h.render();
+        const controls=nodes(tela).find(n=>n.type==='Controls');
+        const mapa=nodes(tela).find(n=>n.type==='Map');
+        const start=h.cameras.length;
+        controls.props.onAlternarCamera();
+        controls.props.onAlternarCamera();
+        assert.equal(h.cameras.length,start+2);
+        assert.equal(h.cameras[start].pitch,0);
+        assert.equal(h.cameras[start+1].pitch,48);
+        mapa.props.onLayout();
+        mapa.props.onDidFinishLoadingStyle();
+        mapa.props.onDidFinishLoadingMap();
+        assert.equal(h.cameras.length,start+2,'callbacks não interrompem a transição');
+        h.advance(1000);
+        // Uma leitura imprecisa pode atualizar o marcador, nunca a âncora da câmera.
+        h.tick({longitude:-35,latitude:-8},{accuracy:100,advance:1000});
+        h.frame(320);
+        nodes(h.render()).find(n=>n.type==='Map').props.onLayout();
+        for(const cmd of h.cameras.slice(start)){
+            assert.deepEqual(Array.from(cmd.centerCoordinate),gps);
+            assert.equal(cmd.fitBounds,undefined);
+        }
+        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.defaultSettings,undefined);
+    }finally{h.unmount();}
+});
+test('zoom de visão geral ancorada considera somente paradas que cabem sem mover GPS',()=>{
+    const {zoomVisaoGeralAncorada}=load('src/services/cameraNavegacao.ts');
+    const gps=[-35.6,-8.6],janela={largura:300,altura:400};
+    assert.equal(zoomVisaoGeralAncorada(gps,[[-35,-8],[0,0]],janela),15.5);
+    const zoom=zoomVisaoGeralAncorada(gps,[[-35.605,-8.605]],janela);
+    assert.ok(zoom>=13.5&&zoom<15.5);
+    assert.equal(zoomVisaoGeralAncorada(gps,[[-35.605,-8.605]],{largura:20,altura:20}),15.5);
 });
