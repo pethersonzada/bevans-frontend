@@ -134,27 +134,14 @@ test('assinatura inicia antes do primeiro fix, volta do background e mostra a le
     assert.equal(h.gps().remocoesGps, 2);
 });
 
-test('Directions limita o snap da origem, transmite rumo e usa duração das pernas para ETA', async () => {
-    const urls = [], ac = new AbortController();
-    const service = load('src/services/direcoesNavegacao.ts', {
-        './geometriaNavegacao': geo, './roteiroNavegacao': roteiro,
-    }, { fetch: async (url, options) => {
-        urls.push(url);
-        assert.equal(options.signal, ac.signal);
-        if (urls.length === 1) return Response.json({ code: 'NoSegment' }, { status: 422 });
-        return Response.json({ code: 'Ok', routes: [
-            { geometry: { type: 'LineString', coordinates: [coords(0, 0), coords(100, 0), coords(200, 0)] },
-                legs: [{ duration: 120 }, { duration: 90 }] },
-        ], waypoints: [0, 100, 200].map(x => ({ location: coords(x, 0) })) });
-    } });
-    const resposta = await service.buscarDirecoes([ponto(0, 0), ponto(100, 0), ponto(200, 0)],
-        'sintetico', ac.signal, { rumo: 270, precisao: 5 });
-    assert.match(urls[0], /bearings=270,60;;/);
-    assert.match(urls[0], /radiuses=25;unlimited;unlimited/);
-    assert.doesNotMatch(urls[1], /bearings=/);
-    const medidas = geo.medirRota(resposta.coordenadas);
-    assert.equal(service.estimarSegundosRestantes(resposta.duracoes, resposta.indicesWaypoints.slice(1),
-        medidas.acumuladas, medidas.acumuladas[1] / 2), 150);
+test('Gateway envia somente índices oficiais e interpreta duração das pernas', async()=>{
+    const service=mockDirections();const pedido=service.pedidoGateway(42,3,[1,2],'RAIO');
+    const r=await service.buscarDirecoes(pedido,async(url,opts)=>{
+        assert.equal(url,'/viagens/42/directions');
+        assert.deepEqual(JSON.parse(opts.body),{revisao:3,inicio:1,fim:2,tentativa:'RAIO'});
+        return envelope(3,viaSimples([coords(0,0),coords(100,0),coords(200,0)]));
+    },new AbortController().signal);
+    assert.equal(r.duracoes.length,2);
 });
 
 test('afastamento lateral menor exige persistência e tremor parado não produz rumo falso', () => {
@@ -602,64 +589,29 @@ function viaSimples(coordenadas) {
     waypoints: coordenadas.map(location => ({ location })) };
 }
 
-test('NoSegment e NoRoute relaxam rumo e raio em ordem e preservam o roteiro', async () => {
-    const urls = [], tentativas = [];
-    const service = mockDirections(async url => {
-        urls.push(new URL(url));
-        if (urls.length === 1) return Response.json({ code: 'NoSegment' });
-        if (urls.length === 2) return Response.json({ code: 'NoRoute' });
-        return Response.json(viaSimples([coords(0, 0), coords(100, 0), coords(150, 0)]));
-    });
-    const r = await service.buscarDirecoes([ponto(0, 0), ponto(100, 0), ponto(150, 0)], 'teste',
-        new AbortController().signal, { rumo: 90, precisao: 33 }, t => tentativas.push(t));
-    assert.deepEqual(urls.map(u => u.searchParams.get('bearings')), ['90,60;;', null, null]);
-    assert.deepEqual(urls.map(u => u.searchParams.get('radiuses')), ['73;unlimited;unlimited', '73;unlimited;unlimited', null]);
-    assert.equal(new Set(urls.map(u => u.pathname)).size, 1);
-    assert.deepEqual(tentativas.map(t => t.codigo), ['NoSegment', 'NoRoute', 'Ok']);
-    assert.deepEqual(Array.from(r.indicesWaypoints), [0, 1, 2]);
+const envelope=(revisao,dados)=>Response.json({estado:'VIARIA',codigo:'Ok',revisao,dados,consultasDirections:1,retryAfterSegundos:15});
+test('fallback é explícito, sem segundo envio automático',async()=>{
+    const s=mockDirections();let chamadas=0;
+    const req=async()=>{chamadas++;return Response.json({estado:'LOCAL',codigo:'NoSegment',revisao:0,retryAfterSegundos:15});};
+    await assert.rejects(s.buscarDirecoes(s.pedidoGateway(42,0,[1],'RAIO'),req,new AbortController().signal),e=>e.codigo==='NoSegment'&&e.tentarAposMs===15000);
+    assert.equal(chamadas,1);
 });
-
-test('InvalidInput não dispara fallback e 429 respeita Retry-After sem consultas extras', async () => {
-    for(const [status,codigo,espera] of [[422,'InvalidInput',30000],[429,'Limite',45000]]) {
-        const urls=[],tentativas=[];
-        const service=mockDirections(async url=>{
-            urls.push(new URL(url));
-            return Response.json({code:codigo,message:'detalhe interno'},{status,headers:{'Retry-After':'45'}});
-        });
-        await assert.rejects(service.buscarDirecoes([ponto(0,0),ponto(100,0)],'teste',
-            new AbortController().signal,{rumo:90,precisao:25},t=>tentativas.push(t)),
-            e=>e.codigo===codigo&&e.tentarAposMs===espera&&!e.message.includes('detalhe interno'));
-        assert.equal(urls.length,1);
-        assert.deepEqual(tentativas.map(t=>t.codigo),[codigo]);
+test('429 e 503 respeitam Retry-After sem ler corpo ou repetir',async()=>{
+    const s=mockDirections();
+    for(const status of [429,503]){
+        let chamadas=0;
+        await assert.rejects(s.buscarDirecoes(s.pedidoGateway(42,0,[1],'RAIO'),async()=>{chamadas++;return {status,headers:new Headers({'Retry-After':'600'}),json:()=>assert.fail()};},new AbortController().signal),e=>e.tentarAposMs===600000);
+        assert.equal(chamadas,1);
     }
 });
-
-test('falha de conexão, 403 e 503 evitam tentativas que apenas removeriam restrições', async () => {
-    for (const [status, codigo] of [[null, 'Rede'], [403, 'SemAcesso'], [503, 'Servidor']]) {
-        let chamadas = 0;
-        const service = mockDirections(async () => {
-            chamadas++;
-            if (status === null) throw new Error('conexão falhou');
-            return Response.json({}, { status });
-        });
-        await assert.rejects(service.buscarDirecoes([ponto(0, 0), ponto(100, 0)], 'teste',
-            new AbortController().signal, { rumo: 90, precisao: 25 }), e => e.codigo === codigo);
-        assert.equal(chamadas, 1);
+test('modo local, revisão divergente e falha de rede não retornam geometria',async()=>{
+    const s=mockDirections(),p=s.pedidoGateway(42,0,[1],'RAIO'),signal=new AbortController().signal;
+    for(const codigo of ['Orcamento','SemGps','Desativado','EmCurso','ContadorIndisponivel','InvalidInput']){
+        await assert.rejects(s.buscarDirecoes(p,async()=>Response.json({estado:'LOCAL',codigo,revisao:0}),signal),e=>e.codigo===codigo);
     }
+    await assert.rejects(s.buscarDirecoes(p,async()=>envelope(1,viaSimples([coords(0,0),coords(10,0)])),signal),e=>e.codigo==='Revisao');
+    await assert.rejects(s.buscarDirecoes(p,async()=>{throw Error('privado');},signal),e=>e.codigo==='Rede');
 });
-
-test('429 independe do corpo e 503 aceita Retry-After sem multiplicar etapas', async () => {
-    for (const status of [429,503]) {
-        const tentativas = [];
-        const service = mockDirections(async () => ({status, headers: new Headers({'Retry-After':'600'}),
-            json: () => assert.fail('Cabeçalho HTTP basta para diagnosticar este erro')}));
-        await assert.rejects(service.buscarDirecoes([ponto(0,0),ponto(100,0)], 'teste',
-            new AbortController().signal, {rumo:90,precisao:10}, tentativa=>tentativas.push(tentativa)),
-        error=>error.tentarAposMs===600000);
-        assert.equal(tentativas.length,1);
-    }
-});
-
 test('ETA ignora duração ausente de trecho já percorrido, mas sinaliza a de trecho restante', () => {
     const service = mockDirections(() => assert.fail('ETA é local'));
     assert.equal(service.estimarSegundosRestantes([null,80], [1,2], [0,100,200], 125), 60);
@@ -673,12 +625,13 @@ test('geometria por passos aponta para a visita certa quando uma coordenada apar
     const passo = (type, geometry) => ({ geometry: { coordinates: geometry }, maneuver: {
         type, instruction: 'Passo ' + type, location: geometry[0],
     } });
-    const service = mockDirections(async () => Response.json({ code: 'Ok', routes: [{
+    const service = mockDirections();
+    const req=async()=>envelope(0,{ code: 'Ok', routes: [{
         geometry: { type: 'LineString', coordinates: [a, b, c, b, d] },
         legs: [{ duration: 120, steps: [passo('depart', [a, b, c]), passo('turn', [c, b]), passo('arrive', [b, b])] },
             { duration: 60, steps: [passo('depart', [b, d]), passo('arrive', [d, d])] }],
-    }], waypoints: [a, b, d].map(location => ({ location })) }));
-    const r = await service.buscarDirecoes([ponto(0, 0), ponto(40, 0), ponto(10, 20)], 'teste', new AbortController().signal);
+    }], waypoints: [a, b, d].map(location => ({ location })) });
+    const r = await service.buscarDirecoes(service.pedidoGateway(42,0,[1,2],'RAIO'),req,new AbortController().signal);
     assert.ok(r.indicesWaypoints[1] > 2);
     assert.equal(r.manobras[1].tipo, 'arrive');
     assert.ok(r.manobras[1].indiceRota > 2);
@@ -700,6 +653,7 @@ test('tela mantém manobra, distância e ETA enquanto o marcador segue GPS fora 
     } });
     h.render(); await flush(); h.render();
     h.tick(ponto(0, 0), { advance: 700, accuracy: 28, speed: 4, heading: 90 }); await flush();
+    h.advance(16000);h.tick(ponto(0,0),{advance:700,accuracy:28,speed:4,heading:90});await flush();
     h.tick(ponto(12, 10), { advance: 900, accuracy: 32, speed: 4, heading: 90 });
     h.frame(320);
     h.tick(ponto(18, 12), { advance: 800, accuracy: 36, speed: 4, heading: 90 });

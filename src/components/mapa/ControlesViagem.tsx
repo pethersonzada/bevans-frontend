@@ -20,6 +20,8 @@ type ControlesViagemProps = {
     encerrando?: boolean;
     desembarqueColetivo?: boolean;
     onCentralizar?: () => void;
+    onVisaoGeral?: () => void;
+    modoCamera?: import('../../services/cameraNavegacao').ModoCamera;
     onZoomIn?: () => void;
     onZoomOut?: () => void;
     velocidadeAtual?: number;
@@ -32,7 +34,7 @@ type ControlesViagemProps = {
 export function ControlesViagem({
     distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
     encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
-    velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
+    onVisaoGeral, modoCamera, velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
 }: ControlesViagemProps) {
     useThemeRevision();
     const insets = useSafeAreaInsets();
@@ -73,7 +75,11 @@ export function ControlesViagem({
                             </TouchableOpacity>}
                         </View>
                     )}
-                    {onCentralizar && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Centralizar na van"
+                    {onVisaoGeral && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Visão geral do roteiro"
+                        accessibilityState={{selected:modoCamera==='VISAO_GERAL'}} onPress={onVisaoGeral} style={[styles.botaoMapa,styles.gps]}>
+                        <Ionicons name="map-outline" size={23} color={theme.colors.map.text} />
+                    </TouchableOpacity>}
+                    {onCentralizar && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Centralizar na van" accessibilityState={{selected:modoCamera==='ACOMPANHAMENTO'}}
                         onPress={onCentralizar} activeOpacity={0.75} style={[styles.botaoMapa, styles.gps]}>
                         <Ionicons name="locate" size={23} color={theme.colors.map.text} />
                     </TouchableOpacity>}

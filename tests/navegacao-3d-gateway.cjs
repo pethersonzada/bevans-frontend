@@ -1,0 +1,52 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {load,fixture}=require('./helpers/roteiro.cjs');
+const {harness,nodes,flush}=require('./helpers/mapa.cjs');
+const geo=load('src/services/geometriaNavegacao.ts');
+const m=load('src/services/movimentoVisual.ts',{'./geometriaNavegacao':geo});
+const c=load('src/services/cameraNavegacao.ts');
+const d=load('src/services/direcoesNavegacao.ts',{'./geometriaNavegacao':geo,'./roteiroNavegacao':load('src/services/roteiroNavegacao.ts')});
+test('interpolação longitudinal percorre a curva e cruza norte pelo arco curto',()=>{
+ const medidas=geo.medirRota([[-35,-8],[-35.001,-8],[-35.001,-8.001]]);
+ const a=geo.quadroNaRota(medidas,0,359),b=geo.quadroNaRota(medidas,medidas.acumuladas.at(-1),1);
+ const t=m.interpolarQuadro(a,b,.5);
+ assert.ok(Math.abs(t.heading)<.001);assert.ok(Math.abs(t.posicao.longitude+35.001)<.00002);
+ assert.ok(m.INTERVALO_QUADRO_MS>=1000/30);assert.equal(m.duracaoVisual(650),320);
+});
+test('saída visual imediata e reentrada com duas amostras',()=>{
+ const h=m.criarHistereseVisual();
+ assert.equal(h.avaliar(true,true),true);assert.equal(h.avaliar(true,false),false);
+ assert.equal(h.avaliar(true,true),false);assert.equal(h.avaliar(true,true),true);
+});
+test('histórico físico mantém lacunas e não conecta salto nem fix impreciso',()=>{
+ let h={trechos:[],ultimo:null};const fix=(lat,t,precisao=5)=>({ponto:{latitude:lat,longitude:-35},instante:t,precisao,velocidade:10});
+ h=m.adicionarHistorico(h,fix(-8,1000));h=m.adicionarHistorico(h,fix(-8.0001,2000));
+ h=m.adicionarHistorico(h,fix(-8.1,3000));h=m.adicionarHistorico(h,fix(-8.1001,4000));
+ h=m.adicionarHistorico(h,fix(-8.1002,5000,100));h=m.adicionarHistorico(h,fix(-8.1003,6000));
+ assert.deepEqual(Array.from(h.trechos,t=>t.length),[2,2,1]);
+});
+test('câmera usa histerese de zona e limites de chegada e paisagem',()=>{
+ let p=c.perfilCamera(70,1000,null,false);assert.equal(p.zona,'RODOVIA');assert.equal(p.zoom,16);
+ p=c.perfilCamera(58,1000,p,false);assert.equal(p.zona,'RODOVIA');
+ p=c.perfilCamera(20,190,p,false);assert.equal(p.zona,'PROXIMA');
+ p=c.perfilCamera(20,70,p,true);assert.equal(p.zona,'CHEGADA');assert.ok(p.pitch<=48);
+ assert.equal(c.perfilCamera(20,90,p,true).zona,'CHEGADA');
+ assert.ok(c.limitesVisaoGeral([[-35,-8],[-36,-9]]));
+});
+test('gateway não envia índices não contíguos, e contador remoto sincroniza teto',async()=>{
+ assert.throws(()=>d.pedidoGateway(42,0,[1,3],'RAIO'),e=>e.codigo==='TrechoLocal');
+ let n=0;const p=d.pedidoGateway(42,0,[1],'RAIO');
+ await assert.rejects(d.buscarDirecoes(p,async()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0,consultasDirections:12}),new AbortController().signal,undefined,undefined,x=>n=x),e=>e.codigo==='Orcamento');
+ assert.equal(n,12);
+});
+test('modo local mantém paradas, halo, atribuição e histórico independente da geometria',async()=>{
+ const dados=fixture('PORTA_A_PORTA','IDA');
+ const h=harness({dados,mapboxHandler:()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0})});
+ h.render();await flush();h.render();
+ h.tick({latitude:-8.5999,longitude:-35.6},{advance:700,speed:10});h.tick({latitude:-8.5998,longitude:-35.6},{advance:700,speed:10});h.frame(320);
+ const tela=nodes(h.render()),mapa=tela.find(x=>x.type==='Map');
+ assert.equal(mapa.props.logoEnabled,true);assert.equal(mapa.props.attributionEnabled,true);
+ assert.ok(tela.some(x=>x.props.id==='proximaParadaHalo'));
+ assert.ok(tela.find(x=>x.props.id==='historicoFisicoSource').props.shape.features.length);
+ assert.ok(tela.find(x=>x.type==='Controls'));assert.equal(h.direcoes.length,1);h.unmount();
+});

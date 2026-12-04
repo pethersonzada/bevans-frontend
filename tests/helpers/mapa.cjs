@@ -11,7 +11,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     let raf = null;
     let dimensoes = { width: 390, height: 844 };
     let margens = { top: 0, bottom: 0, left: 0, right: 0 };
-    const camera = { setCamera: options => cameras.push(options) };
+    const camera = { setCamera: options => cameras.push(options), fitBounds: (...args) => cameras.push({fitBounds:args}) };
     let cursor = 0, effects = [], location, now = 100000, network, poll, focusTask, focusCleanup, appStateListener;
     let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
     const diagnosticosGps = [], enviosGps = [], watchers = [];
@@ -30,22 +30,25 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     };
     const request = async (url, options) => {
         requests.push(url);
-        if (url.startsWith('https://api.mapbox.com/')) {
-            const coords = url.split('/driving/')[1].split('?')[0].split(';').map(p => p.split(',').map(Number));
+        if (url.endsWith('/directions')) {
+            assert.equal(options.headers.get('Authorization'),'Bearer token-teste');
+            const pedido=JSON.parse(options.body);
+            assert.equal(url,`https://api.test/viagens/${viagemId}/directions`);
+            assert.deepEqual(Object.keys(pedido).sort(),['fim','inicio','revisao','tentativa']);
+            const coords=[ [ultimoPonto.longitude,ultimoPonto.latitude], ...dados.slice(pedido.inicio,pedido.fim+1).map(p=>[p.longitude,p.latitude]) ];
             direcoes.push(coords);
-            if (mapboxHandler) {
-                const resposta = mapboxHandler(coords, direcoes.length, url);
-                if (!(resposta instanceof Promise)) return resposta;
-                return new Promise((resolve, reject) => {
-                    const abortar = () => reject(Error('Consulta cancelada'));
-                    options.signal.addEventListener('abort', abortar, { once: true });
-                    resposta.then(resolve, reject).finally(() => options.signal.removeEventListener('abort', abortar));
-                });
-            }
-            if (mapboxStatus !== 200) return Response.json({ message: 'Mapbox indisponível' }, { status: mapboxStatus });
-            return Response.json({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: coords }, legs: coords.slice(1).map(() => ({ steps: [] })) }],
-                waypoints: (incomplete ? coords.slice(1) : coords).map(location => ({ location })) });
+            let resposta;
+            if(mapboxHandler)resposta=await mapboxHandler(coords,direcoes.length,url);
+            else if(mapboxStatus!==200)resposta=Response.json({message:'indisponível'},{status:mapboxStatus});
+            else resposta=Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({steps:[]}))}],
+                waypoints:(incomplete?coords.slice(1):coords).map(location=>({location}))});
+            if(!resposta.ok)return resposta;
+            const body=await resposta.json();
+            if(body.estado)return Response.json(body);
+            return Response.json({estado:body.code==='Ok'?'VIARIA':'LOCAL',codigo:body.code,revisao:pedido.revisao,
+                retryAfterSegundos:15,dados:body.code==='Ok'?body:null});
         }
+        assert.ok(!url.includes('api.mapbox.com'),'Directions direto proibido');
         assert.equal(options.headers.get('Authorization'), 'Bearer token-teste');
         if (url.endsWith(`/viagens/${viagemId}/localizacao`) && options.method === 'PUT') {
             enviosGps.push(JSON.parse(options.body));
@@ -165,6 +168,8 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             './geometriaNavegacao': geo, './roteiroNavegacao': r,
         }, { fetch: request }),
         '../services/geometriaNavegacao': geo, '../services/motorNavegacao': motor,
+        '../services/movimentoVisual': load('src/services/movimentoVisual.ts',{'./geometriaNavegacao':geo}),
+        '../services/cameraNavegacao': load('src/services/cameraNavegacao.ts'),
         '../services/economiaDirecoes': sessaoDirecoes ?? load('src/services/economiaDirecoes.ts'),
         '../services/diagnosticoNavegacao': { medirNavegacao: (...evento) => diagnosticosGps.push(evento) },
         '../services/roteiroNavegacao': r, '../services/roteiroOperacional': service,

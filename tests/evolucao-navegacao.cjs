@@ -47,7 +47,7 @@ test('assinatura persistida é compacta e valida visita legada sem gravar endere
     assert.equal(restaurarVisitadas({assinatura:antiga,chaves:['1']},assinaturaRoteiro(execucao,[]),pontos).size,0);
 });
 
-test('revisão oficial troca a próxima parada e mantém a linha antiga atenuada durante falha de Directions', async () => {
+test('revisão oficial troca a próxima parada e descarta a geometria antiga durante falha de Directions', async () => {
     const { harness, flush, nodes } = require('./helpers/mapa.cjs');
     const {fixture} = require('./helpers/roteiro.cjs');
     const dados = fixture('PORTA_A_PORTA','VOLTA');
@@ -67,7 +67,7 @@ test('revisão oficial troca a próxima parada e mantém a linha antiga atenuada
     const tela=nodes(h.render());
     assert.match(JSON.stringify(tela),/Novo destino de desembarque/);
     assert.equal(tela.find(n=>n.props.id==='rotaAtualLine').props.style.lineOpacity,.32);
-    assert.ok(tela.find(n=>n.props.id==='navegacaoVisualSource').props.shape.features.some(f=>f.properties.tipo==='rota-atual'));
+    assert.equal(tela.find(n=>n.props.id==='navegacaoVisualSource').props.shape.features.some(f=>f.properties.tipo==='rota-atual'),false);
     assert.equal(tela.find(n=>n.type==='Maneuver').props.manobraAtual,null);
     assert.equal(h.direcoes.length,2);
     h.setOnline(false); h.setOnline(true);
