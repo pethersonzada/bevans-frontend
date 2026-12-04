@@ -59,3 +59,11 @@ export async function partidasRegistradasHoje(owner:string,turma:number,date=new
     const result=await Promise.all(sentidos.map(async sentido=>await AsyncStorage.getItem(chavePartida(owner,turma,date,sentido))==='1'?sentido:null));
     return result.filter((s):s is SentidoLembrete=>s!==null);
 }
+
+/** Consulta os agendamentos reais para apresentar status sem prometer entrega. */
+export async function consultarLembretesAgendados(owner:string,turma:number):Promise<string[]>{
+    if((await Notifications.getPermissionsAsync()).status!=='granted')return [];
+    return (await Notifications.getAllScheduledNotificationsAsync())
+        .filter(item=>item.identifier.startsWith(prefixoTurma(owner,turma)))
+        .map(item=>item.identifier);
+}
