@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, Text, View } from 'react-native';
 import { theme } from '../styles/theme';
 import { permitirGpsHome, permitirNotificacoesHome, verificarPermissoesHome } from '../services/permissoesHome';
 import type { Coordinates } from '../services/location';
@@ -18,14 +18,15 @@ export function OnboardingPermissoes({owner,motorista,onLocation,onPermissionCha
     const refresh=useCallback(async(controller:AbortController)=>{
         try{
             const [state,done]=await Promise.all([verificarPermissoesHome(),AsyncStorage.getItem(doneKey)]);
-            if(!controller.signal.aborted) setPending({...state,notificacoes:state.notificacoes&&done==='1'});
+            if(!controller.signal.aborted) setPending({...state,podeNotificacoes:state.podeNotificacoes||state.notificacoes,notificacoes:state.notificacoes&&done==='1'});
         }catch{/* Não impede acesso à Home. */}
     },[doneKey]);
     useFocusEffect(useCallback(()=>{
         const controller=new AbortController();
         active.current=controller;setHidden(false);setBusy(false);setMessage('');running.current=false;
         void refresh(controller);
-        return ()=>{controller.abort();};
+        const subscription=AppState.addEventListener('change',state=>{if(state==='active')void refresh(controller);});
+        return ()=>{controller.abort();subscription.remove();};
     },[refresh]));
     const run=async(kind:'notificacoes'|'gps')=>{
         const controller=active.current;
