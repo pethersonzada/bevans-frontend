@@ -20,3 +20,16 @@ for(const failure of [false,true])test(`GPS aguarda cinco segundos após envio d
  now++;assert.equal(await sender.send({...point,latitude:-8.1}),true);
  assert.equal(calls,2);
 });
+
+test('telemetria retoma após recuo do relógio sem fila nem rajada',async()=>{
+ let now=100000,envios=0;
+ const m=load('src/services/telemetria.ts',{'./viagens':{enviarPosicaoVan:async()=>{envios++;}}},{Date:{now:()=>now}});
+ const ctx={userId:'1',viagemId:10,online:true,active:true,mounted:true};
+ const sender=m.createPositionSender('1',()=>ctx);
+ assert.equal(await sender.send({latitude:-8,longitude:-35}),true);
+ now-=60000;
+ assert.equal(await sender.send({latitude:-8.0001,longitude:-35}),true);
+ now+=1000;
+ assert.equal(await sender.send({latitude:-8.0002,longitude:-35}),false);
+ assert.equal(envios,2);
+});
