@@ -1,10 +1,6 @@
 name: Android Preview APK
 
 on:
-  # Execução diagnóstica única solicitada; remover este gatilho antes do merge.
-  push:
-    branches: [fix/preview-diagnostico-gradle]
-    paths: ['.github/workflows/android-preview.yml']
   workflow_dispatch:
     inputs:
       diagnostico_navegacao:
