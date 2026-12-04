@@ -64,6 +64,22 @@ export function enquadramentoVisaoGeral(gps:unknown,pendentes:readonly unknown[]
     return limites?{tipo:'LIMITES',...limites} as const:null;
 }
 
+/** Enquadra as paradas em torno do GPS, sem deixar o SDK escolher outro centro.
+ * A janela é a região livre em dp, descontado o padding adicional.
+ */
+export function zoomVisaoGeralAncorada(gps:CoordenadaCamera,pendentes:readonly unknown[],janela:JanelaCamera){
+    if(!coordenadaCameraValida(gps)||janela.largura<=0||janela.altura<=0)return ZOOM_CENTRO_VISAO_GERAL;
+    const mercator=(lat:number)=>Math.log(Math.tan(Math.PI/4+Math.max(-85.051129,Math.min(85.051129,lat))*Math.PI/360))/(2*Math.PI);
+    let zoom=ZOOM_CENTRO_VISAO_GERAL;
+    for(const p of pendentes.filter(coordenadaCameraValida).filter(p=>distanciaCameraMetros(gps,p)<=RAIO_VISAO_GERAL_METROS).slice(0,3)){
+        const dx=Math.abs(p[0]-gps[0])/360+0.00005/360;
+        const dy=Math.abs(mercator(p[1])-mercator(gps[1]))+0.00005/360;
+        const encaixe=Math.log2(Math.min(janela.largura/(1024*dx),janela.altura/(1024*dy)));
+        if(encaixe>=ZOOM_MIN_VISAO_GERAL)zoom=Math.min(zoom,encaixe);
+    }
+    return Math.max(ZOOM_MIN_VISAO_GERAL,zoom);
+}
+
 /** A ação exibida sempre descreve o próximo modo, inclusive após um gesto manual. */
 export function acaoAlternarCamera(modo: ModoCamera) {
     return modo === 'ACOMPANHAMENTO'

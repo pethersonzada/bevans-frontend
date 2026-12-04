@@ -329,26 +329,26 @@ test('VOLTA privada inicia com entregas pendentes e registra desembarque com um 
     assert.equal(h.requests.some(url => url.endsWith('/concluir-ida')), false); h.unmount();
 });
 
-test('câmera segue a orientação e a posição animada nas curvas, com recentralização manual', async () => {
+test('câmera segue orientação e posição física nas curvas, com recentralização manual', async () => {
     const dados = fixture('PORTA_A_PORTA', 'IDA');
     const h = await start({ dados, mapboxHandler: coords => {
         const esquina = [coords[1][0], coords[0][1]];
         return Response.json({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: [coords[0], esquina, ...coords.slice(1)] }, legs: coords.slice(1).map(() => ({ steps: [] })) }], waypoints: coords.map(location => ({ location })) });
     }});
-    const conferir = () => {
+    const conferir = (gps) => {
         const tela = nodes(h.render());
         assert.equal(typeof tela.find(n => n.type === 'Controls').props.onCentralizar, 'function');
         const quadro = tela.find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.find(f => f.properties.tipo === 'van');
         const camera = h.cameras.at(-1);
         assert.ok(camera);
         assert.equal(camera.heading, quadro.properties.heading);
-        assert.deepEqual(Array.from(camera.centerCoordinate), Array.from(quadro.geometry.coordinates));
+        assert.deepEqual(Array.from(camera.centerCoordinate), gps);
         return camera.heading;
     };
     h.tick({latitude: -8.6, longitude: -35.5999}, { speed: 6, heading: 90 }); h.frame(320);
-    const antes = conferir();
+    const antes = conferir([-35.5999,-8.6]);
     h.tick({latitude: -8.5999, longitude: -35.5999}, { speed: 6, heading: 0 }); h.frame(320);
-    const depois = conferir();
+    const depois = conferir([-35.5999,-8.5999]);
     const comandos = h.cameras.length;
     nodes(h.render()).find(n => n.type === 'Controls').props.onCentralizar();
     assert.equal(h.cameras.length, comandos + 1);
