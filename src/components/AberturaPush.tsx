@@ -36,8 +36,12 @@ export function AberturaPush() {
             previous.current !== user.id;
 
         previous.current = user.id;
-
-        if (!user.id || Platform.OS === 'web') return;
+        if (Platform.OS === 'web') return;
+        if (user.id || changedAccount) {
+            const owner=user.id;
+            void import('../services/lembretesLocais').then(m=>m.limparLembretesDeOutrasContas(owner,()=>previous.current===owner)).catch(()=>{});
+        }
+        if (!user.id) return;
 
         let active = true;
 
