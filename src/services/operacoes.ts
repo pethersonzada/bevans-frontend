@@ -17,10 +17,24 @@ export type Operacao={referenciaId:number;tipo:TipoOperacao;sentido:string;modal
 export function prefixoOperacao(tipo:string,id:string|number) {
     if(tipo!=='VIAGEM'&&tipo!=='EXCURSAO')throw new Error('Modalidade inválida.');return `/operacoes/${tipo}/${recursoId(id)}`;
 }
+const objeto=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const inteiro=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+function registroValido(v:unknown):v is RegistroOperacional{
+    return objeto(v)&&inteiro(v.id)&&v.id>0&&inteiro(v.versao)&&inteiro(v.ordem)&&
+        typeof v.estado==='string'&&Object.prototype.hasOwnProperty.call(rotulosEstado,v.estado);
+}
+function painelValido(v:unknown,tipo:string,id:string):v is Operacao{
+    if(!objeto(v)||v.referenciaId!==Number(id)||v.tipo!==tipo||!Array.isArray(v.registros)||
+        !v.registros.every(registroValido)||!objeto(v.contadores))return false;
+    const c=v.contadores;
+    return ['esperados','aguardando','naVan','naoEmbarcaram','desembarcados'].every(k=>inteiro(c[k]))&&
+        new Set(v.registros.map(r=>r.id)).size===v.registros.length;
+}
 export async function consultarOperacao(tipo:string,id:string,motorista:boolean,signal?:AbortSignal):Promise<Operacao|RegistroOperacional> {
     if(!motorista&&tipo==='EXCURSAO')throw new Error('O participante de excursão consulta sua operação pela página da inscrição, com a credencial individual.');
-    const r=await apiRequest<Operacao|RegistroOperacional>(`${prefixoOperacao(tipo,id)}${motorista?'':'/minha'}`,{signal});
-    if(!r || (motorista? !('registros'in r)||!Array.isArray(r.registros)||!r.contadores||r.referenciaId!==Number(id)||r.tipo!==tipo:!('versao'in r)||!Number.isInteger(r.versao)))throw new Error('Estado operacional inválido.');return r;
+    const r=await apiRequest<unknown>(`${prefixoOperacao(tipo,id)}${motorista?'':'/minha'}`,{signal});
+    if(motorista?painelValido(r,tipo,id):registroValido(r))return r as Operacao|RegistroOperacional;
+    throw new Error('Estado operacional inválido. Atualize o controle da viagem.');
 }
 export async function alterarEstadoOperacional(tipo:string,id:string,registro:RegistroOperacional,motorista:boolean,estado:EstadoOperacional,motivo?:string) {
     if(!motorista&&tipo==='EXCURSAO')throw new Error('Use a página da sua inscrição para confirmar o embarque nesta excursão.');

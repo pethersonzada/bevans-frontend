@@ -424,7 +424,17 @@ export default function Mapa() {
     }
     function registrarGpsCamera(ponto:LatLng,instante:number){
         const coordenada:Coordenada=[ponto.longitude,ponto.latitude];
-        if(coordenadaCameraValida(coordenada)&&(!ultimoGpsCameraRef.current||instante>ultimoGpsCameraRef.current.instante))
+        if(!coordenadaCameraValida(coordenada))return;
+        const anterior=ultimoGpsCameraRef.current;
+        // O motor já validou frescura e ordem após eventual ajuste do relógio.
+        // Não deixe timestamps do futuro prenderem a âncora ou a animação.
+        const agora=Date.now();
+        const relogioRecuou=!!anterior&&anterior.instante>agora+1000;
+        if(relogioRecuou){
+            ultimaCameraRef.current=-Infinity;
+            retomadaCameraAteRef.current=-Infinity;
+        }
+        if(!anterior||relogioRecuou||instante>anterior.instante)
             ultimoGpsCameraRef.current={coordenada,instante};
     }
     function centralizarNaVan(duracao = DURACAO_RETORNO_CAMERA_MS) {

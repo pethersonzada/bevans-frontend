@@ -67,12 +67,18 @@ export function LembretesHome({owner,turma,turno,perfil,concluidos,ready,permiss
         finally{salvarRef.current=false;setBusy(false);}
     };
     const desativar=async()=>{
-        if(busy)return;
-        setBusy(true);
+        if(busy||salvarRef.current)return;
+        salvarRef.current=true;setBusy(true);
         const previous=config;setConfig(null);
-        try{await AsyncStorage.removeItem(storageKey);await sincronizarLembretes(owner,turma,[],()=>true);setDraft(configVazia());setEditing(false);setMessage('Lembretes desativados.');}
-        catch{setConfig(previous);setMessage('Não foi possível desativar os lembretes. Tente novamente.');}
-        finally{setBusy(false);}
+        try{
+            // Se o cancelamento nativo falhar, mantenha a preferência persistida.
+            await sincronizarLembretes(owner,turma,[],()=>true);
+            await AsyncStorage.removeItem(storageKey);
+            setDraft(configVazia());setEditing(false);setMessage('Lembretes desativados.');
+        }catch{
+            setConfig(previous);setRevision(r=>r+1);
+            setMessage('Não foi possível desativar os lembretes. Tente novamente.');
+        }finally{salvarRef.current=false;setBusy(false);}
     };
     const motorista=perfil==='motorista';
     const hoje=dataLocal(new Date());

@@ -407,7 +407,7 @@ export default function HomePassageiro() {
 
             {!radarExpandido && <HeaderHome nome={user.nome} />}
 
-            <ScrollView ref={scrollRadarRef} scrollEnabled={!radarExpandido} removeClippedSubviews={false}
+            <ScrollView ref={scrollRadarRef} scrollEnabled={!radarExpandido} removeClippedSubviews={false} keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[styles.scrollContent, { paddingHorizontal: Math.max(insets.left, insets.right, 20) },
                     radarExpandido && {flexGrow:1,maxWidth:'100%',padding:0,paddingHorizontal:0,paddingBottom:insets.bottom,gap:0}]}
                 showsVerticalScrollIndicator={false}

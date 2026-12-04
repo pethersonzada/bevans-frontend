@@ -114,9 +114,9 @@ test('card Android seleciona horas, exibe prévia, salva e confirma notificaçõ
  const {harness,nodes}=require('./helpers/excursoes.cjs');
  const storage=new Map(),scheduled=new Map();
  const store={getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>storage.set(k,v),removeItem:async k=>storage.delete(k)};
- let granted=true;
+ let granted=true,failCancel=false;
  const native={getPermissionsAsync:async()=>({status:granted?'granted':'denied'}),getAllScheduledNotificationsAsync:async()=>[...scheduled.values()],
- scheduleNotificationAsync:async req=>{scheduled.set(req.identifier,req);return req.identifier;},cancelScheduledNotificationAsync:async id=>scheduled.delete(id),
+ scheduleNotificationAsync:async req=>{scheduled.set(req.identifier,req);return req.identifier;},cancelScheduledNotificationAsync:async id=>{if(failCancel)throw Error('cancelamento indisponível');scheduled.delete(id);},
  SchedulableTriggerInputTypes:{DATE:'date'},AndroidImportance:{DEFAULT:3},AndroidNotificationVisibility:{PRIVATE:0},setNotificationChannelAsync:async()=>{}};
  const platform={OS:'android'};
  const local=load('src/services/lembretesLocais.ts',{'expo-notifications':native,'react-native':{Platform:platform},
@@ -160,5 +160,12 @@ test('card Android seleciona horas, exibe prévia, salva e confirma notificaçõ
   assert.ok(words(t).includes('Saída/Ida: 16:50'));button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
   assert.equal(JSON.parse(storage.get('@bevans:lembretes:config:25:7:motorista')).ida,'18:00');
   assert.ok(!words(t).includes('Ativos'));
+  granted=true;props.permissionRevision++;render();await settle();t=render();
+  assert.ok(scheduled.size>0);
+  failCancel=true;button(t,'Desativar lembretes').props.onPress();await settle();render();await settle();t=render();
+  assert.equal(JSON.parse(storage.get('@bevans:lembretes:config:25:7:motorista')).ida,'18:00');
+  assert.ok(words(t).some(x=>x.includes('Não foi possível desativar')));assert.ok(scheduled.size>0);
+  failCancel=false;button(t,'Desativar lembretes').props.onPress();await settle();render();await settle();t=render();
+  assert.equal(storage.has('@bevans:lembretes:config:25:7:motorista'),false);assert.equal(scheduled.size,0);assert.ok(words(t).includes('Desativados'));
  }finally{h.unmount();}
 });
