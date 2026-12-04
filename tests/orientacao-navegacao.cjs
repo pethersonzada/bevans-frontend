@@ -149,3 +149,41 @@ test('botão de câmera alterna acompanhamento, visão geral e retorna do modo l
         assert.ok(encontrar('Visão geral do roteiro'));
     } finally { h.unmount(); }
 });
+
+test('bounding box ignora coordenadas inválidas e conserva ordem longitude latitude',()=>{
+    const {limitesVisaoGeral,enquadramentoVisaoGeral}=load('src/services/cameraNavegacao.ts');
+    const gps=[-35.6,-8.6], parada=[-35.59,-8.58];
+    const invalidos=[[0,0],[0,-8],[-35,0],[0.001,-8],[-35,-0.001],[NaN,-8],[-35,undefined],[181,-8],[-35,91],null,undefined,['-35',-8]];
+    const b=limitesVisaoGeral([gps,...invalidos,parada]);
+    assert.ok(Math.abs(b.ne[0]-(-35.58995))<1e-9);
+    assert.ok(Math.abs(b.ne[1]-(-8.57995))<1e-9);
+    assert.ok(Math.abs(b.sw[0]-(-35.60005))<1e-9);
+    assert.ok(Math.abs(b.sw[1]-(-8.60005))<1e-9);
+    assert.equal(limitesVisaoGeral(invalidos),null);
+    assert.equal(enquadramentoVisaoGeral([0,0],[parada]),null);
+    const centro=enquadramentoVisaoGeral(gps,invalidos);
+    assert.equal(centro.tipo,'CENTRO');
+    assert.equal(centro.centro,gps);
+    assert.equal(centro.zoom,16);
+    assert.equal(enquadramentoVisaoGeral(gps,[]).tipo,'CENTRO');
+    assert.equal(enquadramentoVisaoGeral(gps,[gps]).tipo,'CENTRO');
+    assert.equal(enquadramentoVisaoGeral(gps,[parada]).tipo,'LIMITES');
+    const extremo=limitesVisaoGeral([[180,90],[-180,-90]]);
+    assert.equal(extremo.ne[0],180);assert.equal(extremo.ne[1],90);
+    assert.equal(extremo.sw[0],-180);assert.equal(extremo.sw[1],-90);
+});
+
+test('visão geral real exclui origem distante e usa GPS bruto mais recente',async()=>{
+    const h=harness();
+    try{
+        h.render();await flush();h.render();
+        h.tick({longitude:-35.61,latitude:-8.61});
+        const controls=nodes(h.render()).find(n=>n.type==='Controls');
+        controls.props.onAlternarCamera();
+        const bounds=h.cameras.at(-1).fitBounds;
+        assert.ok(bounds);
+        assert.ok(bounds[0][0]<-35.05,'origem excluída');
+        assert.ok(bounds[0][1]<-8.05,'origem excluída');
+        assert.ok(bounds[1][0]<=-35.61&&bounds[1][1]<=-8.61,'GPS bruto incluído');
+    }finally{h.unmount();}
+});
