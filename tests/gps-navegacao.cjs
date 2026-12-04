@@ -511,7 +511,7 @@ test('GPS parado fora do trajeto conserva posição incerta sem ciclos de recál
     }
     for (const x of [15, 18, 21]) {
         const resultado = amostra(x, 24, {speed:3, heading:90}, 1000);
-        if (x === 21) assert.equal(resultado.desvio,'fora');
+        assert.equal(resultado.desvio,null);
     }
 });
 
@@ -619,18 +619,19 @@ test('NoSegment e NoRoute relaxam rumo e raio em ordem e preservam o roteiro', a
     assert.deepEqual(Array.from(r.indicesWaypoints), [0, 1, 2]);
 });
 
-test('InvalidInput tenta direto o formato padrão e 429 respeita Retry-After sem consultas extras', async () => {
-    const urls = [], tentativas = [];
-    const service = mockDirections(async url => {
-        urls.push(new URL(url));
-        return urls.length === 1 ? Response.json({ code: 'InvalidInput', message: 'detalhe interno' }, { status: 422 })
-            : Response.json({}, { status: 429, headers: { 'Retry-After': '45' } });
-    });
-    await assert.rejects(service.buscarDirecoes([ponto(0, 0), ponto(100, 0)], 'teste',
-        new AbortController().signal, { rumo: 90, precisao: 25 }, t => tentativas.push(t)),
-    e => e.codigo === 'Limite' && e.tentarAposMs === 45000 && !e.message.includes('detalhe interno'));
-    assert.equal(urls[1].searchParams.has('radiuses'), false);
-    assert.deepEqual(tentativas.map(t => t.codigo), ['InvalidInput', 'Limite']);
+test('InvalidInput não dispara fallback e 429 respeita Retry-After sem consultas extras', async () => {
+    for(const [status,codigo,espera] of [[422,'InvalidInput',30000],[429,'Limite',45000]]) {
+        const urls=[],tentativas=[];
+        const service=mockDirections(async url=>{
+            urls.push(new URL(url));
+            return Response.json({code:codigo,message:'detalhe interno'},{status,headers:{'Retry-After':'45'}});
+        });
+        await assert.rejects(service.buscarDirecoes([ponto(0,0),ponto(100,0)],'teste',
+            new AbortController().signal,{rumo:90,precisao:25},t=>tentativas.push(t)),
+            e=>e.codigo===codigo&&e.tentarAposMs===espera&&!e.message.includes('detalhe interno'));
+        assert.equal(urls.length,1);
+        assert.deepEqual(tentativas.map(t=>t.codigo),[codigo]);
+    }
 });
 
 test('falha de conexão, 403 e 503 evitam tentativas que apenas removeriam restrições', async () => {

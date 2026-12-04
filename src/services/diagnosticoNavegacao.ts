@@ -4,7 +4,7 @@ import type { CodigoDirecoes, EtapaDirecoes } from './direcoesNavegacao';
 
 type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'directions-tentativa' | 'confianca' | 'publicacao' | 'transicao-parada' | 'directions-bloqueio';
 type Resultado = 'ok' | 'cancelada' | 'erro' | 'fora' | 'contramao' |
-    'permissao-aproximada' | 'somente-cache' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
+    'permissao-aproximada' | 'somente-cache' | 'cache-sessao' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
 type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number | null;
     velocidadeKmh?: number; orientacaoEstimada?: boolean; etapaDirecoes?: EtapaDirecoes; http?: number; raioM?: number; motivoDirecoes?: string; consultasDirecoes?: number; bloqueioDirecoes?: string };
 

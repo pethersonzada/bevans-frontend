@@ -216,7 +216,7 @@ export function criarMotorNavegacao() {
     let progresso: Referencia | null = null;
     let candidatoAnterior: Referencia | null = null;
     let ultimoRumoMedido: number | null = null;
-    let inicioDesvio: { tipo: Desvio; instante: number } | null = null;
+    let inicioDesvio: { tipo: Desvio; instante: number; evidenteDesde: number | null } | null = null;
 
     function perderSinal() {
         anterior = null;
@@ -346,15 +346,19 @@ export function criarMotorNavegacao() {
             const lateral = analise?.distancia ?? 0;
             const indicio = analise?.indicio === 'fora' &&
                 lateral <= Math.max(25, amostra.precisao * 1.3) ? null : analise?.indicio ?? null;
-            if (!indicio) inicioDesvio = null;
-            else if (inicioDesvio?.tipo !== indicio) inicioDesvio = { tipo: indicio, instante: amostra.instante };
-            const evidenciasDesde = inicioDesvio?.instante ?? null;
             const evidente = amostra.precisao <= 25 && movimento.emMovimento &&
                 (indicio === 'contramao' || (indicio === 'fora' && lateral > 60));
-            const persistencia = evidente ? 1300 : movimento.emMovimento ? 2000 : 2100;
-            const desvio = evidenciasDesde !== null && amostra.instante - evidenciasDesde >= persistencia ? indicio : null;
+            if (!indicio) inicioDesvio = null;
+            else if (inicioDesvio?.tipo !== indicio) inicioDesvio = { tipo: indicio, instante: amostra.instante,
+                evidenteDesde: evidente ? amostra.instante : null };
+            else inicioDesvio.evidenteDesde = evidente ? inicioDesvio.evidenteDesde ?? amostra.instante : null;
+            const evidenciasDesde = inicioDesvio?.instante ?? null;
+            const graveDesde = inicioDesvio?.evidenteDesde ?? null;
+            const graveConfirmado = graveDesde !== null && amostra.instante - graveDesde >= 1300;
+            const persistencia = movimento.emMovimento ? 2000 : 2100;
+            const desvio = graveConfirmado || (evidenciasDesde !== null && amostra.instante - evidenciasDesde >= persistencia) ? indicio : null;
             return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico },
-                projecao, estado, desvio, desvioEvidente: !!desvio && evidente, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
+                projecao, estado, desvio, desvioEvidente: !!desvio && graveConfirmado, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
                 distanciaLateral: analise?.distancia ?? null, anguloComVia: analise?.angulo ?? null };
         },
     };

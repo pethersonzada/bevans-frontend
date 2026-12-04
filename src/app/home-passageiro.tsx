@@ -353,6 +353,9 @@ export default function HomePassageiro() {
     if (statusViagem === 'ATIVA' && posicaoVan && centroMapa) centroRadarRef.current = {chave:radarChave, centro:centroMapa};
     const centroRadar = centroRadarRef.current?.centro;
     const radarExpandido = !!centroRadar && radarExpandidoChave === radarChave;
+    useEffect(() => {
+        if (radarExpandidoChave && !centroRadar) setRadarExpandidoChave(null);
+    }, [radarExpandidoChave, centroRadar]);
     const expandirRadar = useCallback((expandido: boolean) => {
         setRadarExpandidoChave(expandido ? radarChave : null);
         if (expandido) scrollRadarRef.current?.scrollTo({y:0,animated:false});

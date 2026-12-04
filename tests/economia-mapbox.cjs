@@ -77,3 +77,18 @@ test('tela sem foco não envia Directions mesmo com GPS e roteiro válidos',asyn
  h.tick(ponto(0,0));await flush();assert.equal(h.direcoes.length,0);
  h.focus();h.tick(ponto(2,0));await flush();assert.equal(h.direcoes.length,1);h.unmount();
 });
+
+test('orçamento esgotado interrompe fallback antes de enviar e cancelamento não inicia outra etapa',async()=>{
+ const r=load('src/services/roteiroNavegacao.ts');
+ for(const cancelada of [false,true]){
+   const ctrl=new AbortController();let chamadas=0;
+   const d=load('src/services/direcoesNavegacao.ts',{'./geometriaNavegacao':geo,'./roteiroNavegacao':r},{
+      fetch:async()=>{chamadas++;if(cancelada)ctrl.abort();return Response.json({code:'NoSegment'});}
+   });
+   let reservas=0;
+   await assert.rejects(d.buscarDirecoes([ponto(0,0),ponto(100,0)],'teste',ctrl.signal,
+     {rumo:90,precisao:4},undefined,()=>++reservas<=1));
+   assert.equal(chamadas,1);
+   assert.equal(reservas,cancelada?1:2);
+ }
+});

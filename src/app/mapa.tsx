@@ -273,7 +273,6 @@ export default function Mapa() {
     const motivoPendenteRef = useRef<MotivoDirecoes | null>(null);
     const sessaoDirecoesRef = useRef<SessaoDirecoes | null>(null);
     const [orcamentoEsgotado, setOrcamentoEsgotado] = useState(false);
-    const tentativasDirecoesRef = useRef(0);
     // A restrição externa vale mesmo se houver reconexão ou troca de viagem.
     const esperaProvedorRef = useRef(0);
     const erroDirecoesRef = useRef(false);
@@ -875,7 +874,6 @@ export default function Mapa() {
             chaveDesvioRef.current = null;
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
-            tentativasDirecoesRef.current = 0;
             sessaoDirecoesRef.current = null;
             setOrcamentoEsgotado(false);
             setEstadoGps('buscando');
@@ -1023,7 +1021,7 @@ export default function Mapa() {
             }
             const pedido = recalculoOrigemRef.current;
             const rumo = ultimoRumoConfiavelRef.current;
-            if (desvio && pedido && rumo !== null && pedido.rumo !== null &&
+            if (desvioEvidente && pedido && rumo !== null && pedido.rumo !== null &&
                 diferencaAngular(rumo, pedido.rumo) > 100 && distanciaMetros(amostra.ponto, pedido.ponto) > 12) {
                 direcoesRef.current?.abort();
             }
@@ -1203,7 +1201,6 @@ export default function Mapa() {
             if (!painelCarregado) throw new Error('Estado operacional indisponível.');
             ordemRevisaoRef.current = painelCarregado.ordemRevisao ?? 0;
             sessaoDirecoesRef.current = obterSessaoDirecoes(execucao);
-            tentativasDirecoesRef.current = sessaoDirecoesRef.current.consultas;
             setOrcamentoEsgotado(sessaoDirecoesRef.current.consultas >= LIMITE_DIRECTIONS_VIAGEM);
             visitadosRef.current = restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
                 execucao.privadaConfirmada ? execucao.sentido : undefined);
@@ -1293,7 +1290,8 @@ export default function Mapa() {
             ultimaValidadaRef.current.precisao > PRECISAO_DIRECOES_METROS ? 'gps-impreciso' : 'gps-expirado' : 'sem-fix-validado');
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
-        const causa = motivoPendenteRef.current ?? motivo ?? 'inicial';
+        const causa = motivoPendenteRef.current === 'parada-confirmada' ? 'parada-confirmada' :
+            motivo ?? motivoPendenteRef.current ?? 'inicial';
         const mudouOficial = causa === 'parada-confirmada';
         if (!podeConsultar(sessao, agora, urgente, mudouOficial)) return bloqueio('cooldown-viagem');
         if (causa === 'fora' && parado) {
@@ -1337,7 +1335,6 @@ export default function Mapa() {
                 () => {
                     if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
                     const permitido = reservarEnvio(sessao);
-                    tentativasDirecoesRef.current = sessao.consultas;
                     if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
                     return permitido;
                 });
