@@ -453,6 +453,7 @@ export default function Mapa() {
         mudarModoCamera('VISAO_GERAL');
         retomadaCameraAteRef.current = -Infinity;
         if(enquadramento.tipo==='CENTRO'){
+            zoomNavegacaoRef.current=enquadramento.zoom;
             cameraRef.current.setCamera({centerCoordinate:enquadramento.centro,zoomLevel:enquadramento.zoom,
                 pitch:0,heading:0,padding:p,animationMode:'easeTo',animationDuration:450});
             return;
@@ -1545,6 +1546,7 @@ export default function Mapa() {
         paddingCameraRef.current = layout.paddingCamera;
         if (modoCameraRef.current === 'VISAO_GERAL') {visaoGeral();return;}
         if (modoCameraRef.current !== 'ACOMPANHAMENTO') return;
+        if(Date.now()<retomadaCameraAteRef.current)return;
         if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true, 0);
         else cameraRef.current?.setCamera({ padding: layout.paddingCamera, pitch: layout.pitch, animationDuration: 0 });
     }
