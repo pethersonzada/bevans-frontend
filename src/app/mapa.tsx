@@ -1759,7 +1759,7 @@ export default function Mapa() {
                 </Text>}
                 {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede) && (
                     <View style={styles.avisoInline}>
-                        {(recalculandoRota || loading) && <ActivityIndicator size="small" color={theme.colors.map.route} />}
+                        {loading && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                             {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota || (trajetoIncompativel && !orcamentoEsgotado) ? 'Atualizando trajeto. ' : null}
                             {avisoGps}
@@ -1771,16 +1771,6 @@ export default function Mapa() {
                     <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
                         onPress={() => recarregarSnapshotRef.current?.()}>
                         <Text style={styles.paradaAviso}>Atualizar roteiro</Text>
-                    </TouchableOpacity>
-                )}
-                {!loading && execucaoRef.current && (recalculandoRota || erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && online && !orcamentoEsgotado && (
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={recalculandoRota ? 'Recalculando trajeto' : 'Recalcular trajeto'}
-                        accessibilityState={{ busy: recalculandoRota, disabled: recalculandoRota }}
-                        activeOpacity={0.72} disabled={recalculandoRota} style={[styles.recalcularAcao, recalculandoRota && styles.recalcularOcupado]}
-                        onPress={() => solicitarRotaSeNecessaria('manual')}>
-                        {recalculandoRota ? <ActivityIndicator size="small" color={theme.colors.map.text} /> :
-                            <Ionicons name="refresh" size={20} color={theme.colors.map.route} />}
-                        <Text style={styles.recalcularTexto}>{recalculandoRota ? 'Recalculando…' : 'Recalcular trajeto'}</Text>
                     </TouchableOpacity>
                 )}
                 {(deveAbrirConfiguracoes || aquisicaoGps === 'services' || aquisicaoGps === 'recuperando') && (
@@ -2050,6 +2040,10 @@ export default function Mapa() {
                 inicioPaisagem={layout.paisagem ? layout.inicioMapa : undefined}
                 onMedirPainel={medirRodape}
                 velocidadeAtual={velocidadeAtual}
+                onRecalcularTrajeto={() => solicitarRotaSeNecessaria('manual')}
+                recalculandoTrajeto={recalculandoRota}
+                destacarRecalculo={!!erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel}
+                recalculoDesabilitado={loading || !online || orcamentoEsgotado}
                 acaoPrincipal={acaoParadaRodape}
                 onConfigurarParada={
                     viagemAtiva &&
@@ -2080,9 +2074,6 @@ export default function Mapa() {
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    recalcularAcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 10, marginTop: 6, borderRadius: 12, backgroundColor: theme.colors.map.input, borderWidth: 1, borderColor: theme.colors.map.border },
-    recalcularTexto: { color: theme.colors.map.text, fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
-    recalcularOcupado: { opacity: 0.8 },
     gpsAcao: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
     pedidoAcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.map.border, backgroundColor: theme.colors.map.input },
     pedidoTitulo: { fontSize: 13, fontWeight: '700', color: theme.colors.map.text },
