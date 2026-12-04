@@ -386,7 +386,8 @@ test('modo livre persiste até recenter e visão geral não é interrompida pelo
     assert.equal(h.cameras.length,antes);assert.equal(controles().modoCamera,'LIVRE');
     controles().onAlternarCamera();assert.equal(controles().modoCamera,'ACOMPANHAMENTO');
     controles().onAlternarCamera();assert.equal(controles().modoCamera,'VISAO_GERAL');
-    assert.ok(h.cameras.at(-1).fitBounds);
+    assert.equal(h.cameras.at(-1).zoomLevel,15.5);
+    assert.equal(h.cameras.at(-1).pitch,0);
     const depois=h.cameras.length;
     h.tick({latitude:-8.5998,longitude:-35.5998},{speed:6,heading:45});h.frame(320);
     assert.equal(h.cameras.length,depois);
