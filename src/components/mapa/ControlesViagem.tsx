@@ -1,6 +1,7 @@
 import { themedStyles } from '../../styles/themedStyles';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { theme } from '../../styles/theme';
+import { acaoAlternarCamera, type ModoCamera } from '../../services/cameraNavegacao';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,8 +21,8 @@ type ControlesViagemProps = {
     encerrando?: boolean;
     desembarqueColetivo?: boolean;
     onCentralizar?: () => void;
-    onVisaoGeral?: () => void;
-    modoCamera?: import('../../services/cameraNavegacao').ModoCamera;
+    onAlternarCamera?: () => void;
+    modoCamera?: ModoCamera;
     onZoomIn?: () => void;
     onZoomOut?: () => void;
     velocidadeAtual?: number;
@@ -34,9 +35,10 @@ type ControlesViagemProps = {
 export function ControlesViagem({
     distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
     encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
-    onVisaoGeral, modoCamera, velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
+    onAlternarCamera, modoCamera = 'ACOMPANHAMENTO', velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
 }: ControlesViagemProps) {
     useThemeRevision();
+    const acaoCamera = acaoAlternarCamera(modoCamera);
     const insets = useSafeAreaInsets();
     const paisagem = inicioPaisagem !== undefined;
     const etaValida = etaMinutos !== null && Number.isFinite(etaMinutos) && etaMinutos >= 0;
@@ -75,9 +77,10 @@ export function ControlesViagem({
                             </TouchableOpacity>}
                         </View>
                     )}
-                    {onVisaoGeral && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Visão geral do roteiro"
-                        accessibilityState={{selected:modoCamera==='VISAO_GERAL'}} onPress={onVisaoGeral} style={[styles.botaoMapa,styles.gps]}>
-                        <Ionicons name="map-outline" size={23} color={theme.colors.map.text} />
+                    {onAlternarCamera && <TouchableOpacity accessibilityRole="button" accessibilityLabel={acaoCamera.label}
+                        accessibilityHint={modoCamera === 'ACOMPANHAMENTO' ? 'Enquadra o roteiro completo' : 'Retorna à câmera de navegação em 3D'}
+                        onPress={onAlternarCamera} activeOpacity={0.75} style={[styles.botaoMapa, styles.gps, modoCamera !== 'ACOMPANHAMENTO' && styles.modoRetorno]}>
+                        <Ionicons name={acaoCamera.icone} size={23} color={modoCamera === 'ACOMPANHAMENTO' ? theme.colors.map.text : theme.colors.map.actionText} />
                     </TouchableOpacity>}
                     {onCentralizar && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Centralizar na van" accessibilityState={{selected:modoCamera==='ACOMPANHAMENTO'}}
                         onPress={onCentralizar} activeOpacity={0.75} style={[styles.botaoMapa, styles.gps]}>
@@ -154,6 +157,7 @@ const styles = themedStyles(() => StyleSheet.create({
     divisor: { height: StyleSheet.hairlineWidth, backgroundColor: theme.colors.map.border, marginHorizontal: 10 },
     botaoMapa: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
     gps: { borderRadius: 24, backgroundColor: theme.colors.map.surface, elevation: 3 },
+    modoRetorno: { backgroundColor: theme.colors.map.action },
     velocidade: { width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.map.surface, justifyContent: 'center', alignItems: 'center', elevation: 3 },
     valorVelocidade: { color: theme.colors.map.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
     unidade: { color: theme.colors.map.textLight, fontSize: 10 },

@@ -100,6 +100,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '@expo/vector-icons': { Ionicons: 'Icon' },
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../../styles/theme': load('src/styles/theme.ts'),
+        '../../services/cameraNavegacao': load('src/services/cameraNavegacao.ts'),
     });
     const expandControls = (tree) => {
         if (!tree || typeof tree !== 'object') return tree;

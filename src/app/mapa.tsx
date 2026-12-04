@@ -43,7 +43,7 @@ import {
 import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
-import { limitesVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
+import { acaoAlternarCamera, limitesVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
@@ -413,22 +413,28 @@ export default function Mapa() {
     function mudarModoCamera(modo:ModoCamera){
         modoCameraRef.current=modo;setModoCamera(modo);
     }
-    function centralizarNaVan() {
+    function centralizarNaVan(duracao = DURACAO_RETORNO_CAMERA_MS) {
         if (!montadoRef.current || !focadaRef.current) return;
         mudarModoCamera('ACOMPANHAMENTO');
         zoomNavegacaoRef.current=18;
-        retomadaCameraAteRef.current = Date.now() + DURACAO_RETORNO_CAMERA_MS + INTERVALO_CAMERA_MS;
-        if (quadroVisualRef.current) seguirCamera(quadroVisualRef.current, true, true);
+        const quadro = quadroVisualRef.current;
+        retomadaCameraAteRef.current = quadro ? Date.now() + duracao + INTERVALO_CAMERA_MS : -Infinity;
+        if (quadro) seguirCamera(quadro, true, true, duracao);
+    }
+    function alternarModoCamera() {
+        // A ref acompanha toques consecutivos e gestos antes de uma nova renderização.
+        if (acaoAlternarCamera(modoCameraRef.current).proximo === 'VISAO_GERAL') visaoGeral();
+        else centralizarNaVan(450);
     }
     function visaoGeral(){
         if(!cameraRef.current)return;
-        const pontos:Coordenada[]=rotaRef.current.filter(p=>p.tipo!=='ORIGEM'&&!visitadosRef.current.has(p.chave))
-            .map(p=>[p.longitude,p.latitude]);
+        const pontos:Coordenada[]=rotaRef.current.map(p=>[p.longitude,p.latitude]);
         const quadro=quadroVisualRef.current;
         if(quadro)pontos.push([quadro.posicao.longitude,quadro.posicao.latitude]);
-        const limites=limitesVisaoGeral([...pontos,...coordenadasRotaRef.current]);
+        const limites=limitesVisaoGeral([...pontos,...coordenadasRotaRef.current,...historicoRef.current.trechos.flat()]);
         if(!limites)return;
         mudarModoCamera('VISAO_GERAL');
+        retomadaCameraAteRef.current = -Infinity;
         cameraRef.current.setCamera({pitch:0,heading:0,animationDuration:0});
         const p=paddingCameraRef.current;
         cameraRef.current.fitBounds(limites.ne,limites.sw,[p.paddingTop+28,p.paddingRight+28,p.paddingBottom+28,p.paddingLeft+28],450);
@@ -1723,10 +1729,14 @@ export default function Mapa() {
                         <Text style={styles.paradaAviso}>Atualizar roteiro</Text>
                     </TouchableOpacity>
                 )}
-                {!loading && execucaoRef.current && (erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && !recalculandoRota && online && !orcamentoEsgotado && (
-                    <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
+                {!loading && execucaoRef.current && (recalculandoRota || erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && online && !orcamentoEsgotado && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={recalculandoRota ? 'Recalculando trajeto' : 'Recalcular trajeto'}
+                        accessibilityState={{ busy: recalculandoRota, disabled: recalculandoRota }}
+                        activeOpacity={0.72} disabled={recalculandoRota} style={[styles.recalcularAcao, recalculandoRota && styles.recalcularOcupado]}
                         onPress={() => solicitarRotaSeNecessaria('manual')}>
-                        <Text style={styles.paradaAviso}>Recalcular trajeto</Text>
+                        {recalculandoRota ? <ActivityIndicator size="small" color={theme.colors.map.text} /> :
+                            <Ionicons name="refresh" size={20} color={theme.colors.map.route} />}
+                        <Text style={styles.recalcularTexto}>{recalculandoRota ? 'Recalculando…' : 'Recalcular trajeto'}</Text>
                     </TouchableOpacity>
                 )}
                 {(deveAbrirConfiguracoes || aquisicaoGps === 'services' || aquisicaoGps === 'recuperando') && (
@@ -2015,8 +2025,8 @@ export default function Mapa() {
                 encerrando={finalizando}
                 desembarqueColetivo={idaPrivada}
                 modoCamera={modoCamera}
-                onVisaoGeral={visaoGeral}
-                onCentralizar={centralizarNaVan}
+                onAlternarCamera={alternarModoCamera}
+                onCentralizar={() => centralizarNaVan()}
                 onZoomIn={() => ajustarZoom(0.5)}
                 onZoomOut={() => ajustarZoom(-0.5)}
             />}
@@ -2025,6 +2035,9 @@ export default function Mapa() {
 }
 
 const styles = themedStyles(() => StyleSheet.create({
+    recalcularAcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 10, marginTop: 6, borderRadius: 12, backgroundColor: theme.colors.map.input, borderWidth: 1, borderColor: theme.colors.map.border },
+    recalcularTexto: { color: theme.colors.map.text, fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
+    recalcularOcupado: { opacity: 0.8 },
     gpsAcao: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
     pedidoAcao: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.map.border, backgroundColor: theme.colors.map.input },
     pedidoTitulo: { fontSize: 13, fontWeight: '700', color: theme.colors.map.text },
