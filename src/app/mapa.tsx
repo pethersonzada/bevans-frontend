@@ -1538,6 +1538,7 @@ export default function Mapa() {
         [rota, paradasRestantes, proximaParada]
     );
 
+    const temPosicao = quadroVisual !== null;
     // Configuração inicial sem coordenadas da turma; o GPS posiciona a câmera.
     const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: layout.pitch, padding: layout.paddingCamera }), [layout.pitch, layout.paddingCamera]);
     function enquadrarJanelaAtual() {
