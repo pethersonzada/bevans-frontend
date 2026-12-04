@@ -152,5 +152,13 @@ test('card Android seleciona horas, exibe prévia, salva e confirma notificaçõ
   assert.ok(scheduled.size>0);assert.ok(words(t).includes('Ativos'));assert.ok(!words(t).some(x=>x.includes('Informe')));
   for(const req of scheduled.values())assert.ok(['15:50','20:50'].includes(planner.formatarHorario(req.trigger.date)));
   granted=false;props.permissionRevision++;render();await settle();t=render();assert.equal(scheduled.size,0);assert.ok(!words(t).includes('Ativos'));
+  button(t,'Editar horários e dias').props.onPress();t=render();
+  button(t,'Horário do turno de ida').props.onPress();t=render();
+  nodes(t).find(n=>n.type==='NativeDatePicker').props.onError(new Error('seletor indisponível'));t=render();
+  const manual=nodes(t).find(n=>n.type==='Input'&&n.props.accessibilityLabel==='Horário do turno de ida');
+  assert.equal(manual.props.value,'17:00');manual.props.onChangeText(' 18:00 ');t=render();
+  assert.ok(words(t).includes('Saída/Ida: 16:50'));button(t,'Salvar lembretes').props.onPress();await settle();render();await settle();t=render();
+  assert.equal(JSON.parse(storage.get('@bevans:lembretes:config:25:7:motorista')).ida,'18:00');
+  assert.ok(!words(t).includes('Ativos'));
  }finally{h.unmount();}
 });
