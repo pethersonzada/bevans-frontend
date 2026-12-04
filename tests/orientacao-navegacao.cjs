@@ -265,3 +265,19 @@ test('zoom de visão geral ancorada considera somente paradas que cabem sem move
     assert.ok(zoom>=13.5&&zoom<15.5);
     assert.equal(zoomVisaoGeralAncorada(gps,[[-35.605,-8.605]],{largura:20,altura:20}),15.5);
 });
+
+test('câmera recupera leitura física após relógio do aparelho recuar',async()=>{
+    const h=harness();
+    try{
+        h.render();await flush();h.render();
+        nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
+        nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
+        const gps=[-35.5999,-8.5999],antes=h.cameras.length;
+        h.tick({longitude:gps[0],latitude:gps[1]},{advance:-60000,speed:5,heading:45});
+        h.frame(320);
+        assert.ok(h.cameras.length>antes,'o follow não fica bloqueado pelo timestamp futuro');
+        assert.deepEqual(Array.from(h.cameras.at(-1).centerCoordinate),gps);
+        nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
+        assert.deepEqual(Array.from(h.cameras.at(-1).centerCoordinate),gps);
+    }finally{h.unmount();}
+});

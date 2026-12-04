@@ -18,7 +18,9 @@ export function createPositionSender(ownerId: string, context: () => Context, pu
                 const idade = now - Date.parse(point.observadoEm);
                 if (!Number.isFinite(idade) || idade < -5000 || idade >= 30000) return false;
             }
-            if(lastViagem===snapshot.viagemId&&now-lastAttempt<5000)return false;
+            // Uma correção do relógio para trás não pode suspender a telemetria
+            // até que a hora anterior seja alcançada novamente.
+            if(lastViagem===snapshot.viagemId&&now>=lastAttempt&&now-lastAttempt<5000)return false;
             lastAttempt=now;lastViagem=snapshot.viagemId;
             const controller = new AbortController();
             current = controller;

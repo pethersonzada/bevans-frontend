@@ -843,6 +843,7 @@ export default function HomeMotorista() {
             <HeaderMotorista nomeMotorista={user.nome} />
 
             <ScrollView
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[styles.content, { paddingHorizontal: Math.max(insets.left, insets.right, 20) }]}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
