@@ -43,7 +43,7 @@ import {
 import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
-import { acaoAlternarCamera, enquadramentoVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
+import { acaoAlternarCamera, coordenadaCameraValida, enquadramentoVisaoGeral, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
@@ -273,6 +273,8 @@ export default function Mapa() {
     const progressoLinhaRef = useRef<ProgressoVisual | null>(null);
     const medidasRotaRef = useRef<MedidasRota | null>(null);
     const ultimaValidadaRef = useRef<AmostraValidada | null>(null);
+    // Âncora física independente da posição visual interpolada ou projetada na rota.
+    const ultimoGpsCameraRef = useRef<{coordenada:Coordenada;instante:number}|null>(null);
     const ultimoRumoConfiavelRef = useRef<number | null>(null);
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
@@ -413,30 +415,43 @@ export default function Mapa() {
     function mudarModoCamera(modo:ModoCamera){
         modoCameraRef.current=modo;setModoCamera(modo);
     }
+    function registrarGpsCamera(ponto:LatLng,instante:number){
+        const coordenada:Coordenada=[ponto.longitude,ponto.latitude];
+        if(coordenadaCameraValida(coordenada)&&(!ultimoGpsCameraRef.current||instante>ultimoGpsCameraRef.current.instante))
+            ultimoGpsCameraRef.current={coordenada,instante};
+    }
     function centralizarNaVan(duracao = DURACAO_RETORNO_CAMERA_MS) {
         if (!montadoRef.current || !focadaRef.current) return;
         mudarModoCamera('ACOMPANHAMENTO');
         zoomNavegacaoRef.current=18;
-        const quadro = quadroVisualRef.current;
-        retomadaCameraAteRef.current = quadro ? Date.now() + duracao + INTERVALO_CAMERA_MS : -Infinity;
-        if (quadro) seguirCamera(quadro, true, true, duracao);
+        const gps=ultimoGpsCameraRef.current;
+        retomadaCameraAteRef.current = gps ? Date.now() + duracao + INTERVALO_CAMERA_MS : -Infinity;
+        perfilCameraRef.current={zona:'URBANA',zoom:ZOOM_RETORNO_GPS,pitch:48};
+        if(!gps||!cameraRef.current)return;
+        const heading=ultimoRumoConfiavelRef.current??headingRef.current??0;
+        ultimaCameraRef.current=Date.now();
+        ultimoQuadroCameraRef.current={posicao:{longitude:gps.coordenada[0],latitude:gps.coordenada[1]},heading,progresso:null};
+        cameraRef.current.setCamera({centerCoordinate:gps.coordenada,zoomLevel:ZOOM_RETORNO_GPS,pitch:48,heading,
+            padding:paddingCameraRef.current,animationMode:'easeTo',animationDuration:duracao});
     }
     function alternarModoCamera() {
-        // A ref acompanha toques consecutivos e gestos antes de uma nova renderização.
         if (acaoAlternarCamera(modoCameraRef.current).proximo === 'VISAO_GERAL') visaoGeral();
         else centralizarNaVan(450);
     }
     function visaoGeral(){
         if(!cameraRef.current)return;
-        const fix=ultimaValidadaRef.current;
-        if(!fix||Date.now()-fix.instante>=GPS_EXPIRA_MS)return;
+        const gps=ultimoGpsCameraRef.current;
+        if(!gps)return;
         const pendentes=rotaRef.current.filter(p=>p.tipo!=='ORIGEM'&&!visitadosRef.current.has(p.chave))
             .map(p=>[p.longitude,p.latitude]);
-        const enquadramento=enquadramentoVisaoGeral([fix.ponto.longitude,fix.ponto.latitude],pendentes);
+        const p=paddingCameraRef.current;
+        const enquadramento=enquadramentoVisaoGeral(gps.coordenada,pendentes,{
+            largura:width-layout.inicioMapa-layout.fimMapa-p.paddingLeft-p.paddingRight-56,
+            altura:height-p.paddingTop-p.paddingBottom-56,
+        });
         if(!enquadramento)return;
         mudarModoCamera('VISAO_GERAL');
         retomadaCameraAteRef.current = -Infinity;
-        const p=paddingCameraRef.current;
         if(enquadramento.tipo==='CENTRO'){
             cameraRef.current.setCamera({centerCoordinate:enquadramento.centro,zoomLevel:enquadramento.zoom,
                 pitch:0,heading:0,padding:p,animationMode:'easeTo',animationDuration:450});
@@ -447,7 +462,7 @@ export default function Mapa() {
     }
     function ajustarZoom(delta:number){
         if(!cameraRef.current)return;
-        zoomNavegacaoRef.current=Math.max(13,Math.min(20,zoomNavegacaoRef.current+delta));
+        zoomNavegacaoRef.current=Math.max(modoCameraRef.current==='VISAO_GERAL'?ZOOM_MIN_VISAO_GERAL:13,Math.min(20,zoomNavegacaoRef.current+delta));
         if(modoCameraRef.current==='ACOMPANHAMENTO'&&quadroVisualRef.current)
             seguirCamera(quadroVisualRef.current,true,true,350);
         else cameraRef.current.setCamera({zoomLevel:zoomNavegacaoRef.current,animationDuration:200});
@@ -871,6 +886,7 @@ export default function Mapa() {
             progressoLinhaRef.current = null;
             headingRef.current = null;
             ultimaValidadaRef.current = null;
+            ultimoGpsCameraRef.current = null;
             ultimoRumoConfiavelRef.current = null;
             chaveDesvioRef.current = null;
             motivoPendenteRef.current = null;
@@ -951,6 +967,7 @@ export default function Mapa() {
                     return 'rejeitada';
                 }
                 medirNavegacao('amostra', idade, restricao, fonte);
+                if(fonte!=='cache'&&!visual.limite)registrarGpsCamera(visual.ponto,loc.timestamp);
                 if (fixAtual && agora - fixAtual.instante < GPS_EXPIRA_MS) return 'visual';
                 setQualidadeVisual(visual.limite === 'futura' ? 'horario' :
                     fonte === 'cache' || idade >= GPS_EXPIRA_MS ? 'ultima' : 'imprecisa');
@@ -979,6 +996,7 @@ export default function Mapa() {
             expirarMarcador(amostra.instante, agora);
             setQualidadeVisual(estado === 'degradado' || orientacao?.aproximada ? 'imprecisa' : 'atual');
             ultimaValidadaRef.current = amostra;
+            registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
             clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
@@ -1520,12 +1538,8 @@ export default function Mapa() {
         [rota, paradasRestantes, proximaParada]
     );
 
-    const temPosicao = quadroVisual !== null;
-    const centroInicialCamera = useMemo<Coordenada | undefined>(() => {
-        const ponto = quadroVisualRef.current?.posicao ?? garagem;
-        return ponto ? [ponto.longitude, ponto.latitude] : undefined;
-    }, [garagem, temPosicao]);
-    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: layout.pitch, padding: layout.paddingCamera, centerCoordinate: centroInicialCamera }), [centroInicialCamera, layout.pitch, layout.paddingCamera]);
+    // Configuração inicial sem coordenadas da turma; o GPS posiciona a câmera.
+    const configuracaoInicialCamera = useMemo(() => ({ zoomLevel: 18, pitch: layout.pitch, padding: layout.paddingCamera }), [layout.pitch, layout.paddingCamera]);
     function enquadrarJanelaAtual() {
         paddingCameraRef.current = layout.paddingCamera;
         if (modoCameraRef.current === 'VISAO_GERAL') {visaoGeral();return;}
@@ -1912,6 +1926,7 @@ export default function Mapa() {
                 <MapboxGL.Camera
                     ref={cameraRef}
                     defaultSettings={configuracaoInicialCamera}
+                    minZoomLevel={modoCamera==='VISAO_GERAL'?ZOOM_MIN_VISAO_GERAL:0}
                 />
 
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
