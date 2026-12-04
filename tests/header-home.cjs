@@ -37,10 +37,10 @@ test('radar prioriza a van e mantém comando de recenter após interação manua
 
 test('radar compacto bloqueia gestos, oferece zoom por botões e libera gestos na tela cheia',()=>{
  const theme=load('src/styles/theme.ts',{}).theme;
- const slots=[];let cursor=0,commands=[];
+ const slots=[];let cursor=0,commands=[],focused=true;
  const react={memo:fn=>fn,useState:init=>{const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}]},useRef:init=>{const i=cursor++;return slots[i]??(slots[i]={current:init});},useEffect(){}};
  const mock={setAccessToken(){},MapView:'Map',Camera:'Camera',PointAnnotation:'Marker',StyleURL:{Light:'light',Dark:'dark'}};
- const m=load('src/components/passageiro/MapaRadarPassageiro.tsx',{'react':react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{Modal:'Modal',Pressable:'Button',View:'View',Text:'Text',StyleSheet:{create:x=>x,hairlineWidth:1}},'react-native-safe-area-context':{SafeAreaView:'Safe'},'expo-router/react-navigation':{useIsFocused:()=>true},'@expo/vector-icons':{Ionicons:'Icon'},'@rnmapbox/maps':{__esModule:true,default:mock},'../../styles/theme':{theme},'../../services/radarVisual':{interpolarRadar:(_a,_b,n)=>n},'../../services/geometriaNavegacao':{distanciaMetros:()=>0}});
+ const m=load('src/components/passageiro/MapaRadarPassageiro.tsx',{'react':react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{Modal:'Modal',Pressable:'Button',View:'View',Text:'Text',StyleSheet:{create:x=>x,hairlineWidth:1}},'react-native-safe-area-context':{SafeAreaView:'Safe'},'expo-router/react-navigation':{useIsFocused:()=>focused},'@expo/vector-icons':{Ionicons:'Icon'},'@rnmapbox/maps':{__esModule:true,default:mock},'../../styles/theme':{theme},'../../services/radarVisual':{interpolarRadar:(_a,_b,n)=>n},'../../services/geometriaNavegacao':{distanciaMetros:()=>0}});
  const pos={latitude:-8,longitude:-35,expiresAt:Date.now()+30000};
  const nodes=n=>!n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];
  const render=()=>{cursor=0;const tree=m.MapaRadarPassageiro({centroMapa:pos,posicaoVan:pos,minhaLocalizacao:null,atual:true});nodes(tree).find(n=>n.type==='Camera').props.ref.current={setCamera:x=>commands.push(x)};return tree;};
@@ -52,12 +52,12 @@ test('radar compacto bloqueia gestos, oferece zoom por botões e libera gestos n
  assert.equal(commands.at(-1).zoomLevel,17);assert.equal(commands.at(-1).centerCoordinate,undefined);
  tree=render();button(tree,'Diminuir zoom').props.onPress();assert.equal(commands.at(-1).zoomLevel,16);
  button(tree,'Abrir mapa em tela cheia').props.onPress();tree=render();
- assert.equal(tree.type,'Modal');assert.equal(map(tree).props.scrollEnabled,true);assert.equal(map(tree).props.zoomEnabled,true);
+ assert.equal(tree.type,'View');assert.equal(nodes(tree).filter(n=>n.type==='Map').length,1);assert.equal(map(tree).props.scrollEnabled,true);assert.equal(map(tree).props.zoomEnabled,true);
  assert.equal(nodes(tree).find(n=>n.type==='Camera').props.defaultSettings.zoomLevel,16);
  map(tree).props.onCameraChanged({gestures:{isGestureActive:true},properties:{zoom:12,center:[-35.1,-8.1]}});
  tree=render();assert.equal(button(tree,'Centralizar e acompanhar a van').props.accessibilityState.selected,false);
  button(tree,'Aumentar zoom').props.onPress();assert.equal(commands.at(-1).zoomLevel,13);
- tree=render();tree.props.onRequestClose();tree=render();
+ tree=render();button(tree,'Fechar mapa em tela cheia').props.onPress();tree=render();
  assert.equal(map(tree).props.scrollEnabled,false);assert.equal(map(tree).props.zoomEnabled,false);
  assert.equal(nodes(tree).find(n=>n.type==='Camera').props.defaultSettings.zoomLevel,13);
  assert.equal(button(tree,'Centralizar e acompanhar a van').props.accessibilityState.selected,true);
@@ -65,6 +65,8 @@ test('radar compacto bloqueia gestos, oferece zoom por botões e libera gestos n
  assert.equal(commands.at(-1).zoomLevel,20);assert.equal(button(render(),'Aumentar zoom').props.disabled,true);
  for(let i=0;i<30;i++)button(render(),'Diminuir zoom').props.onPress();
  assert.equal(commands.at(-1).zoomLevel,5);assert.equal(button(render(),'Diminuir zoom').props.disabled,true);
+ focused=false;tree=render();assert.equal(nodes(tree).filter(n=>n.type==='Map').length,1);
+ assert.equal(map(tree).props.scrollEnabled,false);assert.equal(tree.props.pointerEvents,'none');
 });
 
 test('entrada na turma tem cabeçalho de ponta a ponta com Safe Area interna e botão voltar acessível',()=>{
