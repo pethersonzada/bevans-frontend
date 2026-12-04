@@ -32,6 +32,9 @@ import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '.
 import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, pontosParaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
+import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
+    iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, LIMITE_DIRECTIONS_VIAGEM,
+    type SessaoDirecoes } from '../services/economiaDirecoes';
 import {
     coordenadasRestantesDoTrecho, distanciaMetros, interpolarHeading, linhaNavegacao, medirRota,
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
@@ -268,7 +271,8 @@ export default function Mapa() {
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
     const motivoPendenteRef = useRef<MotivoDirecoes | null>(null);
-    const tentativasDirecoesRef = useRef(0);
+    const sessaoDirecoesRef = useRef<SessaoDirecoes | null>(null);
+    const [orcamentoEsgotado, setOrcamentoEsgotado] = useState(false);
     // A restrição externa vale mesmo se houver reconexão ou troca de viagem.
     const esperaProvedorRef = useRef(0);
     const erroDirecoesRef = useRef(false);
@@ -314,6 +318,7 @@ export default function Mapa() {
         if (!acompanhamentoCameraRef.current && quadroVisualRef.current) centralizarNaVan();
         return () => {
             focadaRef.current = false;
+            direcoesRef.current?.abort();
             publisherRef.current?.cancel();
             cancelarRetornoCamera();
             ++leituraOperacaoRef.current;
@@ -547,6 +552,21 @@ export default function Mapa() {
         setParadasRestantes(quantidadeParadasEmbarque(paradas));
     }
 
+    function guardarTrajetoEmMemoria() {
+        const s = sessaoDirecoesRef.current, medidas = medidasRotaRef.current;
+        if (!s || !medidas || !paradasRef.current.length) return;
+        const inicio = indiceMinimoRef.current;
+        const paradas = paradasRef.current;
+        const duracoes = estimativaRef.current?.duracoes.slice(-paradas.length) ?? paradas.map(() => null);
+        guardarGeometria(s, assinaturaRef.current, ordemRevisaoRef.current, {
+            coordenadas: medidas.coordenadas.slice(inicio),
+            manobras: manobrasRef.current.filter(m => m.indiceRota >= inicio)
+                .map(m => ({ ...m, indiceRota: m.indiceRota - inicio })),
+            paradas: paradas.map(p => ({ ...p, indiceRota: p.indiceRota - inicio })),
+            duracoes,
+        });
+    }
+
     function prepararParadas(pendentes: PontoNavegacao[]) {
         paradasRef.current = pendentes.map(p => ({ chave: p.chave, nome: p.nome,
             ponto: { latitude: p.latitude, longitude: p.longitude }, indiceRota: -1 }));
@@ -583,9 +603,12 @@ export default function Mapa() {
             if (!restante.length) {
                 setCoordenadasRota([]); setDistanciaRestante(0); setEtaMinutos(0);
             }
+            if (restante.length) guardarTrajetoEmMemoria();
+            else if (sessaoDirecoesRef.current) limparGeometria(sessaoDirecoesRef.current);
             medirNavegacao('transicao-parada', Date.now() - confirmadoEm, 'ok');
             return;
         }
+        if (sessaoDirecoesRef.current) limparGeometria(sessaoDirecoesRef.current);
         indiceParadaVisualRef.current = antes[0]?.indiceRota ?? indiceParadaVisualRef.current;
         prepararParadas(pendentes);
         cancelarAnimacaoVisual();
@@ -667,6 +690,7 @@ export default function Mapa() {
             if (!signal.aborted && montadoRef.current && execucao === execucaoRef.current && leitura === leituraOperacaoRef.current) {
                 setPainelOperacional(null);
                 if (error instanceof ExecucaoDesatualizada) {
+                    encerrarSessaoDirecoes(execucao);
                     execucaoRef.current = null;
                     viagemAtivaRef.current = false;
                     setViagemAtiva(false);
@@ -850,7 +874,8 @@ export default function Mapa() {
             chaveDesvioRef.current = null;
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
-            tentativasDirecoesRef.current = 0;
+            sessaoDirecoesRef.current = null;
+            setOrcamentoEsgotado(false);
             setEstadoGps('buscando');
             setOrientacaoEstimada(false);
             setMotivoOrientacao('sem-geometria');
@@ -939,7 +964,7 @@ export default function Mapa() {
                 medirNavegacao('amostra', idade, resultado, fonte);
                 return 'rejeitada';
             }
-            const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, evidenciasDesde, intervaloMs,
+            const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde, intervaloMs,
                 orientacao, motivoOrientacao, distanciaLateral, anguloComVia, rumoDirecoes } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
@@ -996,11 +1021,11 @@ export default function Mapa() {
             }
             const pedido = recalculoOrigemRef.current;
             const rumo = ultimoRumoConfiavelRef.current;
-            if (desvio && pedido && rumo !== null && pedido.rumo !== null &&
+            if (desvioEvidente && pedido && rumo !== null && pedido.rumo !== null &&
                 diferencaAngular(rumo, pedido.rumo) > 100 && distanciaMetros(amostra.ponto, pedido.ponto) > 12) {
                 direcoesRef.current?.abort();
             }
-            solicitarRotaSeNecessaria(desvio, !movimento.emMovimento);
+            solicitarRotaSeNecessaria(desvio, !movimento.emMovimento, desvioEvidente);
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
@@ -1175,6 +1200,8 @@ export default function Mapa() {
             assinaturaRef.current = assinatura;
             if (!painelCarregado) throw new Error('Estado operacional indisponível.');
             ordemRevisaoRef.current = painelCarregado.ordemRevisao ?? 0;
+            sessaoDirecoesRef.current = obterSessaoDirecoes(execucao);
+            setOrcamentoEsgotado(sessaoDirecoesRef.current.consultas >= LIMITE_DIRECTIONS_VIAGEM);
             visitadosRef.current = restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
                 execucao.privadaConfirmada ? execucao.sentido : undefined);
             if (typeof (visitasSalvas as {assinatura?: unknown} | null)?.assinatura === 'string' &&
@@ -1217,7 +1244,16 @@ export default function Mapa() {
 
         setRota(rotaCarregada);
         rotaRef.current = rotaCarregada;
-        prepararParadas(rotaCarregada.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)));
+        const pendentes = rotaCarregada.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
+        prepararParadas(pendentes);
+        const s = sessaoDirecoesRef.current;
+        const salvo = s && recuperarGeometria(s, assinaturaRef.current, ordemRevisaoRef.current, pendentes);
+        const fix = posicaoUtilizavel();
+        if (salvo && (!fix || posicaoCompativelComTrecho(medirRota(salvo.coordenadas), 0,
+                salvo.paradas[0]?.indiceRota ?? -1, fix.ponto, fix.precisao))) {
+            aplicarGeometria(salvo);
+            medirNavegacao('directions', 0, 'cache-sessao');
+        }
 
         setDirecaoAtual(direcaoUsada);
 
@@ -1227,8 +1263,10 @@ export default function Mapa() {
         }
     }
 
-    function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null, parado = false) {
-        if (motivo === 'manual' || motivo === 'reconexao' || motivo === 'parada-confirmada') motivoPendenteRef.current = motivo;
+    function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null, parado = false, urgente = false) {
+        if (motivo === 'parada-confirmada' ||
+            (motivoPendenteRef.current !== 'parada-confirmada' && (motivo === 'manual' || motivo === 'reconexao')))
+            motivoPendenteRef.current = motivo;
         if (!execucaoRef.current || encerrandoRef.current) return;
         if (medidasRotaRef.current && !motivo && !motivoPendenteRef.current) return;
         const agora = Date.now();
@@ -1240,15 +1278,24 @@ export default function Mapa() {
                 motivoDirecoes: motivo ?? motivoPendenteRef.current ?? 'inicial', bloqueioDirecoes: razao,
             });
         };
-        if (!onlineRef.current || !appAtivoRef.current) return bloqueio('sem-conexao-ou-app-inativo');
-        if (direcoesRef.current && !direcoesRef.current.signal.aborted) return bloqueio('consulta-em-andamento');
+        if (!onlineRef.current || !appAtivoRef.current || !focadaRef.current) return bloqueio('sem-conexao-ou-app-inativo');
+        const sessao = sessaoDirecoesRef.current;
+        if (!sessao) return;
+        if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) {
+            setOrcamentoEsgotado(true);
+            return bloqueio('orcamento-viagem');
+        }
+        if (direcoesRef.current || sessao.emCurso) return bloqueio('consulta-em-andamento');
         if (agora < Math.max(retentativaRef.current.liberadaEm, esperaProvedorRef.current)) return bloqueio('espera-provedor');
         const origem = posicaoUtilizavel();
         if (!origem) return bloqueio(ultimaValidadaRef.current ?
             ultimaValidadaRef.current.precisao > PRECISAO_DIRECOES_METROS ? 'gps-impreciso' : 'gps-expirado' : 'sem-fix-validado');
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
-        const causa = motivo ?? motivoPendenteRef.current ?? 'inicial';
+        const causa = motivoPendenteRef.current === 'parada-confirmada' ? 'parada-confirmada' :
+            motivo ?? motivoPendenteRef.current ?? 'inicial';
+        const mudouOficial = causa === 'parada-confirmada';
+        if (!podeConsultar(sessao, agora, urgente, mudouOficial)) return bloqueio('cooldown-viagem');
         if (causa === 'fora' && parado) {
             const anterior = ultimaRecuperacaoParadaRef.current;
             if (anterior?.chave === pendentes[0].chave && agora - anterior.instante < 30000 &&
@@ -1257,20 +1304,24 @@ export default function Mapa() {
             }
             ultimaRecuperacaoParadaRef.current = { chave: pendentes[0].chave, ponto: origem.ponto, instante: agora };
         }
-        void carregarGeometriaRota(pendentes, origem, causa);
+        void carregarGeometriaRota(pendentes, origem, causa, sessao, urgente, mudouOficial);
     }
 
-    async function carregarGeometriaRota(pendentes: PontoNavegacao[], origem: AmostraValidada, motivo: MotivoDirecoes) {
+    async function carregarGeometriaRota(pendentes: PontoNavegacao[], origem: AmostraValidada, motivo: MotivoDirecoes,
+            sessao: SessaoDirecoes, urgente: boolean, mudouOficial: boolean) {
         const execucao = execucaoRef.current;
         const assinatura = assinaturaRef.current;
-        if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current) return;
-        direcoesRef.current?.abort();
+        const revisao = ordemRevisaoRef.current;
+        if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current || !focadaRef.current ||
+                !iniciarConsulta(sessao, Date.now(), urgente, mudouOficial)) return;
+        // A mudança oficial só autoriza um envio imediato; novas falhas respeitam cooldown.
+        if (mudouOficial) motivoPendenteRef.current = null;
         const controller = new AbortController();
         direcoesRef.current = controller;
         const inicio = Date.now();
         const chaves = pendentes.map(p => p.chave);
-        const vigente = () => montadoRef.current && appAtivoRef.current && direcoesRef.current === controller &&
-            execucao === execucaoRef.current && assinatura === assinaturaRef.current && chaves.join('|') ===
+        const vigente = () => montadoRef.current && appAtivoRef.current && focadaRef.current && direcoesRef.current === controller &&
+            execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, pendentes.length > 24 ? 23000 : 12000);
@@ -1283,7 +1334,13 @@ export default function Mapa() {
                 pontosParaDirecoes(origem.ponto, pendentes), MAPBOX_TOKEN, controller.signal, aproximacao,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
                     { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
-                        consultasDirecoes: execucao === execucaoRef.current ? ++tentativasDirecoesRef.current : undefined }));
+                        consultasDirecoes: execucao === execucaoRef.current ? sessao.consultas : undefined }),
+                () => {
+                    if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
+                    const permitido = reservarEnvio(sessao);
+                    if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
+                    return permitido;
+                });
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
             if (agora) {
@@ -1302,19 +1359,26 @@ export default function Mapa() {
                 indiceRota: indicesWaypoints[i + 1],
             }));
             aplicarGeometria({ coordenadas, manobras, paradas, duracoes });
+            guardarTrajetoEmMemoria();
+            sessao.ultimoSucesso = Date.now();
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
-            retentativaRef.current = { liberadaEm: Date.now() + 1800, falhas: 0 };
+            retentativaRef.current = { liberadaEm: 0, falhas: 0 };
             setErroNavegacao(null);
             medirNavegacao('directions', Date.now() - inicio);
         } catch (error) {
             if (error instanceof ErroDirecoes && error.tentarAposMs > 0 &&
                 (error.codigo === 'Limite' || error.codigo === 'Servidor' || error.codigo === 'SemAcesso')) {
                 esperaProvedorRef.current = Math.max(esperaProvedorRef.current, Date.now() + error.tentarAposMs);
+                sessao.esperaProvedor = Math.max(sessao.esperaProvedor, esperaProvedorRef.current);
             }
             if (!vigente() || !onlineRef.current) return;
             if (controller.signal.aborted && !expirou) {
                 medirNavegacao('directions', Date.now() - inicio, 'cancelada');
+                return;
+            }
+            if (error instanceof ErroDirecoes && error.codigo === 'Orcamento') {
+                if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
                 return;
             }
             const falhas = retentativaRef.current.falhas + 1;
@@ -1327,10 +1391,17 @@ export default function Mapa() {
                 errorMessage(error, 'Não foi possível montar a rota.'));
         } finally {
             clearTimeout(timeout);
+            finalizarConsulta(sessao);
             if (direcoesRef.current === controller) {
                 direcoesRef.current = null;
                 recalculoOrigemRef.current = null;
-                if (montadoRef.current) setRecalculandoRota(false);
+                if (montadoRef.current) {
+                    setRecalculandoRota(false);
+                    // Uma mudança oficial que cancelou este pedido não precisa
+                    // aguardar outro fix; o pedido anterior já liberou a trava.
+                    if (motivoPendenteRef.current === 'parada-confirmada')
+                        solicitarRotaSeNecessaria('parada-confirmada');
+                }
             }
         }
     }
@@ -1361,6 +1432,7 @@ export default function Mapa() {
                 await encerrarViagemConferida(turmaIdParam, execucao.viagemId);
             }
             publisherRef.current?.cancel();
+            encerrarSessaoDirecoes(execucao);
             viagemAtivaRef.current = false;
             if (montadoRef.current) {
                 void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas', execucao)).catch(() => {});
@@ -1634,11 +1706,14 @@ export default function Mapa() {
                         )}
                     </View>
                 )}
+                {orcamentoEsgotado && <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
+                    Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local disponível.
+                </Text>}
                 {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede) && (
                     <View style={styles.avisoInline}>
                         {(recalculandoRota || loading) && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
-                            {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota || trajetoIncompativel ? 'Atualizando trajeto. ' : null}
+                            {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota || (trajetoIncompativel && !orcamentoEsgotado) ? 'Atualizando trajeto. ' : null}
                             {avisoGps}
                             {(erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
                         </Text>
@@ -1650,7 +1725,7 @@ export default function Mapa() {
                         <Text style={styles.paradaAviso}>Atualizar roteiro</Text>
                     </TouchableOpacity>
                 )}
-                {!loading && execucaoRef.current && (erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && !recalculandoRota && online && (
+                {!loading && execucaoRef.current && (erroNavegacao || estadoGps === 'fora' || estadoGps === 'contramao' || trajetoIncompativel) && !recalculandoRota && online && !orcamentoEsgotado && (
                     <TouchableOpacity accessibilityRole="button" style={styles.gpsAcao}
                         onPress={() => solicitarRotaSeNecessaria('manual')}>
                         <Text style={styles.paradaAviso}>Recalcular trajeto</Text>

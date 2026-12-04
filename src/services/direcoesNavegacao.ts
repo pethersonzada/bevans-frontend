@@ -19,7 +19,7 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Cancelada';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -34,6 +34,7 @@ export class ErroDirecoes extends Error {
             Servidor: 'Serviço de direções temporariamente indisponível.',
             RespostaInvalida: 'O Mapbox retornou uma geometria ou sequência de paradas incompleta.',
             Rede: 'Falha de conexão com o serviço de direções.',
+            Orcamento: 'Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local.',
         };
         super(mensagens[codigo]);
     }
@@ -64,6 +65,7 @@ function indiceSequencial(coordenadas: Coordenada[], alvo: Coordenada, inicio: n
 
 export async function buscarDirecoes(
     pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes, registrar?: RegistrarTentativa,
+    antesEnviar?: () => boolean,
 ): Promise<Direcoes> {
     if (!token) throw new Error('Token do Mapbox ausente.');
     const coordenadas: Coordenada[] = [], manobras: Manobra[] = [], indicesWaypoints: number[] = [];
@@ -73,7 +75,7 @@ export async function buscarDirecoes(
         const ultimo = coordenadas.at(-1);
         const entrada = ultimo ? [{ longitude: ultimo[0], latitude: ultimo[1] }, ...trecho.slice(1)] : trecho;
         const restricao = ultimo ? { rumo: null, precisao: 3, conexao: true } : origem;
-        const parte = await buscarTrecho(entrada, token, signal, restricao, registrar);
+        const parte = await buscarTrecho(entrada, token, signal, restricao, registrar, antesEnviar);
         if (signal.aborted) throw new Error('Consulta de direções cancelada.');
         const primeiro = parte.coordenadas[0];
         if (ultimo && distanciaMetros(pontoCoordenada(ultimo), pontoCoordenada(primeiro)) > 2) {
@@ -95,7 +97,7 @@ type Step = { geometry?: { coordinates?: Coordenada[] }; maneuver?: {
 type Leg = { steps?: Step[]; duration?: number };
 
 async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal, origem?: OrigemDirecoes,
-    registrar?: RegistrarTentativa): Promise<Direcoes> {
+    registrar?: RegistrarTentativa, antesEnviar?: () => boolean): Promise<Direcoes> {
     const waypoints = pontos.map(p => `${p.longitude},${p.latitude}`).join(';');
     const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${waypoints}` +
         `?geometries=geojson&overview=full&steps=true&language=pt-BR&continue_straight=false&access_token=${encodeURIComponent(token)}`;
@@ -114,6 +116,7 @@ async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal
     for (let i = 0; i < etapas.length; i++) {
         const { etapa, params, raio } = etapas[i];
         if (signal.aborted) throw new Error('Consulta de direções cancelada.');
+        if (antesEnviar && !antesEnviar()) throw new ErroDirecoes('Orcamento');
         const inicio = Date.now();
         let resposta: Response;
         try {
@@ -149,11 +152,8 @@ async function buscarTrecho(pontos: LatLng[], token: string, signal: AbortSignal
         }
         reportar(codigo);
         if ((codigo === 'NoRoute' || codigo === 'NoSegment') && i < etapas.length - 1) continue;
-        // Só o formato básico permite saber se InvalidInput veio de uma opção.
-        if (codigo === 'InvalidInput' && i < etapas.length - 1) {
-            i = etapas.length - 2;
-            continue;
-        }
+        // InvalidInput não é recuperável com segurança. Só NoRoute/NoSegment
+        // justificam relaxar parâmetros; cancelamento nunca inicia outra etapa.
         const retryAfter = resposta.headers.get('Retry-After')?.trim() ?? '';
         const msEspera = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
         const esperaServidor = Number.isFinite(msEspera) ? msEspera : 0;

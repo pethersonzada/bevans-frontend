@@ -4,21 +4,20 @@ import { Ionicons } from '@expo/vector-icons';
 import MapboxGL from '@rnmapbox/maps';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { memo, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '../../styles/theme';
 import { interpolarRadar, type RadarFix } from '../../services/radarVisual';
 import { distanciaMetros } from '../../services/geometriaNavegacao';
 
 MapboxGL.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
 type Coordinates = { latitude: number; longitude: number };
-type Props = { centroMapa: Coordinates; minhaLocalizacao: Coordinates | null; posicaoVan: RadarFix | null; atual: boolean };
+type Props = { centroMapa: Coordinates; minhaLocalizacao: Coordinates | null; posicaoVan: RadarFix | null; atual: boolean; onExpandir?: (expandido: boolean) => void };
 const lngLat = (p:Coordinates):[number,number] => [p.longitude,p.latitude];
 const MIN_ZOOM = 5;
 const MAX_ZOOM = 20;
 const limitarZoom = (zoom:number) => Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,zoom));
 
-export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMapa, minhaLocalizacao, posicaoVan, atual }: Props) {
+export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMapa, minhaLocalizacao, posicaoVan, atual, onExpandir }: Props) {
     const mapaEscuro = useThemeRevision() === 'dark';
     const focused = useIsFocused();
     const [expandido, setExpandido] = useState(false);
@@ -61,6 +60,7 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
         gestoRef.current = false;
         initial.current = {centerCoordinate:centroRef.current,zoomLevel:zoomRef.current};
         setExpandido(true);
+        onExpandir?.(true);
     }
     function fecharMapa() {
         gestoRef.current = false;
@@ -71,6 +71,7 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
         }
         initial.current = {centerCoordinate:centroRef.current,zoomLevel:zoomRef.current};
         setExpandido(false);
+        onExpandir?.(false);
     }
     function centralizarVan() {
         if (!posicaoVan) return;
@@ -106,24 +107,30 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
         passo();
         return () => { if (quadro!==undefined) cancelAnimationFrame(quadro); };
     }, [aoVivo, focused, posicaoVan, expandido]);
-    if (!focused) return null;
+    useEffect(() => {
+        if (!focused || !expandido) return;
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+            fecharMapa(); return true;
+        });
+        return () => subscription.remove();
+    }, [focused, expandido, posicaoVan, onExpandir]);
 
     const hora = posicaoVan ? new Date(posicaoVan.expiresAt - 30000).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : null;
-    const marcadorVan = visual ?? posicaoVan;
+    const marcadorVan = posicaoVan ? visual ?? posicaoVan : null;
     const mapa = <View style={styles.mapaArea}>
         <MapboxGL.MapView style={styles.mapa}
             styleURL={mapaEscuro ? MapboxGL.StyleURL.Dark : MapboxGL.StyleURL.Light}
             attributionEnabled compassEnabled={false} pitchEnabled={false} rotateEnabled={false}
-            scrollEnabled={expandido} zoomEnabled={expandido}
+            scrollEnabled={focused && expandido} zoomEnabled={focused && expandido}
             onCameraChanged={e=>{
-                if (!expandido || !e.gestures.isGestureActive) return;
+                if (!focused || !expandido || !e.gestures.isGestureActive) return;
                 gestoRef.current = true;
                 if (seguindoRef.current) {seguindoRef.current=false;setSeguindo(false);}
                 atualizarZoom(e.properties.zoom);
                 centroRef.current = [e.properties.center[0],e.properties.center[1]];
             }}
             onMapIdle={e=>{
-                if (e.gestures.isGestureActive) return;
+                if (!focused || e.gestures.isGestureActive) return;
                 centroRef.current = [e.properties.center[0],e.properties.center[1]];
                 // Não substitui o zoom solicitado por um evento intermediário de animação.
                 if (gestoRef.current) {atualizarZoom(e.properties.zoom);gestoRef.current=false;}
@@ -162,7 +169,7 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
     const rodape = <View style={styles.rodape}>
         <View style={styles.legenda}>
             <View style={[styles.dotVan,!aoVivo&&styles.dotAtrasado]}/>
-            <Text style={styles.status}>{aoVivo?'Van em tempo real':'Última posição conhecida'}</Text>
+            <Text style={styles.status}>{aoVivo?'Van em tempo real':posicaoVan?'Última posição conhecida':'Aguardando localização da van'}</Text>
             {hora&&<Text style={styles.texto}> · {hora}</Text>}
         </View>
         <View style={styles.rodapeAcoes}>
@@ -176,17 +183,17 @@ export const MapaRadarPassageiro = memo(function MapaRadarPassageiro({ centroMap
             </Pressable>}
         </View>
     </View>;
-    return expandido ? <Modal visible presentationStyle="fullScreen" onRequestClose={fecharMapa}>
-        <SafeAreaView style={styles.mapa}>
-            <View style={styles.header}>
-                <Text style={styles.titulo}>Radar da Van</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Fechar mapa em tela cheia" style={styles.controle} onPress={fecharMapa}>
-                    <Ionicons name="close" size={24} color={theme.colors.text}/>
-                </Pressable>
-            </View>
-            {mapa}{rodape}
-        </SafeAreaView>
-    </Modal> : <View style={styles.mapa}>{mapa}{rodape}</View>;
+    // Mesmo caminho de reconciliação React para o MapView em ambos os tamanhos.
+    return <View style={styles.mapa} pointerEvents={focused ? 'auto' : 'none'}
+            importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
+        <View style={[styles.header, !expandido && {display:'none'}]}>
+            <Text style={styles.titulo}>Radar da Van</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fechar mapa em tela cheia" style={styles.controle} onPress={fecharMapa}>
+                <Ionicons name="close" size={24} color={theme.colors.text}/>
+            </Pressable>
+        </View>
+        {mapa}{rodape}
+    </View>;
 });
 const styles = themedStyles(() => StyleSheet.create({
     mapa:{flex:1,backgroundColor:theme.colors.map.background},
