@@ -21,7 +21,7 @@ function replay(rota = janela()) {
     };
 }
 
-test('paralela a 18 m aparece na coordenada validada desde a primeira evidência e confirma desvio em 700 ms', () => {
+test('paralela a 18 m aparece na coordenada validada sem disparar Directions', () => {
     const amostra = replay();
     assert.equal(amostra(15, 0).estado, 'alinhado');
     const primeira = amostra(22, 18);
@@ -30,8 +30,8 @@ test('paralela a 18 m aparece na coordenada validada desde a primeira evidência
     assert.equal(primeira.desvio, null);
     assert.equal(primeira.amostra.ponto.latitude, ponto(22, 18).latitude);
     const segunda = amostra(29, 18);
-    assert.equal(segunda.desvio, 'fora');
-    assert.equal(segunda.amostra.instante - segunda.evidenciasDesde, 700);
+    assert.equal(segunda.desvio, null);
+    for (const x of [36,43,50]) assert.equal(amostra(x,18).desvio,null);
 });
 
 test('retorno na mesma polilinha usa rumo físico, sem projetar o veículo para frente', () => {
@@ -42,7 +42,8 @@ test('retorno na mesma polilinha usa rumo físico, sem projetar o veículo para 
     assert.equal(voltou.estado, 'contramao');
     assert.equal(voltou.projecao, null);
     assert.equal(voltou.movimento.rumo, 270);
-    assert.equal(amostra(8, 0, { heading: 270 }).desvio, 'contramao');
+    assert.equal(amostra(8, 0, { heading: 270 }).desvio, null);
+    assert.equal(amostra(1, 0, { heading: 270 }).desvio, 'contramao');
 });
 
 test('rumo de deslocamento corrige rumo nativo invertido e deriva velocidade quando ausente', () => {
@@ -52,7 +53,8 @@ test('rumo de deslocamento corrige rumo nativo invertido e deriva velocidade qua
     assert.equal(volta.movimento.rumo, 270);
     const seguindo = amostra(62, 0, { speed: null, heading: null });
     assert.ok(seguindo.movimento.velocidade > 8);
-    assert.equal(seguindo.desvio, 'contramao');
+    assert.equal(seguindo.desvio, null);
+    assert.equal(amostra(54, 0, {speed:null,heading:null}).desvio, 'contramao');
 });
 
 test('mesma direção em corredor ambíguo e cruzamento sem rumo não saltam para progresso futuro', () => {
@@ -100,7 +102,11 @@ test('o navegador não usa a linha posterior à parada operacional para justific
     const amostra = replay(janela(medidas, 0, 1));
     assert.equal(amostra(34, 0).projecao.indice, 0);
     assert.equal(amostra(56, 0).estado, 'fora');
-    assert.equal(amostra(64, 0).desvio, 'fora');
+    assert.equal(amostra(64, 0).desvio, null);
+    assert.equal(amostra(72, 0).desvio, null);
+    assert.equal(amostra(80, 0).desvio, null);
+    assert.equal(amostra(88, 0).desvio, null);
+    assert.equal(amostra(96, 0).desvio, 'fora');
 });
 
 test('assinatura inicia antes do primeiro fix, volta do background e mostra a leitura até 320 ms', async () => {
@@ -155,7 +161,7 @@ test('afastamento lateral menor exige persistência e tremor parado não produz 
     const desvio = replay();
     desvio(7, 0, { accuracy: 3 });
     for (const x of [14, 21, 28]) assert.equal(desvio(x, 9, { accuracy: 3 }).desvio, null);
-    assert.equal(desvio(35, 9, { accuracy: 3 }).desvio, 'fora');
+    assert.equal(desvio(35, 9, { accuracy: 3 }).desvio, null);
     const parado = replay();
     for (const x of [90, 92, 87, 92, 90]) {
         const fix = parado(x, 0, { speed: 0, heading: 270 });
@@ -505,7 +511,7 @@ test('GPS parado fora do trajeto conserva posição incerta sem ciclos de recál
     }
     for (const x of [15, 18, 21]) {
         const resultado = amostra(x, 24, {speed:3, heading:90}, 1000);
-        if (x === 21) assert.equal(resultado.desvio,'fora');
+        assert.equal(resultado.desvio,null);
     }
 });
 
@@ -613,18 +619,19 @@ test('NoSegment e NoRoute relaxam rumo e raio em ordem e preservam o roteiro', a
     assert.deepEqual(Array.from(r.indicesWaypoints), [0, 1, 2]);
 });
 
-test('InvalidInput tenta direto o formato padrão e 429 respeita Retry-After sem consultas extras', async () => {
-    const urls = [], tentativas = [];
-    const service = mockDirections(async url => {
-        urls.push(new URL(url));
-        return urls.length === 1 ? Response.json({ code: 'InvalidInput', message: 'detalhe interno' }, { status: 422 })
-            : Response.json({}, { status: 429, headers: { 'Retry-After': '45' } });
-    });
-    await assert.rejects(service.buscarDirecoes([ponto(0, 0), ponto(100, 0)], 'teste',
-        new AbortController().signal, { rumo: 90, precisao: 25 }, t => tentativas.push(t)),
-    e => e.codigo === 'Limite' && e.tentarAposMs === 45000 && !e.message.includes('detalhe interno'));
-    assert.equal(urls[1].searchParams.has('radiuses'), false);
-    assert.deepEqual(tentativas.map(t => t.codigo), ['InvalidInput', 'Limite']);
+test('InvalidInput não dispara fallback e 429 respeita Retry-After sem consultas extras', async () => {
+    for(const [status,codigo,espera] of [[422,'InvalidInput',30000],[429,'Limite',45000]]) {
+        const urls=[],tentativas=[];
+        const service=mockDirections(async url=>{
+            urls.push(new URL(url));
+            return Response.json({code:codigo,message:'detalhe interno'},{status,headers:{'Retry-After':'45'}});
+        });
+        await assert.rejects(service.buscarDirecoes([ponto(0,0),ponto(100,0)],'teste',
+            new AbortController().signal,{rumo:90,precisao:25},t=>tentativas.push(t)),
+            e=>e.codigo===codigo&&e.tentarAposMs===espera&&!e.message.includes('detalhe interno'));
+        assert.equal(urls.length,1);
+        assert.deepEqual(tentativas.map(t=>t.codigo),[codigo]);
+    }
 });
 
 test('falha de conexão, 403 e 503 evitam tentativas que apenas removeriam restrições', async () => {
