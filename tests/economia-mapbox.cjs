@@ -92,3 +92,19 @@ test('orçamento esgotado interrompe fallback antes de enviar e cancelamento nã
    assert.equal(reservas,cancelada?1:2);
  }
 });
+
+test('último envio esgota o teto sem bloquear os pontos oficiais nem liberar outra requisição ao reabrir',async()=>{
+ const e=service(),s=e.obterSessaoDirecoes(exec);
+ e.iniciarConsulta(s,1000);
+ for(let i=0;i<11;i++)e.reservarEnvio(s);
+ e.finalizarConsulta(s,1000);
+ const dados=fixture('PORTA_A_PORTA','IDA');
+ const a=harness({dados,sessaoDirecoes:e,mapboxHandler:()=>Response.json({code:'NoSegment'})});
+ a.render();await flush();assert.equal(a.direcoes.length,1);assert.equal(s.consultas,12);
+ const nodes=require('./helpers/mapa.cjs').nodes;
+ const tela=nodes(a.render());
+ assert.ok(tela.some(n=>n.type==='Controls'));
+ assert.ok(tela.some(n=>n.type==='Text'&&String(n.props.children).includes('Limite de consultas desta viagem')));
+ a.advance(60000);a.tick(ponto(0,0));await flush();assert.equal(a.direcoes.length,1);a.unmount();
+ const b=harness({dados,sessaoDirecoes:e});b.render();await flush();assert.equal(b.direcoes.length,0);b.unmount();
+});

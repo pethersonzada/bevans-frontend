@@ -1264,7 +1264,9 @@ export default function Mapa() {
     }
 
     function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null, parado = false, urgente = false) {
-        if (motivo === 'manual' || motivo === 'reconexao' || motivo === 'parada-confirmada') motivoPendenteRef.current = motivo;
+        if (motivo === 'parada-confirmada' ||
+            (motivoPendenteRef.current !== 'parada-confirmada' && (motivo === 'manual' || motivo === 'reconexao')))
+            motivoPendenteRef.current = motivo;
         if (!execucaoRef.current || encerrandoRef.current) return;
         if (medidasRotaRef.current && !motivo && !motivoPendenteRef.current) return;
         const agora = Date.now();
@@ -1309,6 +1311,7 @@ export default function Mapa() {
             sessao: SessaoDirecoes, urgente: boolean, mudouOficial: boolean) {
         const execucao = execucaoRef.current;
         const assinatura = assinaturaRef.current;
+        const revisao = ordemRevisaoRef.current;
         if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current || !focadaRef.current ||
                 !iniciarConsulta(sessao, Date.now(), urgente, mudouOficial)) return;
         // A mudança oficial só autoriza um envio imediato; novas falhas respeitam cooldown.
@@ -1318,7 +1321,7 @@ export default function Mapa() {
         const inicio = Date.now();
         const chaves = pendentes.map(p => p.chave);
         const vigente = () => montadoRef.current && appAtivoRef.current && focadaRef.current && direcoesRef.current === controller &&
-            execucao === execucaoRef.current && assinatura === assinaturaRef.current && chaves.join('|') ===
+            execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, pendentes.length > 24 ? 23000 : 12000);
@@ -1392,7 +1395,13 @@ export default function Mapa() {
             if (direcoesRef.current === controller) {
                 direcoesRef.current = null;
                 recalculoOrigemRef.current = null;
-                if (montadoRef.current) setRecalculandoRota(false);
+                if (montadoRef.current) {
+                    setRecalculandoRota(false);
+                    // Uma mudança oficial que cancelou este pedido não precisa
+                    // aguardar outro fix; o pedido anterior já liberou a trava.
+                    if (motivoPendenteRef.current === 'parada-confirmada')
+                        solicitarRotaSeNecessaria('parada-confirmada');
+                }
             }
         }
     }
