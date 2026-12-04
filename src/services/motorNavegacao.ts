@@ -10,6 +10,7 @@ const GPS_TOLERANCIA_FUTURO_MS = 1000;
 const GPS_TOLERANCIA_VISUAL_FUTURO_MS = 5000;
 const PRECISAO_MOTOR_METROS = 65;
 const PRECISAO_VISUAL_METROS = 5000;
+// Limite visual não altera validade ou origem da amostra física.
 export const ANIMACAO_MAXIMA_MS = 320;
 export const PRECISAO_DIRECOES_METROS = 55;
 const PRECISAO_ORIENTACAO_METROS = 50;

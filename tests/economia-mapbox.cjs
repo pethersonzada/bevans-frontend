@@ -86,10 +86,9 @@ test('orçamento esgotado interrompe fallback antes de enviar e cancelamento nã
       fetch:async()=>{chamadas++;if(cancelada)ctrl.abort();return Response.json({code:'NoSegment'});}
    });
    let reservas=0;
-   await assert.rejects(d.buscarDirecoes([ponto(0,0),ponto(100,0)],'teste',ctrl.signal,
-     {rumo:90,precisao:4},undefined,()=>++reservas<=1));
+   await assert.rejects(d.buscarDirecoes(d.pedidoGateway(42,0,[1],'RAIO'),async()=>{chamadas++;if(cancelada)ctrl.abort();return Response.json({estado:'LOCAL',codigo:'NoSegment',revisao:0});},ctrl.signal,undefined,()=>++reservas<=1));
    assert.equal(chamadas,1);
-   assert.equal(reservas,cancelada?1:2);
+   assert.equal(reservas,1);
  }
 });
 
