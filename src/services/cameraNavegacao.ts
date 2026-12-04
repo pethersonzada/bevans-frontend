@@ -8,7 +8,7 @@ export function perfilCamera(velocidadeKmh:number,distancia:number|null,anterior
     const alvo=zona==='CHEGADA'?[18.8,24]:zona==='PROXIMA'?[18,38]:zona==='RODOVIA'?[16,55]:[17.5,48];
     const pitch=Math.min(alvo[1],paisagem?48:55);
     return {zona,zoom:anterior?anterior.zoom+(alvo[0]-anterior.zoom)*0.24:alvo[0],
-        pitch:anterior?anterior.pitch+(pitch-anterior.pitch)*0.24:pitch};
+        pitch:anterior?Math.min(paisagem?48:55,anterior.pitch+(pitch-anterior.pitch)*0.24):pitch};
 }
 export function limitesVisaoGeral(pontos:readonly (readonly [number,number])[]){
     if(!pontos.length)return null;
