@@ -1379,9 +1379,7 @@ export default function Mapa() {
                         consultasDirecoes: execucao === execucaoRef.current ? sessao.consultas : undefined }),
                 () => {
                     if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
-                    const permitido = reservarEnvio(sessao);
-                    if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
-                    return permitido;
+                    return reservarEnvio(sessao);
                 }, n=>confirmarContador(sessao,n));
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
