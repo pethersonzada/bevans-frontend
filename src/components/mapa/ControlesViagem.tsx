@@ -3,7 +3,7 @@ import { useThemeRevision } from '../../hooks/useThemeRevision';
 import { theme } from '../../styles/theme';
 import { acaoAlternarCamera, type ModoCamera } from '../../services/cameraNavegacao';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type AcaoPrincipal = {
@@ -26,6 +26,10 @@ type ControlesViagemProps = {
     onZoomIn?: () => void;
     onZoomOut?: () => void;
     velocidadeAtual?: number;
+    onRecalcularTrajeto?: () => void;
+    recalculandoTrajeto?: boolean;
+    destacarRecalculo?: boolean;
+    recalculoDesabilitado?: boolean;
     acaoPrincipal?: AcaoPrincipal;
     onConfigurarParada?: () => void;
     inicioPaisagem?: number;
@@ -36,6 +40,7 @@ export function ControlesViagem({
     distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
     encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
     onAlternarCamera, modoCamera = 'ACOMPANHAMENTO', velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
+    onRecalcularTrajeto, recalculandoTrajeto = false, destacarRecalculo = false, recalculoDesabilitado = false,
 }: ControlesViagemProps) {
     useThemeRevision();
     const acaoCamera = acaoAlternarCamera(modoCamera);
@@ -48,6 +53,8 @@ export function ControlesViagem({
     const distancia = distanciaRestante !== null && Number.isFinite(distanciaRestante)
         ? `${(Math.max(0, distanciaRestante) / 1000).toFixed(1).replace('.', ',')} km restantes` : 'Distância indisponível';
     const acaoParada = viagemAtiva ? acaoPrincipal : undefined;
+    const exibirRecalculo = viagemAtiva && !!onRecalcularTrajeto;
+    const bloquearRecalculo = recalculandoTrajeto || recalculoDesabilitado || encerrando;
     const labelEncerrar = encerrando ? 'Encerrando…' : 'Encerrar viagem';
     const dicaEncerrar = desembarqueColetivo ? 'Confirme que todos desembarcaram. Quem ainda aguarda será registrado como não embarcou.' : undefined;
 
@@ -56,12 +63,28 @@ export function ControlesViagem({
             left: inicioPaisagem ?? 0, right: paisagem ? insets.right : 0, gap: paisagem ? 4 : 10,
         }]}>
             <View pointerEvents="box-none" style={[styles.controlesFlutuantes, paisagem && styles.flutuantesPaisagem]}>
-                {typeof velocidadeAtual === 'number' && Number.isFinite(velocidadeAtual) && (
-                    <View style={styles.velocidade} accessibilityLabel={`${Math.max(0, Math.round(velocidadeAtual))} quilômetros por hora`}>
-                        <Text style={styles.valorVelocidade}>{Math.max(0, Math.round(velocidadeAtual))}</Text>
-                        <Text style={styles.unidade}>km/h</Text>
-                    </View>
-                )}
+                <View pointerEvents="box-none" style={styles.colunaVelocidade}>
+                    {exibirRecalculo && (
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Recalcular trajeto"
+                            accessibilityHint="Solicita atualização do trajeto quando disponível"
+                            accessibilityState={{ busy: recalculandoTrajeto, disabled: bloquearRecalculo }}
+                            disabled={bloquearRecalculo} activeOpacity={0.75}
+                            onPress={() => { if (!bloquearRecalculo) onRecalcularTrajeto?.(); }}
+                            style={[styles.botaoMapa, styles.gps, styles.recalcular,
+                                destacarRecalculo && styles.recalcularDestaque,
+                                bloquearRecalculo && !recalculandoTrajeto && styles.desabilitado]}>
+                            {recalculandoTrajeto
+                                ? <ActivityIndicator size="small" color={destacarRecalculo ? theme.colors.map.dangerText : theme.colors.map.route} />
+                                : <Ionicons name="refresh" size={24} color={destacarRecalculo ? theme.colors.map.dangerText : theme.colors.map.route} />}
+                        </TouchableOpacity>
+                    )}
+                    {typeof velocidadeAtual === 'number' && Number.isFinite(velocidadeAtual) && (
+                        <View style={styles.velocidade} accessibilityLabel={`${Math.max(0, Math.round(velocidadeAtual))} quilômetros por hora`}>
+                            <Text style={styles.valorVelocidade}>{Math.max(0, Math.round(velocidadeAtual))}</Text>
+                            <Text style={styles.unidade}>km/h</Text>
+                        </View>
+                    )}
+                </View>
                 <View style={styles.espaco} pointerEvents="none" />
                 <View pointerEvents="box-none" style={[styles.colunaMapa, paisagem && styles.colunaPaisagem]}>
                     {(onZoomIn || onZoomOut) && (
@@ -158,6 +181,9 @@ const styles = themedStyles(() => StyleSheet.create({
     botaoMapa: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
     gps: { borderRadius: 24, backgroundColor: theme.colors.map.surface, elevation: 3 },
     modoRetorno: { backgroundColor: theme.colors.map.action },
+    colunaVelocidade: { alignSelf: 'flex-end', alignItems: 'center', gap: 8 },
+    recalcular: { borderWidth: 1, borderColor: theme.colors.map.border },
+    recalcularDestaque: { backgroundColor: theme.colors.map.dangerSurface, borderColor: theme.colors.map.dangerText },
     velocidade: { width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.map.surface, justifyContent: 'center', alignItems: 'center', elevation: 3 },
     valorVelocidade: { color: theme.colors.map.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
     unidade: { color: theme.colors.map.textLight, fontSize: 10 },

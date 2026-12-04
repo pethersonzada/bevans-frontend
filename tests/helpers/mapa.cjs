@@ -96,7 +96,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     const jsx = (type, props) => ({ type, props });
     const controls = load('src/components/mapa/ControlesViagem.tsx', {
         'react/jsx-runtime': { jsx, jsxs: jsx },
-        'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', StyleSheet: { create: x => x, hairlineWidth: 1 } },
+        'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: x => x, hairlineWidth: 1 } },
         '@expo/vector-icons': { Ionicons: 'Icon' },
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../../styles/theme': load('src/styles/theme.ts'),

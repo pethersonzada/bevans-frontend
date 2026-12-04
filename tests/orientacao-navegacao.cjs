@@ -281,3 +281,52 @@ test('câmera recupera leitura física após relógio do aparelho recuar',async(
         assert.deepEqual(Array.from(h.cameras.at(-1).centerCoordinate),gps);
     }finally{h.unmount();}
 });
+
+test('recálculo circular está acima da velocidade nos dois modos, com destaque e bloqueio durante consulta',()=>{
+    const jsx=(type,props)=>({type,props});
+    const {ControlesViagem}=load('src/components/mapa/ControlesViagem.tsx',{
+        'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Text:'Text',TouchableOpacity:'Button',ActivityIndicator:'Spinner',StyleSheet:{create:x=>x,hairlineWidth:1}},
+        '@expo/vector-icons':{Ionicons:'Icon'},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:8,bottom:16,left:24,right:8})},
+        '../../styles/theme':load('src/styles/theme.ts'),'../../services/cameraNavegacao':load('src/services/cameraNavegacao.ts')
+    });
+    let calls=0;
+    const base={distanciaRestante:100,etaMinutos:2,viagemAtiva:true,onIniciarViagem(){},onEncerrarViagem(){},velocidadeAtual:0,onRecalcularTrajeto:()=>calls++};
+    for(const inicioPaisagem of [undefined,240]){
+        const t=ControlesViagem({...base,inicioPaisagem});
+        const control=nodes(t).find(n=>n.props.accessibilityLabel==='Recalcular trajeto');
+        const speed=nodes(t).find(n=>n.props.accessibilityLabel==='0 quilômetros por hora');
+        const column=nodes(t).find(n=>Array.isArray(n.props.children)&&n.props.children.includes(control)&&n.props.children.includes(speed));
+        assert.ok(column);assert.ok(column.props.children.indexOf(control)<column.props.children.indexOf(speed));
+        assert.ok(column.props.style.gap>=8);assert.equal(column.props.style.alignSelf,'flex-end');
+        const style=Object.assign({},...control.props.style.filter(Boolean));assert.equal(style.width,48);assert.equal(style.height,48);assert.equal(style.borderRadius,24);
+        assert.equal(t.props.style[1].left,inicioPaisagem??0);assert.equal(control.props.disabled,false);
+        control.props.onPress();
+        const active=ControlesViagem({...base,inicioPaisagem,destacarRecalculo:true,recalculandoTrajeto:true});
+        const busy=nodes(active).find(n=>n.props.accessibilityLabel==='Recalcular trajeto');
+        assert.equal(busy.props.accessibilityState.busy,true);assert.equal(busy.props.disabled,true);
+        assert.ok(nodes(busy).some(n=>n.type==='Spinner'));assert.notEqual(Object.assign({},...busy.props.style.filter(Boolean)).backgroundColor,style.backgroundColor);
+        busy.props.onPress();
+        const offline=ControlesViagem({...base,inicioPaisagem,recalculoDesabilitado:true});
+        const unavailable=nodes(offline).find(n=>n.props.accessibilityLabel==='Recalcular trajeto');
+        assert.equal(unavailable.props.disabled,true);unavailable.props.onPress();
+    }
+    assert.equal(calls,2);
+    assert.ok(!nodes(ControlesViagem({...base,viagemAtiva:false})).some(n=>n.props.accessibilityLabel==='Recalcular trajeto'));
+});
+test('mapa mantém uma única ação de recálculo fora do painel de manobras e respeita rede',async()=>{
+    const h=harness({mapboxStatus:503});
+    try{
+        h.render();await flush();h.render();
+        for(const [w,height] of [[390,844],[568,320],[844,390]]){
+            const t=h.rotacionar(w,height);
+            const buttons=nodes(t).filter(n=>n.props.accessibilityLabel==='Recalcular trajeto');
+            const panel=nodes(t).find(n=>n.type==='Maneuver');
+            const controls=nodes(t).find(n=>n.type==='Controls');
+            assert.equal(buttons.length,1);assert.ok(nodes(controls).includes(buttons[0]));
+            assert.ok(!nodes(panel).some(n=>n.props.accessibilityLabel==='Recalcular trajeto'));
+            assert.equal(controls.props.destacarRecalculo,true);
+        }
+        h.setOnline(false);const t=h.render();
+        assert.equal(nodes(t).find(n=>n.props.accessibilityLabel==='Recalcular trajeto').props.disabled,true);
+    }finally{h.unmount();}
+});
