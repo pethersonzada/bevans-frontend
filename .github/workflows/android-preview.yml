@@ -64,13 +64,29 @@ jobs:
           echo "Espaço antes da limpeza:"
           df -h / "$RUNNER_TEMP"
           # Apenas SDKs que não fazem parte do build Android, no runner hospedado descartável.
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+          # O NDK e o CMake são necessários aos módulos nativos; preservar o SDK Android.
+          sudo apt-get clean
+          if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+            docker system prune --all --force
+          fi
           echo "Espaço após a limpeza:"
           df -h / "$RUNNER_TEMP"
           free -h
           gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$gradle_home"
-          printf '\norg.gradle.logging.stacktrace=all\n' >> "$gradle_home/gradle.properties"
+          # EAS invoca o Gradle internamente. As propriedades no Gradle User Home
+          # prevalecem sobre o gradle.properties do projeto gerado pelo prebuild.
+          cat >> "$gradle_home/gradle.properties" <<'GRADLE_PROPERTIES'
+
+          org.gradle.daemon=false
+          org.gradle.logging.stacktrace=all
+          org.gradle.logging.level=info
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          org.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
+          GRADLE_PROPERTIES
+          echo "GRADLE_USER_HOME=$gradle_home" >> "$GITHUB_ENV"
       - name: Instalar dependências
         run: npm ci
       - name: Gerar APK com EAS local e assinatura remota
