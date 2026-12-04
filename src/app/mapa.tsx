@@ -1549,6 +1549,7 @@ export default function Mapa() {
     );
 
     const temPosicao = quadroVisual !== null;
+    const temAncoraCamera = ultimoGpsCameraRef.current !== null;
     // Configuração inicial sem coordenadas da turma; o GPS posiciona a câmera.
     // Sem defaultSettings dinâmicas: somente comandos completos após um fix físico.
 
@@ -1604,7 +1605,7 @@ export default function Mapa() {
         estadoGps === 'incerto' && motivoOrientacao !== 'sem-geometria' ? 'Conferindo a posição na rota.' : null);
     const deveAbrirConfiguracoes = aquisicaoGps === 'blocked' || permissaoGps === 'aproximada';
 
-    if (loading && !temPosicao) {
+    if (loading && !temPosicao && !temAncoraCamera) {
         return (
             <View style={styles.loadingContainer}>
                 <AsyncState loading appearance="map" title="Carregando navegação..." message={avisoGps || 'Buscando os dados da rota.'} />
@@ -1612,7 +1613,7 @@ export default function Mapa() {
         );
     }
 
-    if (!temPosicao && (!garagem || !destino || aquisicaoGps === 'denied' || aquisicaoGps === 'blocked')) {
+    if (!temPosicao && ((!temAncoraCamera && (!garagem || !destino)) || aquisicaoGps === 'denied' || aquisicaoGps === 'blocked')) {
         return (
             <ScrollView style={styles.falhaNavegacao} contentContainerStyle={[styles.falhaConteudo, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
                 <AsyncState appearance="map" title="Navegação indisponível" message={erroGps || erroNavegacao || erroRede || 'Não foi possível carregar a origem e o destino da rota.'}
@@ -1940,7 +1941,6 @@ export default function Mapa() {
             >
                 <MapboxGL.Camera
                     ref={cameraRef}
-                    minZoomLevel={modoCamera==='VISAO_GERAL'?ZOOM_MIN_VISAO_GERAL:0}
                 />
 
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
