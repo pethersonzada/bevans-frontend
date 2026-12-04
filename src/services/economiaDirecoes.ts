@@ -2,7 +2,6 @@ import type { ExecucaoRoteiro, PontoNavegacao } from './roteiroNavegacao';
 import type { LatLng, Coordenada } from './geometriaNavegacao';
 import type { Manobra } from './direcoesNavegacao';
 
-export const LIMITE_DIRECTIONS_VIAGEM = 12;
 export const COOLDOWN_DIRECTIONS_MS = 15_000;
 const INTERVALO_URGENTE_MS = 5_000;
 
@@ -14,7 +13,7 @@ export type GeometriaSessao = {
 };
 type Cache = { assinatura: string; revisao: number; geometria: GeometriaSessao };
 export type SessaoDirecoes = {
-    consultas: number; emCurso: boolean; ultimoInicio: number; ultimoSucesso: number;
+    consultas: number; orcamentoEsgotado: boolean; emCurso: boolean; ultimoInicio: number; ultimoSucesso: number;
     ultimaUrgencia: number; esperaProvedor: number; cache: Cache | null;
 };
 
@@ -34,7 +33,7 @@ export function obterSessaoDirecoes(e: ExecucaoRoteiro): SessaoDirecoes {
     const id = chave(e);
     let s = sessoes.get(id);
     if (!s) {
-        s = { consultas: 0, emCurso: false, ultimoInicio: -Infinity, ultimoSucesso: -Infinity,
+        s = { consultas: 0, orcamentoEsgotado: false, emCurso: false, ultimoInicio: -Infinity, ultimoSucesso: -Infinity,
             ultimaUrgencia: -Infinity, esperaProvedor: 0, cache: null };
         sessoes.set(id,s);
     }
@@ -65,7 +64,7 @@ export function encerrarSessaoDirecoes(e: ExecucaoRoteiro) {
 }
 
 export function podeConsultar(s: SessaoDirecoes, agora: number, urgente = false, mudancaOficial = false) {
-    if (s.consultas >= LIMITE_DIRECTIONS_VIAGEM || s.emCurso || agora < s.esperaProvedor) return false;
+    if (s.orcamentoEsgotado || s.emCurso || agora < s.esperaProvedor) return false;
     const ultimo = Math.max(s.ultimoInicio,s.ultimoSucesso);
     if (agora - ultimo >= COOLDOWN_DIRECTIONS_MS) return true;
     if (mudancaOficial) return true;
@@ -81,9 +80,13 @@ export function iniciarConsulta(s: SessaoDirecoes, agora: number, urgente = fals
     return true;
 }
 export function reservarEnvio(s: SessaoDirecoes) {
-    if (!s.emCurso || s.consultas >= LIMITE_DIRECTIONS_VIAGEM) return false;
-    s.consultas++;
+    if (!s.emCurso || s.orcamentoEsgotado) return false;
     return true;
+}
+// Apenas o servidor confirma reservas cobradas; rejeições e falhas locais
+// não podem fabricar consumo ou encerrar a sessão.
+export function confirmarContador(s: SessaoDirecoes,n:number) {
+    if(Number.isSafeInteger(n)&&n>=0)s.consultas=Math.max(s.consultas,n);
 }
 export function finalizarConsulta(s: SessaoDirecoes, sucessoEm?: number) {
     if (sucessoEm !== undefined) s.ultimoSucesso = sucessoEm;

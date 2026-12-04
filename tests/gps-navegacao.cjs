@@ -470,7 +470,7 @@ test('reconexão refaz o snapshot sem cancelar o watcher ou apagar o marcador', 
     h.unmount();
 });
 
-test('espera de 429 atravessa reconexão e contador registra cada envio uma vez', async () => {
+test('espera de 429 atravessa reconexão e contador registra somente reservas confirmadas', async () => {
     const h = harness({ mapboxHandler: (pontos, chamada) => chamada === 1
         ? new Response(null, {status:429,headers:{'Retry-After':'45'}}) : Response.json(viaSimples(pontos)) });
     h.render(); await flush();
@@ -483,7 +483,7 @@ test('espera de 429 atravessa reconexão e contador registra cada envio uma vez'
     assert.equal(h.direcoes.length, 2);
     const tentativas = h.gps().diagnosticosGps.filter(evento=>evento[0] === 'directions-tentativa');
     assert.deepEqual(tentativas.map(e=>e[2]), ['Limite','Ok']);
-    assert.deepEqual(tentativas.map(e=>e[4].consultasDirecoes), [1,2]);
+    assert.deepEqual(tentativas.map(e=>e[4].consultasDirecoes), [0,2]);
     assert.equal(tentativas[1][4].motivoDirecoes, 'reconexao');
     h.unmount();
 });
