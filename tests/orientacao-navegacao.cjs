@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { load } = require('./helpers/roteiro.cjs');
+const { load, fixture } = require('./helpers/roteiro.cjs');
 const { harness, nodes, flush } = require('./helpers/mapa.cjs');
 const { layoutNavegacao } = load('src/styles/layoutNavegacao.ts');
 
@@ -127,13 +127,17 @@ test('botão de câmera alterna acompanhamento, visão geral e retorna do modo l
         assert.equal(icone(botao), 'map-outline');
         botao.props.onPress();
         assert.equal(modoAtual(), 'VISAO_GERAL');
-        assert.ok(h.cameras.at(-1).fitBounds);
+        assert.equal(h.cameras.at(-1).zoomLevel,15.5);
+        assert.equal(h.cameras.at(-1).pitch,0);
+        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.minZoomLevel,13.5);
         botao = encontrar('Retomar acompanhamento da van');
         assert.equal(icone(botao), 'navigate');
         botao.props.onPress();
         assert.equal(modoAtual(), 'ACOMPANHAMENTO');
         const retorno = h.cameras.at(-1);
-        assert.ok(retorno.centerCoordinate && retorno.pitch > 0 && retorno.zoomLevel >= 13);
+        assert.deepEqual(Array.from(retorno.centerCoordinate),[-35.6,-8.6]);
+        assert.equal(retorno.zoomLevel,17.5);
+        assert.equal(retorno.pitch,48);
         assert.equal(retorno.animationDuration, 450);
         assert.ok(encontrar('Visão geral do roteiro'));
 
@@ -164,7 +168,7 @@ test('bounding box ignora coordenadas inválidas e conserva ordem longitude lati
     const centro=enquadramentoVisaoGeral(gps,invalidos);
     assert.equal(centro.tipo,'CENTRO');
     assert.equal(centro.centro,gps);
-    assert.equal(centro.zoom,16);
+    assert.equal(centro.zoom,15.5);
     assert.equal(enquadramentoVisaoGeral(gps,[]).tipo,'CENTRO');
     assert.equal(enquadramentoVisaoGeral(gps,[gps]).tipo,'CENTRO');
     assert.equal(enquadramentoVisaoGeral(gps,[parada]).tipo,'LIMITES');
@@ -173,8 +177,10 @@ test('bounding box ignora coordenadas inválidas e conserva ordem longitude lati
     assert.equal(extremo.sw[0],-180);assert.equal(extremo.sw[1],-90);
 });
 
-test('visão geral real exclui origem distante e usa GPS bruto mais recente',async()=>{
-    const h=harness();
+test('visão geral exclui origem e destino distantes, inclui GPS bruto e parada próxima',async()=>{
+    const dados=fixture('FIXA','IDA');
+    dados[2]={...dados[2],longitude:-35.605,latitude:-8.605};
+    const h=harness({dados});
     try{
         h.render();await flush();h.render();
         h.tick({longitude:-35.61,latitude:-8.61});
@@ -182,8 +188,38 @@ test('visão geral real exclui origem distante e usa GPS bruto mais recente',asy
         controls.props.onAlternarCamera();
         const bounds=h.cameras.at(-1).fitBounds;
         assert.ok(bounds);
-        assert.ok(bounds[0][0]<-35.05,'origem excluída');
-        assert.ok(bounds[0][1]<-8.05,'origem excluída');
+        assert.ok(bounds[0][0]<-35.60&&bounds[0][1]<-8.60,'origem e destino distantes excluídos');
+        assert.ok(bounds[0][0]>-35.605&&bounds[0][1]>-8.605,'parada próxima incluída');
         assert.ok(bounds[1][0]<=-35.61&&bounds[1][1]<=-8.61,'GPS bruto incluído');
+        h.tick({longitude:-35.61001,latitude:-8.61002},{speed:4,heading:190});
+        nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
+        const camera=h.cameras.at(-1);
+        assert.deepEqual(Array.from(camera.centerCoordinate),[-35.61001,-8.61002]);
+        assert.equal(camera.zoomLevel,17.5);assert.equal(camera.pitch,48);
+    }finally{h.unmount();}
+});
+test('limite operacional e viewport impedem zoom out excessivo',()=>{
+    const {enquadramentoVisaoGeral,ZOOM_MIN_VISAO_GERAL}=load('src/services/cameraNavegacao.ts');
+    const gps=[-35.6,-8.6], perto=[-35.601,-8.601], longe=[-35.3,-8.3];
+    assert.equal(ZOOM_MIN_VISAO_GERAL,13.5);
+    const centro=enquadramentoVisaoGeral(gps,[longe,[0,0]]);
+    assert.equal(centro.tipo,'CENTRO');assert.equal(centro.zoom,15.5);
+    const limites=enquadramentoVisaoGeral(gps,[longe,perto],{largura:300,altura:300});
+    assert.equal(limites.tipo,'LIMITES');
+    assert.ok(limites.ne[0]<-35.59&&limites.ne[1]<-8.59);
+    assert.equal(enquadramentoVisaoGeral(gps,[perto],{largura:10,altura:10}).tipo,'CENTRO');
+    const tres=enquadramentoVisaoGeral(gps,[[-35.601,-8.601],[-35.602,-8.602],[-35.603,-8.603],[-35.61,-8.61]]);
+    assert.ok(tres.sw[0]>-35.604&&tres.sw[1]>-8.604);
+});
+test('retorno do modo livre usa última leitura física mesmo sem novo quadro animado',async()=>{
+    const h=harness();
+    try{
+        h.render();await flush();h.render();
+        nodes(h.render()).find(n=>n.type==='Map').props.onCameraChanged({gestures:{isGestureActive:true},properties:{zoom:12}});
+        h.tick({longitude:-35.5999,latitude:-8.5999},{speed:6,heading:45});
+        nodes(h.render()).find(n=>n.type==='Controls').props.onAlternarCamera();
+        assert.deepEqual(Array.from(h.cameras.at(-1).centerCoordinate),[-35.5999,-8.5999]);
+        assert.equal(h.cameras.at(-1).zoomLevel,17.5);
+        assert.equal(nodes(h.render()).find(n=>n.type==='Camera').props.defaultSettings.centerCoordinate,undefined);
     }finally{h.unmount();}
 });
