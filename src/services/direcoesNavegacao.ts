@@ -19,7 +19,7 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -38,6 +38,7 @@ export class ErroDirecoes extends Error {
             SemGps: 'Aguardando uma posição GPS validada pelo servidor.',
             Desativado: 'Roteamento viário indisponível. Continue com os pontos oficiais.',
             ContadorIndisponivel: 'Roteamento temporariamente indisponível.',
+            TrechoLocal: 'Trecho fora do limite do gateway. Continue com as paradas oficiais.',
             Revisao: 'Roteiro alterado. Atualize os pontos oficiais.',
             Orcamento: 'Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local.',
         };
@@ -78,10 +79,10 @@ type Leg = { steps?: Step[]; duration?: number };
 export function pedidoGateway(viagemId: number, revisao: number, indices: number[], tentativa: PedidoGateway['tentativa']): PedidoGateway {
     if (!Number.isSafeInteger(viagemId) || viagemId <= 0 || !Number.isSafeInteger(revisao) || revisao < 0 ||
         !indices.length || indices.some((n,i) => !Number.isSafeInteger(n) || n < 1 || (i > 0 && n !== indices[i-1]+1)))
-        throw new ErroDirecoes('Revisao',15000);
+        throw new ErroDirecoes('TrechoLocal',15000);
     // Não omite pontos nem tenta montar chunks concorrentes: servidor limita 24 destinos
     // por envio e impõe cooldown persistente. Roteiro maior permanece local.
-    if(indices.length>24)throw new ErroDirecoes('Orcamento');
+    if(indices.length>24)throw new ErroDirecoes('TrechoLocal',15000);
     return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa };
 }
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
