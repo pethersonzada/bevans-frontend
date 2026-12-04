@@ -33,11 +33,11 @@ test('câmera usa histerese de zona e limites de chegada e paisagem',()=>{
  assert.equal(c.perfilCamera(20,90,p,true).zona,'CHEGADA');
  assert.ok(c.limitesVisaoGeral([[-35,-8],[-36,-9]]));
 });
-test('gateway não envia índices não contíguos, e contador remoto sincroniza teto',async()=>{
+test('gateway não envia índices não contíguos, e contador remoto aceita reservas acima do teto antigo',async()=>{
  assert.throws(()=>d.pedidoGateway(42,0,[1,3],'RAIO'),e=>e.codigo==='TrechoLocal');
  let n=0;const p=d.pedidoGateway(42,0,[1],'RAIO');
- await assert.rejects(d.buscarDirecoes(p,async()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0,consultasDirections:12}),new AbortController().signal,undefined,undefined,x=>n=x),e=>e.codigo==='Orcamento');
- assert.equal(n,12);
+ await assert.rejects(d.buscarDirecoes(p,async()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0,consultasDirections:48}),new AbortController().signal,undefined,undefined,x=>n=x),e=>e.codigo==='Orcamento');
+ assert.equal(n,48);
 });
 test('modo local mantém paradas, halo, atribuição e histórico independente da geometria',async()=>{
  const dados=fixture('PORTA_A_PORTA','IDA');

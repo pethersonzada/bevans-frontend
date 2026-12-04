@@ -33,7 +33,7 @@ import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type Ex
 import { buscarDirecoes, pedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
-    iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, LIMITE_DIRECTIONS_VIAGEM,
+    iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, confirmarContador,
     type SessaoDirecoes } from '../services/economiaDirecoes';
 import {
     coordenadasRestantesDoTrecho, distanciaMetros, linhaNavegacao, medirRota,
@@ -1242,7 +1242,7 @@ export default function Mapa() {
             if (!painelCarregado) throw new Error('Estado operacional indisponível.');
             ordemRevisaoRef.current = painelCarregado.ordemRevisao ?? 0;
             sessaoDirecoesRef.current = obterSessaoDirecoes(execucao);
-            setOrcamentoEsgotado(sessaoDirecoesRef.current.consultas >= LIMITE_DIRECTIONS_VIAGEM);
+            setOrcamentoEsgotado(sessaoDirecoesRef.current.orcamentoEsgotado);
             visitadosRef.current = restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
                 execucao.privadaConfirmada ? execucao.sentido : undefined);
             if (typeof (visitasSalvas as {assinatura?: unknown} | null)?.assinatura === 'string' &&
@@ -1322,7 +1322,7 @@ export default function Mapa() {
         if (!onlineRef.current || !appAtivoRef.current || !focadaRef.current) return bloqueio('sem-conexao-ou-app-inativo');
         const sessao = sessaoDirecoesRef.current;
         if (!sessao) return;
-        if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) {
+        if (sessao.orcamentoEsgotado) {
             setOrcamentoEsgotado(true);
             return bloqueio('orcamento-viagem');
         }
@@ -1379,10 +1379,8 @@ export default function Mapa() {
                         consultasDirecoes: execucao === execucaoRef.current ? sessao.consultas : undefined }),
                 () => {
                     if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
-                    const permitido = reservarEnvio(sessao);
-                    if (sessao.consultas >= LIMITE_DIRECTIONS_VIAGEM) setOrcamentoEsgotado(true);
-                    return permitido;
-                }, n=>{sessao.consultas=Math.max(sessao.consultas,n);if(n>=LIMITE_DIRECTIONS_VIAGEM)setOrcamentoEsgotado(true);});
+                    return reservarEnvio(sessao);
+                }, n=>confirmarContador(sessao,n));
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
             if (agora) {
@@ -1411,7 +1409,7 @@ export default function Mapa() {
             medirNavegacao('directions', Date.now() - inicio);
         } catch (error) {
             if (error instanceof ErroDirecoes && error.tentarAposMs > 0 &&
-                (error.codigo === 'Limite' || error.codigo === 'Servidor' || error.codigo === 'SemAcesso')) {
+                (error.codigo === 'Limite' || error.codigo === 'OrcamentoGlobal' || error.codigo === 'Servidor' || error.codigo === 'SemAcesso')) {
                 esperaProvedorRef.current = Math.max(esperaProvedorRef.current, Date.now() + error.tentarAposMs);
                 sessao.esperaProvedor = Math.max(sessao.esperaProvedor, esperaProvedorRef.current);
             }
@@ -1421,7 +1419,7 @@ export default function Mapa() {
                 return;
             }
             if (error instanceof ErroDirecoes && error.codigo === 'Orcamento') {
-                sessao.consultas=LIMITE_DIRECTIONS_VIAGEM;setOrcamentoEsgotado(true);
+                sessao.orcamentoEsgotado=true;setOrcamentoEsgotado(true);
                 setErroNavegacao(error.message);
                 return;
             }
