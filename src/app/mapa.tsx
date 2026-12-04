@@ -43,7 +43,7 @@ import {
 import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
-import { acaoAlternarCamera, limitesVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
+import { acaoAlternarCamera, enquadramentoVisaoGeral, perfilCamera, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
@@ -428,16 +428,22 @@ export default function Mapa() {
     }
     function visaoGeral(){
         if(!cameraRef.current)return;
-        const pontos:Coordenada[]=rotaRef.current.map(p=>[p.longitude,p.latitude]);
-        const quadro=quadroVisualRef.current;
-        if(quadro)pontos.push([quadro.posicao.longitude,quadro.posicao.latitude]);
-        const limites=limitesVisaoGeral([...pontos,...coordenadasRotaRef.current,...historicoRef.current.trechos.flat()]);
-        if(!limites)return;
+        const fix=ultimaValidadaRef.current;
+        if(!fix||Date.now()-fix.instante>=GPS_EXPIRA_MS)return;
+        const pendentes=rotaRef.current.filter(p=>p.tipo!=='ORIGEM'&&!visitadosRef.current.has(p.chave))
+            .map(p=>[p.longitude,p.latitude]);
+        const enquadramento=enquadramentoVisaoGeral([fix.ponto.longitude,fix.ponto.latitude],pendentes);
+        if(!enquadramento)return;
         mudarModoCamera('VISAO_GERAL');
         retomadaCameraAteRef.current = -Infinity;
-        cameraRef.current.setCamera({pitch:0,heading:0,animationDuration:0});
         const p=paddingCameraRef.current;
-        cameraRef.current.fitBounds(limites.ne,limites.sw,[p.paddingTop+28,p.paddingRight+28,p.paddingBottom+28,p.paddingLeft+28],450);
+        if(enquadramento.tipo==='CENTRO'){
+            cameraRef.current.setCamera({centerCoordinate:enquadramento.centro,zoomLevel:enquadramento.zoom,
+                pitch:0,heading:0,padding:p,animationMode:'easeTo',animationDuration:450});
+            return;
+        }
+        cameraRef.current.setCamera({pitch:0,heading:0,animationDuration:0});
+        cameraRef.current.fitBounds(enquadramento.ne,enquadramento.sw,[p.paddingTop+28,p.paddingRight+28,p.paddingBottom+28,p.paddingLeft+28],450);
     }
     function ajustarZoom(delta:number){
         if(!cameraRef.current)return;
