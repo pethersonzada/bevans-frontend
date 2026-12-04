@@ -1,3 +1,8 @@
+import { OnboardingPermissoes } from '../components/OnboardingPermissoes';
+import { LembretesHome } from '../components/LembretesHome';
+import { cancelarLembretesHoje } from '../services/lembretesLocais';
+import { sentidosConfirmados } from '../services/planejamentoLembretes';
+import * as Location from 'expo-location';
 import { acompanharRadar } from '../config/radarStream';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,6 +55,8 @@ export default function HomePassageiro() {
     const Alert = useAppAlert();
     const { user } = useAuth();
     const router = useRouter();
+    const [permissionRevision,setPermissionRevision]=useState(0);
+    const [confirmacaoTurmaId,setConfirmacaoTurmaId]=useState<number|null>(null);
     const primeiraCarga = useRef(true);
     const dadosRequestRef = useRef(0);
     const gpsSolicitadoRef = useRef(false);
@@ -115,7 +122,7 @@ export default function HomePassageiro() {
         gpsSolicitadoRef.current = false;
         turmaSelecionadaRef.current = null;
         setTurmaSelecionadaId(null); setTurma(null); setTurmasPassageiro([]);
-        setConfirmacao(null); setEnderecos([]); setMinhaLocalizacao(null);
+        setConfirmacao(null);setConfirmacaoTurmaId(null); setEnderecos([]); setMinhaLocalizacao(null);
         setPosicaoVan(null); statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO'); setStatusGps('AGUARDANDO');
         setErroRadar(''); setLoading(true);
         setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null; setViagemRadarId(null);
@@ -199,7 +206,7 @@ export default function HomePassageiro() {
                 setTurma(turmaAtual);
 
                 if (!turmaAtualId) {
-                    setConfirmacao(null);
+                    setConfirmacao(null);setConfirmacaoTurmaId(null);
                     setPosicaoVan(null);
                     setStatusViagem('INATIVA');
                     setStatusGps('GARAGEM');
@@ -217,7 +224,7 @@ export default function HomePassageiro() {
                     return null;
                 }
 
-                setConfirmacao(saved);
+                setConfirmacao(saved);setConfirmacaoTurmaId(turmaAtualId);
 
                 return turmaAtualId;
             } catch (error) {
@@ -236,7 +243,7 @@ export default function HomePassageiro() {
         if (primeiraCarga.current) setLoading(true);
         if (!gpsSolicitadoRef.current) {
             gpsSolicitadoRef.current = true;
-            void buscarLocalizacaoPassageiro();
+            void Location.getForegroundPermissionsAsync().then(permission=>{if(permission.status==='granted')return buscarLocalizacaoPassageiro();}).catch(()=>{});
         }
         const result = await carregarDadosSilencioso();
         setLoading(false);
@@ -306,7 +313,7 @@ export default function HomePassageiro() {
         if (!user?.id || !turmaId || salvandoPresenca) return;
         const revision = dadosRequestRef.current;
         const saved = await fetchMinhaConfirmacao(user.id, turmaId, signal);
-        if (!signal.aborted && turmaSelecionadaRef.current === turmaId && revision === dadosRequestRef.current) setConfirmacao(saved);
+        if (!signal.aborted && turmaSelecionadaRef.current === turmaId && revision === dadosRequestRef.current) {setConfirmacao(saved);setConfirmacaoTurmaId(turmaId);}
     }, 30000, pollingKey, false);
 
     const registrarPresenca = useCallback(
@@ -329,7 +336,9 @@ export default function HomePassageiro() {
             setSalvandoPresenca(true);
 
             try {
+                const dataAcao=new Date();
                 const salva = await salvarPresencaPassageiro(String(user.id), turmaId, status, enderecoIda, enderecoVolta);
+                void cancelarLembretesHoje(String(user.id),turmaId,'passageiro',sentidosConfirmados(salva?.status),dataAcao).catch(()=>{});
                 if (turmaSelecionadaRef.current !== turmaId) return false;
                 dadosRequestRef.current++;
                 setConfirmacao(salva);
@@ -403,6 +412,7 @@ export default function HomePassageiro() {
                     radarExpandido && {flexGrow:1,maxWidth:'100%',padding:0,paddingHorizontal:0,paddingBottom:insets.bottom,gap:0}]}
                 showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}>
+                {!radarExpandido && user.id && <OnboardingPermissoes key={user.id} owner={user.id} motorista={false} onLocation={setMinhaLocalizacao} onPermissionChange={()=>setPermissionRevision(r=>r+1)}/>}
                 {!radarExpandido && erroCarga && <AsyncState message={erroCarga} onRetry={refresh} />}
                 {!radarExpandido && turmasPassageiro.length > 0 && (
                     <CardsTurmasPassageiro
@@ -416,7 +426,7 @@ export default function HomePassageiro() {
                             turmaSelecionadaRef.current = item.id;
                             setTurmaSelecionadaId(item.id);
                             setTurma(item);
-                            setConfirmacao(null);
+                            setConfirmacao(null);setConfirmacaoTurmaId(null);
                             if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
                             gpsExpiryTimer.current = null;
                             setPosicaoVan(null);
@@ -526,6 +536,7 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
+                        {!radarExpandido && user.id && turmaSelecionadaId && <LembretesHome key={user.id+':'+turmaSelecionadaId} owner={user.id} turma={turmaSelecionadaId} turno={turma.turno||''} perfil="passageiro" concluidos={sentidosConfirmados(confirmacao?.status)} ready={confirmacaoTurmaId===turmaSelecionadaId} permissionRevision={permissionRevision}/>}
                         {!radarExpandido && <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
