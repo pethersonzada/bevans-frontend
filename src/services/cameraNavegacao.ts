@@ -26,12 +26,41 @@ export function limitesVisaoGeral(pontos:readonly unknown[]){
     return {ne:[Math.min(180,maxX+0.00005),Math.min(90,maxY+0.00005)] as CoordenadaCamera,
         sw:[Math.max(-180,minX-0.00005),Math.max(-90,minY-0.00005)] as CoordenadaCamera};
 }
-export function enquadramentoVisaoGeral(gps:unknown,pendentes:readonly unknown[]){
+export const RAIO_VISAO_GERAL_METROS=3000;
+export const ZOOM_MIN_VISAO_GERAL=13.5;
+export const ZOOM_CENTRO_VISAO_GERAL=15.5;
+export const ZOOM_RETORNO_GPS=17.5;
+function distanciaCameraMetros(a:CoordenadaCamera,b:CoordenadaCamera){
+    const rad=Math.PI/180;
+    const dLat=(b[1]-a[1])*rad,dLng=(b[0]-a[0])*rad;
+    const h=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLng/2)**2;
+    return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
+}
+type JanelaCamera={largura:number;altura:number};
+// Estima o zoom de encaixe em Mercator (tile Mapbox de 512 pixels).
+// Se o conjunto não cabe no piso de zoom, prioriza o GPS em vez de cortar sua posição.
+function cabeNoZoomMinimo(limites:NonNullable<ReturnType<typeof limitesVisaoGeral>>,janela:JanelaCamera){
+    const mercator=(lat:number)=>{
+        const rad=Math.max(-85.051129,Math.min(85.051129,lat))*Math.PI/180;
+        return Math.log(Math.tan(Math.PI/4+rad/2))/(2*Math.PI);
+    };
+    const escala=512*2**ZOOM_MIN_VISAO_GERAL;
+    const largura=(limites.ne[0]-limites.sw[0])/360*escala;
+    const altura=Math.abs(mercator(limites.ne[1])-mercator(limites.sw[1]))*escala;
+    return largura<=janela.largura&&altura<=janela.altura;
+}
+export function enquadramentoVisaoGeral(gps:unknown,pendentes:readonly unknown[],janela?:JanelaCamera){
     if(!coordenadaCameraValida(gps))return null;
-    const validos=pendentes.filter(coordenadaCameraValida);
-    if(!validos.some(([lng,lat])=>lng!==gps[0]||lat!==gps[1]))
-        return {tipo:'CENTRO',centro:gps,zoom:16} as const;
-    const limites=limitesVisaoGeral([gps,...validos]);
+    const proximas=pendentes.filter(coordenadaCameraValida)
+        .filter(p=>distanciaCameraMetros(gps,p)<=RAIO_VISAO_GERAL_METROS&&(p[0]!==gps[0]||p[1]!==gps[1]))
+        .slice(0,3);
+    const selecionadas:CoordenadaCamera[]=[gps];
+    for(const parada of proximas){
+        const limites=limitesVisaoGeral([...selecionadas,parada]);
+        if(limites&&(!janela||cabeNoZoomMinimo(limites,janela)))selecionadas.push(parada);
+    }
+    if(selecionadas.length===1)return {tipo:'CENTRO',centro:gps,zoom:ZOOM_CENTRO_VISAO_GERAL} as const;
+    const limites=limitesVisaoGeral(selecionadas);
     return limites?{tipo:'LIMITES',...limites} as const:null;
 }
 
