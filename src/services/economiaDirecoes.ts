@@ -80,7 +80,7 @@ export function iniciarConsulta(s: SessaoDirecoes, agora: number, urgente = fals
     return true;
 }
 export function reservarEnvio(s: SessaoDirecoes) {
-    if (!s.emCurso || s.consultas >= LIMITE_DIRECTIONS_VIAGEM) return false;
+    if (!s.emCurso || s.orcamentoEsgotado) return false;
     return true;
 }
 // Apenas o servidor confirma reservas cobradas; rejeições e falhas locais
