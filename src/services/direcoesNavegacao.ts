@@ -111,12 +111,13 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     if(falha){reportar(falha);throw new ErroDirecoes(falha,Math.max(15000,espera));}
     const envelope=await resposta.json().catch(()=>null);
     if(signal.aborted)throw new Error('Consulta cancelada.');
-    if(!resposta.ok||!envelope||envelope.revisao!==pedido.revisao){reportar('Revisao');throw new ErroDirecoes('Revisao',15000);}
+    if(!resposta.ok||!envelope||!Number.isSafeInteger(envelope.revisao)){reportar('RespostaInvalida');throw new ErroDirecoes('RespostaInvalida',15000);}
+    if(envelope.revisao!==pedido.revisao){reportar('Revisao');throw new ErroDirecoes('Revisao',15000);}
     if(Number.isSafeInteger(envelope.consultasDirections)&&envelope.consultasDirections>=0)
         atualizarContador?.(envelope.consultasDirections);
     const prazo=Math.max(15000,espera,Number.isFinite(envelope.retryAfterSegundos)?envelope.retryAfterSegundos*1000:0);
     if(envelope.estado==='LOCAL'){
-        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao'];
+        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao','TrechoLocal'];
         const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
         reportar(codigo);throw new ErroDirecoes(codigo,prazo);
     }
