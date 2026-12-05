@@ -673,7 +673,7 @@ export default function Mapa() {
         return painel;
     }
 
-    async function atualizarOperacao(signal: AbortSignal) {
+    async function atualizarOperacao(signal: AbortSignal, forcarRoteiro = false) {
         const execucao = execucaoRef.current;
         if (!execucao || confirmandoParadaRef.current) return;
         const leitura = ++leituraOperacaoRef.current;
@@ -682,7 +682,7 @@ export default function Mapa() {
             const painel = await lerPainelAtual(execucao, signal, false);
             const revisao = painel.ordemRevisao ?? 0;
             const revisou = revisao !== ordemRevisaoRef.current;
-            const pontos = revisou ? await consultarRoteiroOperacional(execucao.viagemId, signal) : rotaRef.current;
+            const pontos = revisou || forcarRoteiro ? await consultarRoteiroOperacional(execucao.viagemId, signal) : rotaRef.current;
             conferirPainelParadas(pontos, painel, execucao.viagemId, execucao.sentido);
             if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current ||
                 leitura !== leituraOperacaoRef.current || confirmandoParadaRef.current) return;
@@ -694,7 +694,8 @@ export default function Mapa() {
                 confirmacao, assinatura,
                 chaves: Array.from(visitadosRef.current)
             }, assinatura, pontos, painel, sentidoPrivado);
-            const mudou = revisou || validas.size !== visitadosRef.current.size;
+            const mudouSnapshot = revisou || assinatura !== assinaturaRef.current;
+            const mudou = mudouSnapshot || validas.size !== visitadosRef.current.size;
             if (mudou) {
                 const recebidoEm = Date.now();
                 confirmandoParadaRef.current = true; setConfirmandoParada(true); reconciliando = true;
@@ -705,7 +706,7 @@ export default function Mapa() {
                 }));
                 if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current) return;
                 visitadosRef.current = validas;
-                if (revisou) {
+                if (mudouSnapshot) {
                     // Geometria da revisão anterior não representa mais o roteiro oficial.
                     coordenadasRotaRef.current=[];setCoordenadasRota([]);medidasRotaRef.current=null;
                     progressoLinhaRef.current=null;cancelarAnimacaoVisual();
@@ -1424,7 +1425,6 @@ export default function Mapa() {
                 return;
             }
             if(error instanceof ErroDirecoes && (error.codigo==='NoRoute'||error.codigo==='NoSegment')) alternativaRef.current=chaveAlternativa;
-            if(error instanceof ErroDirecoes && error.codigo==='Revisao') { /* polling operacional revalida o snapshot */ }
             if(error instanceof ErroDirecoes && error.codigo==='TrechoLocal') {setErroNavegacao(error.message);retentativaRef.current={falhas:0,liberadaEm:Date.now()+15000};return;}
             const falhas = retentativaRef.current.falhas + 1;
             const espera = Math.min(60000, 15000 * 2 ** (falhas - 1));
@@ -1434,6 +1434,8 @@ export default function Mapa() {
             medirNavegacao('directions', Date.now() - inicio, 'erro');
             setErroNavegacao(expirou ? 'O serviço de direções demorou. Tentando novamente.' :
                 errorMessage(error, 'Não foi possível montar a rota.'));
+            if(error instanceof ErroDirecoes && error.codigo==='Revisao' && !controller.signal.aborted)
+                await atualizarOperacao(controller.signal,true);
         } finally {
             clearTimeout(timeout);
             finalizarConsulta(sessao);

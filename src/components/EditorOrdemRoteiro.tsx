@@ -15,7 +15,7 @@ const ESTADOS: Record<string,string> = { PREVISTA:'Prevista', AGUARDANDO:'Penden
     DESEMBARCADO:'Desembarcado', NAO_EMBARCOU:'Ausente', MISTO:'Parada com registros distintos' };
 
 type Props = { path: string; previa?: boolean; emMovimento?: boolean; onClose: () => void; onSaved?: () => void };
-export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved }: Props) {
+export function EditorOrdemRoteiro({ path, previa, onClose, onSaved }: Props) {
     const [ordem, setOrdem] = useState<OrdemRoteiro | null>(null);
     const [itens, setItens] = useState<ItemOrdem[]>([]);
     const [erro, setErro] = useState('');
@@ -69,7 +69,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
         frame.current = null;
     }
     async function confirmar(acao: AcaoOrdem) {
-        if (!ordem || ordem.emMovimento || emMovimento || salvando.current) return;
+        if (!ordem || salvando.current) return;
         salvando.current = true; setOcupado(true); setErro('');
         const controller = new AbortController(); request.current = controller;
         try {
@@ -85,7 +85,7 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
             if (!controller.signal.aborted) setOcupado(false);
         }
     }
-    const bloqueado = ocupado || !!ordem?.emMovimento || !!emMovimento;
+    const bloqueado = ocupado;
     const acao = (texto: string, executar: () => void, desativada = false) =>
         <Pressable accessibilityRole="button" accessibilityState={{disabled:desativada}}
             disabled={desativada} style={[styles.acao, desativada && styles.desativada]} onPress={executar}>
@@ -99,10 +99,9 @@ export function EditorOrdemRoteiro({ path, previa, emMovimento, onClose, onSaved
             {(ordem?.fonteSugestao === 'APROXIMADA' || ordem?.origem === 'SUGERIDA_LOCAL') &&
                 <Text style={styles.secundario}>Sugestão aproximada por distância em linha reta. Custo viário indisponível.</Text>}
             {ordem?.fonteSugestao === 'VIARIA' && <Text style={styles.secundario}>Sugestão oficial por custo viário.</Text>}
-            {(ordem?.emMovimento || emMovimento) && <Text accessibilityLiveRegion="polite" style={styles.secundario}>Pare a van e atualize a ordem para editar.</Text>}
             {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
             {!ordem && !erro && <ActivityIndicator color={theme.colors.primary}/>}
-            {(!ordem || erro || ordem.emMovimento) && acao('Atualizar ordem', () => setTentativa(v => v+1), ocupado)}
+            {(!ordem || erro) && acao('Atualizar ordem', () => setTentativa(v => v+1), ocupado)}
             <Animated.FlatList ref={lista} itemLayoutAnimation={TRANSICAO} data={itens} keyExtractor={item => item.chave} extraData={ativo}
                 style={styles.lista} getItemLayout={(_, index) => ({ length:ALTURA, offset:ALTURA*index, index })}
                 onLayout={e => { altura.current = e.nativeEvent.layout.height; }}
@@ -241,7 +240,7 @@ export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrol
         const grupo = grupos.get(chave) ?? [];
         grupo.push(registro); grupos.set(chave, grupo);
     }
-    const bloqueado = ocupado || !ordem || ordem.emMovimento || !consistente;
+    const bloqueado = ocupado || !ordem || !consistente;
     function mover(chave: string, alvo: number) {
         const nova = moverOrdem(atual.current, chave, alvo);
         if (nova !== atual.current) atualizar(nova);
@@ -312,7 +311,6 @@ export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrol
             <Text style={inlineStyles.bannerTitle}>{alterada ? 'Sequência alterada' : 'Organizar paradas'}</Text>
             <Text style={styles.secundario}>Segure a alça ou use as setas. Salve para aplicar à viagem.</Text>
         </View>
-        {ordem?.emMovimento && <Text style={styles.erro}>Pare a van e atualize a ordem para editar.</Text>}
         {!consistente && <Text style={styles.erro}>A ordem mudou. Cancele e atualize o painel antes de editar.</Text>}
         {!!erro && <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>}
         {!ordem && !erro && <ActivityIndicator color={theme.colors.primary}/>}
@@ -340,7 +338,7 @@ export function EditorOrdemInline({ path, registros, renderCartao, scroll, scrol
                 {botao(ocupado ? 'Salvando…' : 'Salvar alterações', () => void salvar('SALVAR'), bloqueado || !!ativo, true)}
             </View>
             <View style={inlineStyles.actions}>
-                {(!ordem || erro || ordem.emMovimento) && botao('Atualizar ordem', () => setTentativa(v=>v+1), ocupado || !!ativo)}
+                {(!ordem || erro) && botao('Atualizar ordem', () => setTentativa(v=>v+1), ocupado || !!ativo)}
                 {botao('Restaurar sugestão', () => {
                     if (!ordem) return;
                     const mapa = new Map(atual.current.map(p=>[p.chave,p]));
