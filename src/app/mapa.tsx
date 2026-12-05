@@ -704,10 +704,8 @@ export default function Mapa() {
                 confirmandoParadaRef.current = true; setConfirmandoParada(true); reconciliando = true;
                 const avancou = validas.size > visitadosRef.current.size;
                 const pendentes = pontos.filter(p => p.tipo !== 'ORIGEM' && !validas.has(p.chave));
-                await AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
-                    confirmacao, assinatura, chaves: Array.from(validas), gravadoEm: Date.now(),
-                }));
-                if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current) return;
+                // O snapshot do servidor é autoritativo. A indisponibilidade
+                // do cache local não pode impedir uma nova revisão de entrar em uso.
                 visitadosRef.current = validas;
                 if (mudouSnapshot) {
                     // Geometria da revisão anterior não representa mais o roteiro oficial.
@@ -721,6 +719,14 @@ export default function Mapa() {
                 setFeedbackParada(revisou ? 'Roteiro das paradas atualizado.' : avancou ? 'Confirmação registrada.' :
                     'Registro operacional alterado. A parada voltou a ficar pendente.');
                 atualizarTrajetoPendente(pendentes, recebidoEm);
+                try {
+                    await AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
+                        confirmacao, assinatura, chaves: Array.from(validas), gravadoEm: Date.now(),
+                    }));
+                } catch {
+                    if (montadoRef.current && execucao === execucaoRef.current && leitura === leituraOperacaoRef.current)
+                        setFeedbackParada('Roteiro atualizado. Não foi possível salvar o progresso local para uma próxima abertura.');
+                }
             } else if (!medidasRotaRef.current) solicitarRotaSeNecessaria(null);
         } catch (error) {
             if (!signal.aborted && montadoRef.current && execucao === execucaoRef.current && leitura === leituraOperacaoRef.current) {
