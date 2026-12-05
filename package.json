@@ -11,7 +11,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "postinstall": "node scripts/patch-expo-router-query-string.cjs"
   },
   "dependencies": {
     "@expo/ngrok": "^4.1.0",
@@ -63,6 +64,21 @@
   "private": true,
   "overrides": {
     "date-and-time": "^0.14.2",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.13.6"
+    },
+    "react-native-shadow-2": {
+      "colord": "2.10.0"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.10"
+    },
+    "expo-router": {
+      "query-string": {
+        ".": "9.5.1",
+        "decode-uri-component": "0.5.1"
+      }
+    }
   }
 }
