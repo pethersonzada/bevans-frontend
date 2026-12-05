@@ -11,7 +11,7 @@ test('catálogo combina filtros, pagina e limpa todos os critérios para o prime
  nodes(tree()).find(n=>n.props.label==='Data').props.onChange('2026-12-07');
  nodes(tree()).find(n=>n.props.label==='Universitária').props.onPress();
  nodes(tree()).find(n=>n.props.label==='Trajeto flexível').props.onPress();
- find(tree(),'Somente favoritas').props.onPress();find(tree(),'Somente com vagas').props.onPress();
+ find(tree(),'Somente favoritas').props.onPress();find(tree(),'Somente com vagas').props.onPress();tree();
  assert.equal(reads.length,0);h.runTimers();await tick();assert.equal(reads.length,1);
  assert.equal(reads[0].f.categoria,'UNIVERSITARIA');assert.equal(reads[0].f.somenteFavoritas,true);assert.equal(reads[0].f.somenteComVagas,true);
  assert.equal(reads[0].f.origem,'Terminal');assert.equal(reads[0].f.campus,'UFPE');assert.equal(reads[0].f.data,'2026-12-07');assert.equal(reads[0].f.turno,'Noite');assert.equal(reads[0].f.modo,'FLEXIVEL');
