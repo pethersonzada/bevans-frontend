@@ -1,17 +1,40 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {harness,find,nodes}=require('./helpers/excursoes.cjs');
-const tick=()=>new Promise(setImmediate);
-const storage={__esModule:true,default:{getItem:async()=>null,setItem:async()=>{}}};
-test('catálogo combina filtros, pagina e limpa todos os critérios para a primeira página',async()=>{
- let poll;const reads=[];
- const h=harness('src/components/CatalogoRotas.tsx',{user:{id:'2',tipo:'PASSAGEIRO'},extras:{'@react-native-async-storage/async-storage':storage,'./ui/Primitives':require('./helpers/ui.cjs'),'../hooks/useFocusedPolling':{useFocusedPolling:fn=>{poll=fn;}},'../services/catalogo':{consultarCatalogo:async(f,p)=>{reads.push({f,p});return {itens:[],pagina:p,totalPaginas:3,total:0};}}}});
- const tree=()=>h.render('CatalogoRotas');tree();await tick();find(tree(),'Cidade de operação').props.onChangeText('Recife');nodes(tree()).find(n=>n.props.label==='Destino').props.onChangeText('Campus');nodes(tree()).find(n=>n.props.label==='Universitária').props.onPress();nodes(tree()).find(n=>n.props.accessibilityLabel==='Somente favoritas').props.onValueChange(true);find(tree(),'Pesquisar').props.onPress();tree();await poll(new AbortController().signal);await tick();
- assert.equal(reads.at(-1).f.categoria,'UNIVERSITARIA');assert.equal(reads.at(-1).f.somenteFavoritas,true);
- nodes(tree()).find(n=>n.type==='Pagination').props.onChange(2);tree();await poll(new AbortController().signal);assert.equal(reads.at(-1).p,2);
- find(tree(),'Limpar filtros').props.onPress();tree();await poll(new AbortController().signal);assert.equal(reads.at(-1).p,0);assert.equal(reads.at(-1).f.cidade,'');assert.equal(reads.at(-1).f.destino,'');assert.equal(reads.at(-1).f.categoria,'');assert.equal(reads.at(-1).f.somenteFavoritas,false);h.unmount();
+const {find,nodes}=require('./helpers/excursoes.cjs');
+const {catalogoHarness,item,tick}=require('./helpers/catalogo.cjs');
+test('catálogo combina filtros, pagina e limpa todos os critérios para o primeiro cursor',async()=>{
+ const reads=[];const h=catalogoHarness({api:{consultarCatalogoCursor:async(f,cursor)=>{reads.push({f,cursor});return {itens:[item(cursor===null?1:2)],proximoCursor:cursor===null?1:null};}}});
+ const tree=()=>h.view().tree;tree();await tick();find(tree(),'Cidade de operação').props.onChangeText('Recife');
+ nodes(tree()).find(n=>n.props.label==='Destino').props.onChangeText('Campus');
+ nodes(tree()).find(n=>n.props.label==='Origem').props.onChangeText('Terminal');
+ nodes(tree()).find(n=>n.props.label==='Faculdade ou evento').props.onChangeText('UFPE');
+ nodes(tree()).find(n=>n.props.label==='Turno').props.onChangeText('Noite');
+ nodes(tree()).find(n=>n.props.label==='Data').props.onChange('2026-12-07');
+ nodes(tree()).find(n=>n.props.label==='Universitária').props.onPress();
+ nodes(tree()).find(n=>n.props.label==='Trajeto flexível').props.onPress();
+ find(tree(),'Somente favoritas').props.onPress();find(tree(),'Somente com vagas').props.onPress();tree();
+ assert.equal(reads.length,0);h.runTimers();await tick();assert.equal(reads.length,1);
+ assert.equal(reads[0].f.categoria,'UNIVERSITARIA');assert.equal(reads[0].f.somenteFavoritas,true);assert.equal(reads[0].f.somenteComVagas,true);
+ assert.equal(reads[0].f.origem,'Terminal');assert.equal(reads[0].f.campus,'UFPE');assert.equal(reads[0].f.data,'2026-12-07');assert.equal(reads[0].f.turno,'Noite');assert.equal(reads[0].f.modo,'FLEXIVEL');
+ find(tree(),'Pesquisar').props.onPress();h.runTimers();assert.equal(reads.length,1);
+ let list=h.view().list;assert.equal(list.props.keyboardShouldPersistTaps,'handled');assert.equal(list.props.keyExtractor(item(1)),'1');
+ list.props.onEndReached();list.props.onEndReached();await tick();assert.equal(reads.length,2);assert.equal(reads.at(-1).cursor,1);assert.deepEqual(Array.from(h.view().list.props.data,r=>r.id),[1,2]);
+ find(tree(),'Remover filtro Origem: Terminal').props.onPress();tree();h.runTimers();await tick();assert.equal(reads.at(-1).cursor,null);assert.equal(reads.at(-1).f.origem,'');
+ find(tree(),'Limpar filtros').props.onPress();tree();await tick();assert.equal(reads.at(-1).cursor,null);
+ for(const k of ['cidade','destino','categoria','origem','campus','data','turno','modo'])assert.equal(reads.at(-1).f[k],'');
+ assert.equal(reads.at(-1).f.somenteFavoritas,false);assert.equal(reads.at(-1).f.somenteComVagas,false);h.unmount();
 });
 test('favorito bloqueia toque repetido, atualiza pela API e não aplica erro depois de sair',async()=>{
- let poll,calls=0,finish;const item={id:7,nome:'Rota teste',cidade:'Recife',destino:'Campus',modo:'FIXA',vagas:{disponiveis:2},favorita:false};
- const h=harness('src/components/CatalogoRotas.tsx',{user:{id:'2',tipo:'PASSAGEIRO'},extras:{'@react-native-async-storage/async-storage':storage,'./ui/Primitives':require('./helpers/ui.cjs'),'../hooks/useFocusedPolling':{useFocusedPolling:fn=>{poll=fn;}},'../services/catalogo':{consultarCatalogo:async()=>({itens:[item],pagina:0,totalPaginas:1,total:1}),alterarFavorito:async()=>{calls++;await new Promise((r,j)=>{finish={r,j};});}}}});
- const tree=()=>h.render('CatalogoRotas');tree();await tick();tree();await poll(new AbortController().signal);const press=find(tree(),'Favoritar').props.onPress;press();press();assert.equal(calls,1);assert.equal(find(tree(),'Salvando…').props.disabled,true);h.unmount();finish.j(Error('Falha tardia'));await tick();assert.equal(nodes(tree()).some(n=>n.props.message==='Falha tardia'),false);
+ let calls=0,finish;
+ const h=catalogoHarness({api:{consultarCatalogoCursor:async()=>({itens:[item(7)],proximoCursor:null}),alterarFavorito:async()=>{calls++;await new Promise((r,j)=>{finish={r,j};});}}});
+ const tree=()=>h.view().tree;tree();await tick();tree();h.runTimers();await tick();const press=find(tree(),'Favoritar').props.onPress;press();press();
+ assert.equal(calls,1);assert.equal(find(tree(),'Salvando…').props.disabled,true);h.unmount();finish.j(Error('Falha tardia'));await tick();
+ assert.equal(nodes(tree()).some(n=>n.props.message==='Falha tardia'),false);
+});
+test('estados carregando, vazio com limpar, erro recuperável, pull refresh e fim de lista',async()=>{
+ let fail=true,reads=0;
+ const h=catalogoHarness({api:{consultarCatalogoCursor:async()=>{reads++;if(fail)throw Error('Sem rede');return {itens:reads===2?[]:[item(1)],proximoCursor:null};}}});
+ h.view();await tick();let v=h.view();assert.ok(find(v.tree,'Carregando rotas'));h.runTimers();await tick();
+ v=h.view();const erro=nodes(v.tree).find(n=>n.props.message==='Sem rede');assert.ok(erro);fail=false;erro.props.onRetry();await tick();
+ v=h.view();assert.ok(nodes(v.tree).some(n=>n.props.status==='empty'&&n.props.actionLabel==='Limpar filtros'));
+ v.list.props.onRefresh();await tick();v=h.view();assert.equal(v.list.props.data.length,1);assert.ok(JSON.stringify(v.tree).includes('Fim dos resultados'));h.unmount();
 });
