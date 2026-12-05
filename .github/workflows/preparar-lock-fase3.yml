@@ -39,6 +39,17 @@ jobs:
           console.log(JSON.stringify(a.metadata.vulnerabilities));
           for(const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{url:x.url,title:x.title,range:x.range})}));
           NODE
+      - name: Inspecionar compatibilidade das dependências corrigidas
+        run: |
+          npm ci --ignore-scripts --no-fund
+          grep -R -n --include='*.js' 'query-string' node_modules/expo-router/build | cut -c1-300 | head -40 || true
+          grep -R -n --include='*.js' 'minimatch' node_modules/@expo/fingerprint/build | cut -c1-300 | head -30 || true
+          node - <<'NODE'
+          const {createRequire}=require('node:module');
+          for(const [parent,child] of [['expo-router','query-string'],['@expo/fingerprint','minimatch'],['@firebase/firestore','@grpc/grpc-js'],['react-native-shadow-2','colord']]){
+            try {const req=createRequire(require.resolve(parent+'/package.json'));const m=req(child); console.log(parent,child,Object.keys(m),Object.keys(m.default||{}));}catch(e){console.log(parent,child,e.code,e.message);}
+          }
+          NODE
       - name: Publicar apenas lockfile gerado na branch de correção
         env:
           GH_TOKEN: ${{ github.token }}
