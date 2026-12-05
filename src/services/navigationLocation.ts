@@ -310,3 +310,6 @@ export async function consultarPublicacaoNativa(tipo: string, id: string) {
 export async function pararPublicacaoNativa(tipo?: string, id?: string) {
     await (await moduloGpsNativo())?.pararGpsSegundoPlano(tipo, id);
 }
+export async function limparPublicacaoDeOutraConta(uid: string | null) {
+    await (await moduloGpsNativo())?.limparGpsDeOutraConta(uid);
+}
