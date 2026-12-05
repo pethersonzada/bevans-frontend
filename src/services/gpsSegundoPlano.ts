@@ -14,6 +14,8 @@ type Sessao = { uid: string; tipo: Tipo; id: string; inicio: number; nonce: stri
 let sessao: Sessao | null | undefined;
 let fila: Promise<unknown> = Promise.resolve();
 let geracao = 0;
+let suspenso = false;
+let nativoAtivo = false;
 let pedido: { tipo: Tipo; id: string; uid: string; promise: Promise<boolean> } | null = null;
 let envio: AbortController | null = null;
 let executando = false;
@@ -43,6 +45,7 @@ async function lerSessao(): Promise<Sessao | null> {
 }
 function cancelarEnvio() { envio?.abort(); envio = null; ultimoEnvio = -Infinity; ultimoFix = -Infinity; motor = criarMotorNavegacao(); }
 async function limparInterno() {
+    suspenso = true; nativoAtivo = false;
     sessao = null;
     cancelarEnvio();
     // Invalidar o contexto antes de desligar o produtor nativo, inclusive se houver falha no stop.
@@ -58,6 +61,7 @@ export function pararGpsSegundoPlano(tipo?: string, id?: string): Promise<void> 
         !tipo || (!!s && s.tipo === tipo && s.id === id);
     if (!tipo || correspondente(sessao) || correspondente(pedido)) {
         ++geracao;
+        suspenso = true; nativoAtivo = false;
         cancelarEnvio();
     }
     return serial(async () => {
@@ -74,11 +78,16 @@ export async function limparGpsDeOutraConta(uid: string | null) {
     if (!uid || (atual && atual.uid !== uid) || (pedido && pedido.uid !== uid))
         await pararGpsSegundoPlano();
 }
+export function gpsSegundoPlanoVigente(tipo: string, id: string) {
+    return !suspenso && nativoAtivo && !!sessao && sessao.uid === auth.currentUser?.uid && sessao.tipo === tipo && sessao.id === id;
+}
 export async function gpsSegundoPlanoAtivo(tipo: string, id: string) {
     if (Platform.OS !== 'android') return false;
     const atual = await lerSessao();
-    return !!atual && atual.uid === auth.currentUser?.uid && atual.tipo === tipo && atual.id === id &&
+    const ativo = !suspenso && !!atual && atual.uid === auth.currentUser?.uid && atual.tipo === tipo && atual.id === id &&
         await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS);
+    if (ativo) nativoAtivo = true;
+    return ativo;
 }
 export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolean> {
     if (Platform.OS !== 'android') return Promise.resolve(false);
@@ -114,6 +123,7 @@ export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolea
             const atual: Sessao = { uid, tipo, id, inicio: Date.now(), nonce: Math.random().toString(36).slice(2) };
             await AsyncStorage.setItem(CHAVE, JSON.stringify(atual));
             sessao = atual;
+            suspenso = false;
             try {
                 if (!vigente()) { await limparInterno(); return false; }
                 await Location.startLocationUpdatesAsync(TAREFA_GPS, {
@@ -128,6 +138,7 @@ export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolea
                     },
                 });
                 if (!vigente()) { await limparInterno(); return false; }
+                nativoAtivo = true;
                 return true;
             } catch (e) { await limparInterno(); throw e; }
         });
@@ -138,15 +149,15 @@ export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolea
 }
 
 if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TAREFA_GPS, async ({ data, error }) => {
-    if (executando || error || !data?.locations?.length) return;
+    if (suspenso || executando || error || !data?.locations?.length) return;
     executando = true;
     let controller: AbortController | undefined;
     try {
         const versao = geracao;
         const atual = await lerSessao();
-        if (!atual) { await pararGpsSegundoPlano(); return; }
+        if (!atual) { if (!pedido) await pararGpsSegundoPlano(); return; }
         await auth.authStateReady();
-        const vigente = () => versao === geracao && sessao === atual && auth.currentUser?.uid === atual.uid;
+        const vigente = () => !suspenso && versao === geracao && sessao === atual && auth.currentUser?.uid === atual.uid;
         if (!vigente()) {
             if (versao === geracao && auth.currentUser?.uid !== atual.uid) await pararGpsSegundoPlano(atual.tipo, atual.id);
             return;
