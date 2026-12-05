@@ -23,6 +23,7 @@ jobs:
         shell: bash
         run: |
           cp package.json "$RUNNER_TEMP/package-original.json"
+          npm install --package-lock-only --ignore-scripts --no-fund
           npm audit fix --package-lock-only --ignore-scripts --no-fund || audit_rc=$?
           node - <<'NODE'
           const assert=require('node:assert/strict');
