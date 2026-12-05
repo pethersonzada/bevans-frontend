@@ -57,6 +57,12 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         if (url.endsWith('/rotas-publicas/minhas')) return Response.json([{id:999,turmaId:7}]);
         if (url.endsWith('/turmas/motorista/driver')) return Response.json([{ id: 7, origemLatitude: 0, origemLongitude: 0, destinoLatitude: 0, destinoLongitude: 0 }]);
         if (url.endsWith('/rota/status-atual?turmaId=7')) return Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos });
+        if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/snapshot`)) {
+            if(roteiroStatus!==200)return Response.json({erro:'Snapshot indisponível'},{status:roteiroStatus});
+            const res=panelHandler?await panelHandler(official):Response.json(painelStatus===200?official:{erro:'Confirmação indisponível'},{status:painelStatus});
+            if(!res.ok)return res;
+            return Response.json({painel:{ordemRevisao:0,...await res.json()},roteiro:dados});
+        }
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/roteiro`)) return Response.json(roteiroStatus === 200 ? dados : { erro: 'Snapshot indisponível' }, { status: roteiroStatus });
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}`)) return panelHandler ? panelHandler(official) : Response.json(painelStatus === 200 ? official : { erro: 'Confirmação indisponível' }, { status: painelStatus });
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/concluir-ida-coletiva`) && options.method === 'POST') {

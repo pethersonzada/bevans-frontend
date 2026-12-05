@@ -55,7 +55,7 @@ test('conflito de revisão dispara nova leitura do roteiro sem esperar polling',
  const h=harness({mapboxHandler:()=>Response.json({message:'conflito'},{status:409})});
  h.render();await flush();h.render();
  assert.equal(h.direcoes.length,1);
- assert.equal(h.requests.filter(u=>u.endsWith('/roteiro')).length,2);
+ assert.equal(h.requests.filter(u=>u.endsWith('/snapshot')).length,2);
  h.unmount();
 });
 

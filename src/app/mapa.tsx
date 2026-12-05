@@ -44,7 +44,7 @@ import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
-import { consultarRoteiroOperacional } from '../services/roteiroOperacional';
+import { consultarSnapshotOperacional } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
@@ -657,7 +657,7 @@ export default function Mapa() {
         return fix && fix.precisao <= PRECISAO_DIRECOES_METROS && Date.now() - fix.instante < GPS_EXPIRA_MS ? fix : null;
     }
 
-    async function lerPainelAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal, conferir = true): Promise<PainelParadas> {
+    async function conferirExecucaoAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal) {
         const status = await apiRequest<{ status: string; viagemId: number; sentido: string; modalidade?: string; rotaPublicaId?: number }>(
             `/rota/status-atual?turmaId=${execucao.turmaId}`, { signal }
         );
@@ -670,22 +670,27 @@ export default function Mapa() {
             }
             throw new Error('Não foi possível conferir a execução da viagem.');
         }
+    }
+
+    async function lerPainelAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal): Promise<PainelParadas> {
+        await conferirExecucaoAtual(execucao, signal);
         const painel = await apiRequest<PainelParadas>(`/operacoes/VIAGEM/${execucao.viagemId}`, { signal });
         if (!painel) throw new Error('Estado operacional indisponível.');
-        if (conferir) conferirPainelParadas(rotaRef.current, painel, execucao.viagemId, execucao.sentido);
+        if ((painel.ordemRevisao ?? 0) !== ordemRevisaoRef.current) throw new Error('Roteiro alterado. Aguarde a atualização oficial antes de confirmar.');
+        conferirPainelParadas(rotaRef.current, painel, execucao.viagemId, execucao.sentido);
         return painel;
     }
 
-    async function atualizarOperacao(signal: AbortSignal, forcarRoteiro = false) {
+    async function atualizarOperacao(signal: AbortSignal) {
         const execucao = execucaoRef.current;
         if (!execucao || confirmandoParadaRef.current) return;
         const leitura = ++leituraOperacaoRef.current;
         let reconciliando = false;
         try {
-            const painel = await lerPainelAtual(execucao, signal, false);
-            const revisao = painel.ordemRevisao ?? 0;
+            await conferirExecucaoAtual(execucao, signal);
+            const { painel, pontos } = await consultarSnapshotOperacional(execucao.viagemId, signal);
+            const revisao = painel.ordemRevisao!;
             const revisou = revisao !== ordemRevisaoRef.current;
-            const pontos = revisou || forcarRoteiro ? await consultarRoteiroOperacional(execucao.viagemId, signal) : rotaRef.current;
             conferirPainelParadas(pontos, painel, execucao.viagemId, execucao.sentido);
             if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current ||
                 leitura !== leituraOperacaoRef.current || confirmandoParadaRef.current) return;
@@ -1226,10 +1231,8 @@ export default function Mapa() {
             const controller = new AbortController();
             controladoresAtivosRef.current.add(controller);
             try {
-                rotaCarregada = await consultarRoteiroOperacional(viagemIdAtiva, controller.signal);
-                const operacao = await apiRequest<PainelParadas>(
-                    `/operacoes/VIAGEM/${viagemIdAtiva}`, { signal: controller.signal }
-                );
+                const { painel: operacao, pontos } = await consultarSnapshotOperacional(viagemIdAtiva, controller.signal);
+                rotaCarregada = pontos;
                 conferirPainelParadas(rotaCarregada, operacao, viagemIdAtiva, direcaoUsada.toUpperCase());
                 if (vigente()) setPainelOperacional(operacao);
                 painelCarregado = operacao;
@@ -1448,7 +1451,7 @@ export default function Mapa() {
             setErroNavegacao(expirou ? 'O serviço de direções demorou. Tentando novamente.' :
                 errorMessage(error, 'Não foi possível montar a rota.'));
             if(error instanceof ErroDirecoes && error.codigo==='Revisao' && !controller.signal.aborted)
-                await atualizarOperacao(controller.signal,true);
+                await atualizarOperacao(controller.signal);
         } finally {
             clearTimeout(timeout);
             finalizarConsulta(sessao);
