@@ -15,3 +15,25 @@ test('favorito bloqueia toque repetido, atualiza pela API e não aplica erro dep
  const h=harness('src/components/CatalogoRotas.tsx',{user:{id:'2',tipo:'PASSAGEIRO'},extras:{'@react-native-async-storage/async-storage':storage,'./ui/Primitives':require('./helpers/ui.cjs'),'../hooks/useFocusedPolling':{useFocusedPolling:fn=>{poll=fn;}},'../services/catalogo':{consultarCatalogo:async()=>({itens:[item],pagina:0,totalPaginas:1,total:1}),alterarFavorito:async()=>{calls++;await new Promise((r,j)=>{finish={r,j};});}}}});
  const tree=()=>h.render('CatalogoRotas');tree();await tick();tree();await poll(new AbortController().signal);const press=find(tree(),'Favoritar').props.onPress;press();press();assert.equal(calls,1);assert.equal(find(tree(),'Salvando…').props.disabled,true);h.unmount();finish.j(Error('Falha tardia'));await tick();assert.equal(nodes(tree()).some(n=>n.props.message==='Falha tardia'),false);
 });
+
+test('reaplicar filtros idênticos não reinicia a consulta do catálogo',async()=>{
+ const reads=[];let previous=false,controller,pendingPoll;
+ const h=harness('src/components/CatalogoRotas.tsx',{user:{id:'2',tipo:'PASSAGEIRO'},extras:{
+  '@react-native-async-storage/async-storage':storage,'./ui/Primitives':require('./helpers/ui.cjs'),
+  '../hooks/useFocusedPolling':{useFocusedPolling:(fn,interval,key)=>{
+   if(key===previous)return;previous=key;controller?.abort();
+   if(key){controller=new AbortController();pendingPoll=()=>fn(controller.signal);}
+  }},
+  '../services/catalogo':{consultarCatalogo:async(f,p)=>{reads.push({f,p});return {itens:[],pagina:p,totalPaginas:1,total:0};}}
+ }});
+ const tree=()=>h.render('CatalogoRotas');
+ const flush=async()=>{tree();if(pendingPoll){const run=pendingPoll;pendingPoll=undefined;await run();}await tick();tree();};
+ tree();await tick();await flush();
+ assert.equal(reads.length,1);
+ find(tree(),'Cidade de operação').props.onChangeText('Recife');
+ find(tree(),'Pesquisar').props.onPress();await flush();
+ assert.equal(reads.length,2);
+ find(tree(),'Pesquisar').props.onPress();await flush();
+ assert.equal(reads.length,2,'o mesmo filtro não deve disparar uma terceira consulta');
+ h.unmount();controller?.abort();
+});
