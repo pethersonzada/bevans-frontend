@@ -18,12 +18,17 @@ test('pesquisar e limpar preservam ordem de gravação e releitura espera escrit
 test('falha de escrita não bloqueia próxima pesquisa',async()=>{
  let fail=true,value;const m=preferences({getItem:async()=>value,setItem:async(_,v)=>{if(fail)throw Error('Disco');value=v;}});await assert.rejects(m.salvarFiltrosCatalogo('2',filters()));fail=false;await m.salvarFiltrosCatalogo('2',filters('Olinda'));assert.equal((await m.lerFiltrosCatalogo('2')).cidade,'Olinda');
 });
+const {catalogoHarness}=require('./helpers/catalogo.cjs');
 test('catálogo aguarda restauração e descarta resposta da conta anterior',async()=>{
- const reads=new Map(),user={id:'2',tipo:'PASSAGEIRO'},enabled=[];
- const h=harness('src/components/CatalogoRotas.tsx',{user,extras:{'./ui/Primitives':ui,'@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:key=>new Promise(resolve=>reads.set(key,resolve))}},'../hooks/useFocusedPolling':{useFocusedPolling:(_,__,key)=>enabled.push(key)}}});
- h.render('CatalogoRotas');assert.equal(enabled.at(-1),false);user.id='3';h.render('CatalogoRotas');await tick();reads.get('@bevans:catalogo:filtros:v1:3')(payload('Olinda'));await tick();assert.equal(find(h.render('CatalogoRotas'),'Cidade de operação').props.value,'Olinda');reads.get('@bevans:catalogo:filtros:v1:2')(payload('Recife'));await tick();assert.equal(find(h.render('CatalogoRotas'),'Cidade de operação').props.value,'Olinda');h.unmount();
+ const reads=new Map(),user={id:'2',tipo:'PASSAGEIRO'},calls=[];
+ const h=catalogoHarness({user,storage:{getItem:key=>new Promise(resolve=>reads.set(key,resolve)),setItem:async()=>{}},api:{consultarCatalogoCursor:async(f)=>{calls.push(f);return {itens:[],proximoCursor:null};}}});
+ h.view();h.runTimers();assert.equal(calls.length,0);user.id='3';h.view();await tick();reads.get('@bevans:catalogo:filtros:v1:3')(payload('Olinda'));await tick();
+ assert.equal(find(h.view().tree,'Cidade de operação').props.value,'Olinda');h.runTimers();await tick();assert.equal(calls.at(-1).cidade,'Olinda');
+ reads.get('@bevans:catalogo:filtros:v1:2')(payload('Recife'));await tick();assert.equal(find(h.view().tree,'Cidade de operação').props.value,'Olinda');h.runTimers();assert.equal(calls.length,1);h.unmount();
 });
 test('catálogo continua utilizável se armazenamento falha e distingue aviso local de erro da API',async()=>{
- let poll;const calls=[];const h=harness('src/components/CatalogoRotas.tsx',{user:{id:'2',tipo:'PASSAGEIRO'},extras:{'./ui/Primitives':ui,'@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async()=>{throw Error('Disco');},setItem:async()=>{throw Error('Disco');}}},'../hooks/useFocusedPolling':{useFocusedPolling:fn=>{poll=fn;}},'../services/catalogo':{consultarCatalogo:async(f,p)=>{calls.push(f);return {itens:[],pagina:p,totalPaginas:1,total:0};}}}});
- const tree=()=>h.render('CatalogoRotas');tree();await tick();assert.ok(JSON.stringify(tree()).includes('recuperar sua última pesquisa'));find(tree(),'Cidade de operação').props.onChangeText('Recife');find(tree(),'Pesquisar').props.onPress();await tick();assert.ok(JSON.stringify(tree()).includes('não foi salva'));await poll(new AbortController().signal);assert.equal(calls.at(-1).cidade,'Recife');h.unmount();
+ const calls=[];const h=catalogoHarness({storage:{getItem:async()=>{throw Error('Disco');},setItem:async()=>{throw Error('Disco');}},api:{consultarCatalogoCursor:async(f)=>{calls.push(f);return {itens:[],proximoCursor:null};}}});
+ const tree=()=>h.view().tree;tree();await tick();assert.ok(JSON.stringify(tree()).includes('recuperar sua última pesquisa'));
+ find(tree(),'Cidade de operação').props.onChangeText('Recife');find(tree(),'Pesquisar').props.onPress();await tick();
+ assert.ok(JSON.stringify(tree()).includes('não foi salva'));assert.equal(calls.at(-1).cidade,'Recife');h.unmount();
 });
