@@ -59,7 +59,9 @@ export async function iniciarExcursao(id:number,sentido:'IDA'|'VOLTA') {
 }
 export async function finalizarExcursao(id:number,execucao:number) {
     const r=validarExecucaoExcursao(await apiRequest<ExecucaoExcursao>(`/excursoes/${recursoId(id)}/execucoes/${recursoId(execucao)}/finalizacao`,{method:'PUT'}),id);
-    if(r.id!==execucao||r.estado!=='FINALIZADA')throw new Error('O servidor não confirmou a finalização. Atualize antes de repetir.');return r;
+    if(r.id!==execucao||r.estado!=='FINALIZADA')throw new Error('O servidor não confirmou a finalização. Atualize antes de repetir.');
+    try { await (await import('./gpsSegundoPlano')).pararGpsSegundoPlano('EXCURSAO', String(execucao)); } catch { /* A task verifica o estado oficial. */ }
+    return r;
 }
 export async function criarConviteExcursao(id:number,expiraEm:string,partidaEm?:string) {
     validarValidadeConvite(expiraEm,partidaEm||expiraEm);

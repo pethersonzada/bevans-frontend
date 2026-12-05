@@ -7,6 +7,7 @@ import { auth } from '../config/firebase';
 import { EMPTY_USER, SESSION_KEYS, fetchSessionUser, type SessionUser } from '../services/session';
 import { definirSessaoPush, prepararSessaoPush, encerrarSessaoPush } from '../services/push';
 import { definirSessaoConvites } from '../services/convitesCompartilhamento';
+import { pararPublicacaoNativa, limparPublicacaoDeOutraConta } from '../services/navigationLocation';
 
 type AuthContextData = {
     user: SessionUser;
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (logoutTask.current) return logoutTask.current;
         const owner=currentUserRef.current.id;
         const firebaseOwner=auth.currentUser;
+        const gpsCleanup=pararPublicacaoNativa().catch(()=>{});
         definirSessaoPush(null);
         definirSessaoConvites(null);
         currentUserRef.current=EMPTY_USER;
@@ -47,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSessionError(null);
         setIsLoading(false);
         const task=(async()=>{
+            await gpsCleanup;
             if(owner&&firebaseOwner){
                 try { await encerrarSessaoPush(owner); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
             }
@@ -76,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         const unsubscribeAuth = onAuthStateChanged(auth, async firebaseUser => {
             definirSessaoConvites(firebaseUser?.uid||null);
+            void limparPublicacaoDeOutraConta(firebaseUser?.uid||null).catch(()=>{});
             const currentRevision = ++revision.current;
             const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser;
             setUser(EMPTY_USER);
