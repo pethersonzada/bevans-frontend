@@ -163,3 +163,11 @@ test('revisão do servidor substitui rota mesmo quando AsyncStorage falha',async
     assert.equal(h.storage.size,0);
     h.unmount();
 });
+
+test('abertura e polling usam snapshot único sem combinar roteiro e painel independentes',async()=>{
+    const h=harness();h.render();await flush();h.render();
+    await h.refresh();await flush();
+    assert.ok(h.requests.filter(p=>p.endsWith('/snapshot')).length>=2);
+    assert.equal(h.requests.filter(p=>p.endsWith('/roteiro')||p.endsWith('/operacoes/VIAGEM/42')).length,0);
+    h.unmount();
+});
