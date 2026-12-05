@@ -1,0 +1,183 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
+import { AppState, Platform } from 'react-native';
+import { auth } from '../config/firebase';
+import { ApiError } from '../config/api';
+import { criarMotorNavegacao } from './motorNavegacao';
+import { consultarGps, publicarGps } from './rastreamento';
+
+export const TAREFA_GPS = 'bevans-gps-viagem-v1';
+const CHAVE = '@bevans:gps-ativo:v1';
+type Tipo = 'VIAGEM' | 'EXCURSAO';
+type Sessao = { uid: string; tipo: Tipo; id: string; inicio: number; nonce: string };
+let sessao: Sessao | null | undefined;
+let fila: Promise<unknown> = Promise.resolve();
+let geracao = 0;
+let pedido: { tipo: Tipo; id: string; uid: string; promise: Promise<boolean> } | null = null;
+let envio: AbortController | null = null;
+let executando = false;
+let ultimoEnvio = -Infinity;
+let ultimoFix = -Infinity;
+let motor = criarMotorNavegacao();
+
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+    const proximo = fila.catch(() => {}).then(fn);
+    fila = proximo;
+    return proximo;
+}
+function tipoValido(tipo: string): tipo is Tipo { return tipo === 'VIAGEM' || tipo === 'EXCURSAO'; }
+function idValido(id: string) { return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)); }
+async function lerSessao(): Promise<Sessao | null> {
+    if (sessao !== undefined) return sessao;
+    const geracaoLeitura = geracao;
+    const raw = await AsyncStorage.getItem(CHAVE);
+    let lida: Sessao | null = null;
+    if (raw) try {
+        const p = JSON.parse(raw) as Sessao;
+        if (p && typeof p.uid === 'string' && p.uid && tipoValido(p.tipo) && typeof p.id === 'string' && idValido(p.id) &&
+            Number.isFinite(p.inicio) && typeof p.nonce === 'string' && p.nonce) lida = p;
+    } catch { /* Registro inválido nunca autoriza rastreamento. */ }
+    if (geracaoLeitura === geracao && sessao === undefined) sessao = lida;
+    return sessao ?? null;
+}
+function cancelarEnvio() { envio?.abort(); envio = null; ultimoEnvio = -Infinity; ultimoFix = -Infinity; motor = criarMotorNavegacao(); }
+async function limparInterno() {
+    sessao = null;
+    cancelarEnvio();
+    // Invalidar o contexto antes de desligar o produtor nativo, inclusive se houver falha no stop.
+    try { await AsyncStorage.removeItem(CHAVE); }
+    finally {
+        if (await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS))
+            await Location.stopLocationUpdatesAsync(TAREFA_GPS);
+    }
+}
+export function pararGpsSegundoPlano(tipo?: string, id?: string): Promise<void> {
+    if (Platform.OS !== 'android') return Promise.resolve();
+    const correspondente = (s: { tipo: string; id: string } | null | undefined) =>
+        !tipo || (!!s && s.tipo === tipo && s.id === id);
+    if (!tipo || correspondente(sessao) || correspondente(pedido)) {
+        ++geracao;
+        cancelarEnvio();
+    }
+    return serial(async () => {
+        const atual = await lerSessao();
+        if (!tipo || correspondente(atual)) {
+            ++geracao;
+            await limparInterno();
+        }
+    });
+}
+export async function limparGpsDeOutraConta(uid: string | null) {
+    if (Platform.OS !== 'android') return;
+    const atual = await lerSessao();
+    if (!uid || (atual && atual.uid !== uid) || (pedido && pedido.uid !== uid))
+        await pararGpsSegundoPlano();
+}
+export async function gpsSegundoPlanoAtivo(tipo: string, id: string) {
+    if (Platform.OS !== 'android') return false;
+    const atual = await lerSessao();
+    return !!atual && atual.uid === auth.currentUser?.uid && atual.tipo === tipo && atual.id === id &&
+        await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS);
+}
+export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolean> {
+    if (Platform.OS !== 'android') return Promise.resolve(false);
+    if (!tipoValido(tipo) || !idValido(id)) return Promise.reject(new Error('Execução inválida.'));
+    const uid = auth.currentUser?.uid;
+    if (!uid) return Promise.reject(new Error('Sessão indisponível.'));
+    if (pedido?.uid === uid && pedido.tipo === tipo && pedido.id === id) return pedido.promise;
+    const versao = ++geracao;
+    const vigente = () => versao === geracao && auth.currentUser?.uid === uid;
+    const promise = (async () => {
+        if (!await TaskManager.isAvailableAsync()) throw new Error('GPS em segundo plano exige uma compilação nativa do BeVans.');
+        if (await gpsSegundoPlanoAtivo(tipo, id)) return vigente();
+        if (!vigente() || AppState.currentState !== 'active') return false;
+        const fg = await Location.getForegroundPermissionsAsync();
+        if (!vigente()) return false;
+        if (!fg.granted || fg.android?.accuracy === 'coarse')
+            throw new Error('Permita localização precisa para compartilhar durante a viagem.');
+        let bg = await Location.getBackgroundPermissionsAsync();
+        if (!bg.granted && bg.canAskAgain && vigente() && AppState.currentState === 'active')
+            bg = await Location.requestBackgroundPermissionsAsync();
+        if (!vigente()) return false;
+        if (!bg.granted) throw new Error('Permita localização o tempo todo nas configurações para manter o GPS com a tela bloqueada.');
+        if (AppState.currentState !== 'active') return false;
+        if (!await Location.hasServicesEnabledAsync()) throw new Error('Ative o GPS do aparelho.');
+        const estado = await consultarGps(tipo, id);
+        if (!vigente()) return false;
+        if (estado.estado === 'FINALIZADA') throw new Error('Viagem encerrada.');
+        return serial(async () => {
+            if (!vigente() || AppState.currentState !== 'active') return false;
+            if (await gpsSegundoPlanoAtivo(tipo, id)) return true;
+            await limparInterno();
+            if (!vigente()) return false;
+            const atual: Sessao = { uid, tipo, id, inicio: Date.now(), nonce: Math.random().toString(36).slice(2) };
+            await AsyncStorage.setItem(CHAVE, JSON.stringify(atual));
+            sessao = atual;
+            try {
+                if (!vigente()) { await limparInterno(); return false; }
+                await Location.startLocationUpdatesAsync(TAREFA_GPS, {
+                    accuracy: Location.Accuracy.High,
+                    timeInterval: 6000,
+                    distanceInterval: 0,
+                    deferredUpdatesInterval: 0,
+                    foregroundService: {
+                        notificationTitle: 'BeVans: viagem em andamento',
+                        notificationBody: 'Sua localização é compartilhada durante esta viagem, inclusive com a tela bloqueada.',
+                        killServiceOnDestroy: true,
+                    },
+                });
+                if (!vigente()) { await limparInterno(); return false; }
+                return true;
+            } catch (e) { await limparInterno(); throw e; }
+        });
+    })();
+    pedido = { uid, tipo, id, promise };
+    void promise.finally(() => { if (pedido?.promise === promise) pedido = null; }).catch(() => {});
+    return promise;
+}
+
+if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TAREFA_GPS, async ({ data, error }) => {
+    if (executando || error || !data?.locations?.length) return;
+    executando = true;
+    let controller: AbortController | undefined;
+    try {
+        const versao = geracao;
+        const atual = await lerSessao();
+        if (!atual) { await pararGpsSegundoPlano(); return; }
+        await auth.authStateReady();
+        const vigente = () => versao === geracao && sessao === atual && auth.currentUser?.uid === atual.uid;
+        if (!vigente()) {
+            if (versao === geracao && auth.currentUser?.uid !== atual.uid) await pararGpsSegundoPlano(atual.tipo, atual.id);
+            return;
+        }
+        const agora = Date.now();
+        if (agora >= ultimoEnvio && agora - ultimoEnvio < 5000) return;
+        // Nunca reproduzir fila antiga: apenas a amostra recente de maior timestamp.
+        const loc = [...data.locations].sort((a, b) => b.timestamp - a.timestamp).find(l =>
+            l.timestamp >= atual.inicio && l.timestamp > ultimoFix && agora - l.timestamp >= -5000 && agora - l.timestamp < 30000);
+        if (!loc) return;
+        const fix = motor.processar(loc, agora, null);
+        if (typeof fix === 'string' || fix.amostra.precisao > 35 || !vigente()) return;
+        controller = new AbortController(); envio = controller;
+        ultimoEnvio = agora; ultimoFix = loc.timestamp;
+        const { ponto, precisao, instante, velocidade } = fix.amostra;
+        try {
+            await publicarGps(atual.tipo, atual.id, { ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
+                velocidade: velocidade ?? undefined, amostraId: `bg-${instante}-${atual.nonce}` }, controller.signal);
+        } catch (e) {
+            if (!vigente() || controller.signal.aborted) return;
+            if (e instanceof ApiError && (e.kind === 'session' || e.status === 403 || e.status === 404)) {
+                await pararGpsSegundoPlano(atual.tipo, atual.id);
+            } else if (e instanceof ApiError && e.status === 409) {
+                // 409 também representa amostras fora de ordem; verificar estado antes de parar.
+                const estado = await consultarGps(atual.tipo, atual.id, controller.signal);
+                if (vigente() && estado.estado === 'FINALIZADA') await pararGpsSegundoPlano(atual.tipo, atual.id);
+            }
+        }
+    } catch { /* Sem rede, sem fila de coordenadas e sem log de dados pessoais. */ }
+    finally {
+        if (controller && envio === controller) { envio = null; ultimoEnvio = Date.now(); }
+        executando = false;
+    }
+});
