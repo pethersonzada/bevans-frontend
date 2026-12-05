@@ -58,3 +58,22 @@ test('conflito de revisão dispara nova leitura do roteiro sem esperar polling',
  assert.equal(h.requests.filter(u=>u.endsWith('/roteiro')).length,2);
  h.unmount();
 });
+
+test('roteiro com mais de 24 destinos mantém fila oficial e calcula primeiro trecho',async()=>{
+ const {ponto}=require('./helpers/roteiro.cjs');
+ const dados=[ponto('ORIGEM','Origem',-8.6,-35.6),
+  ...Array.from({length:26},(_,i)=>ponto('PARADA','Parada '+(i+1),-8.599+i*.0001,-35.6,100+i)),
+  ponto('DESTINO','Destino',-8.59,-35.6)];
+ const h=harness({dados});
+ h.render();await flush();
+ const tela=nodes(h.render());
+ assert.equal(h.direcoes.length,1);
+ assert.equal(h.direcoes[0].length,25);
+ assert.deepEqual(Array.from(h.direcoes[0][24]),[dados[24].longitude,dados[24].latitude]);
+ assert.ok(tela.find(x=>x.props.id==='rotaFuturaSource').props.shape.features.length);
+ const controles=tela.find(x=>x.type==='Controls');
+ assert.equal(controles.props.distanciaRestante,null);
+ assert.equal(controles.props.etaMinutos,null);
+ assert.equal(controles.props.paradasRestantes,26);
+ h.unmount();
+});
