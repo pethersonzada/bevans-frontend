@@ -1,6 +1,6 @@
 {
   "name": "bevans-app",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "1.0.0",
   "scripts": {
     "bundle:android": "expo export --platform android --output-dir .expo/ci-android",
