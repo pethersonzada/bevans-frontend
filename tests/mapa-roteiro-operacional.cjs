@@ -140,3 +140,26 @@ test('GPS indisponível não impede consultar a viagem e abrir encerramento manu
     assert.ok(h.paths.every(p=>!JSON.stringify(p).includes('controle-viagem')));
     h.unmount();
 });
+
+test('revisão do servidor substitui rota mesmo quando AsyncStorage falha',async()=>{
+    const {ponto,passageiro}=require('./helpers/roteiro.cjs');
+    const dados=[ponto('ORIGEM','Origem',-8.6,-35.6),
+        ponto('INDIVIDUAL','Primeira',-8.5999,-35.6,null,[passageiro(11,-8.5999,-35.6)]),
+        ponto('INDIVIDUAL','Segunda',-8.5998,-35.6,null,[passageiro(22,-8.5998,-35.6)]),
+        ponto('DESTINO','Destino',-8.5997,-35.6)];
+    const h=harness({dados,storageFailure:true,statusCampos:{modalidade:'PRIVADA'}});
+    h.render();await flush();h.render();
+    assert.equal(h.direcoes.length,1);
+    [dados[1],dados[2]]=[dados[2],dados[1]];
+    h.official.ordemRevisao=1;
+    h.official.registros.forEach(reg=>reg.ordem=reg.alunoId===22?1:2);
+    h.tick({latitude:-8.6,longitude:-35.6},{advance:16000});
+    await h.refresh();await flush();
+    const tree=nodes(h.render());
+    assert.ok(tree.some(n=>n.type==='Text'&&n.props.children==='Segunda'));
+    assert.ok(tree.some(n=>n.type==='Text'&&String(n.props.children).includes('Não foi possível salvar o progresso local')));
+    assert.equal(h.direcoes.length,2);
+    assert.deepEqual(Array.from(h.direcoes[1][1]),[dados[1].longitude,dados[1].latitude]);
+    assert.equal(h.storage.size,0);
+    h.unmount();
+});
