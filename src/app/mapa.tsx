@@ -561,7 +561,7 @@ export default function Mapa() {
         medidasRotaRef.current = medirRota(coordenadas);
         histereseVisualRef.current.reset();
         progressoLinhaRef.current = null;
-        estimativaRef.current = duracoes?.every(d => d === null || (Number.isFinite(d) && d >= 0))
+        estimativaRef.current = duracoes?.length === paradas.length && duracoes.every(d => d === null || (Number.isFinite(d) && d >= 0))
             ? { duracoes, limites: paradas.map(p => p.indiceRota) } : null;
         const quadro = quadroVisualRef.current;
         if (quadro) publicarQuadro({ ...quadro, progresso: null });
@@ -583,6 +583,8 @@ export default function Mapa() {
     function guardarTrajetoEmMemoria() {
         const s = sessaoDirecoesRef.current, medidas = medidasRotaRef.current;
         if (!s || !medidas || !paradasRef.current.length) return;
+        // A geometria parcial não pode ser restaurada como um roteiro integral.
+        if (paradasRef.current.some(p => p.indiceRota < 0)) { limparGeometria(s); return; }
         const inicio = indiceMinimoRef.current;
         const paradas = paradasRef.current;
         const duracoes = estimativaRef.current?.duracoes.slice(-paradas.length) ?? paradas.map(() => null);
@@ -607,7 +609,8 @@ export default function Mapa() {
         const deslocamento = antes.length - pendentes.length;
         const restante = antes.slice(Math.max(0, deslocamento));
         const mesmoSufixo = medidas && deslocamento >= 0 && restante.length === pendentes.length &&
-            restante.every((p, i) => p.indiceRota >= 0 && p.chave === pendentes[i].chave &&
+            (!restante.length || restante[0].indiceRota >= 0) &&
+            restante.every((p, i) => p.chave === pendentes[i].chave &&
                 p.ponto.latitude === pendentes[i].latitude && p.ponto.longitude === pendentes[i].longitude);
         chegadaRef.current = null; setChegada(null);
         setManobraAtual(null);
@@ -1041,11 +1044,12 @@ export default function Mapa() {
 
             if (medidas && orientacao && parada) {
                 const metros = orientacao.metros;
+                const completo = paradasRef.current.every(p => p.indiceRota >= 0);
                 const restante = Math.max(0, medidas.acumuladas.at(-1)! - metros);
-                setDistanciaRestante(restante);
+                setDistanciaRestante(completo ? restante : null);
                 const estimativa = estimativaRef.current;
                 const segundos = estimativa && estimarSegundosRestantes(estimativa.duracoes, estimativa.limites, medidas.acumuladas, metros);
-                setEtaMinutos(segundos === null ? null : Math.ceil(segundos / 60));
+                setEtaMinutos(!completo || segundos === null ? null : Math.ceil(segundos / 60));
                 const inicio = indiceMinimoRef.current;
                 setManobraAtual(manobrasRef.current.find(m => m.indiceRota >= inicio && m.indiceRota <= parada.indiceRota &&
                     (!m.tipo.startsWith('arrive') || m.indiceRota !== inicio || inicio === parada.indiceRota) &&
@@ -1362,18 +1366,21 @@ export default function Mapa() {
         direcoesRef.current = controller;
         const inicio = Date.now();
         const chaves = pendentes.map(p => p.chave);
+        // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
+        // Os demais pontos continuam na fila e serão roteados ao avançar.
+        const trecho = pendentes.slice(0,24);
         const vigente = () => montadoRef.current && appAtivoRef.current && focadaRef.current && direcoesRef.current === controller &&
             execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
         let expirou = false;
-        const timeout = setTimeout(() => { expirou = true; controller.abort(); }, pendentes.length > 24 ? 23000 : 12000);
+        const timeout = setTimeout(() => { expirou = true; controller.abort(); }, 12000);
         const rumo = ultimoRumoConfiavelRef.current;
         const chaveAlternativa = JSON.stringify([revisao,chaves]);
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
         setRecalculandoRota(true);
         try {
             const { coordenadas, manobras, indicesWaypoints, duracoes } = await buscarDirecoes(
-                pedidoGateway(execucao.viagemId,revisao,pendentes.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
+                pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
                     alternativaRef.current===chaveAlternativa?'PADRAO':'RAIO'), apiFetch, controller.signal,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
                     { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
@@ -1397,7 +1404,7 @@ export default function Mapa() {
             }
             const paradas = pendentes.map((p, i) => ({
                 chave: p.chave, nome: p.nome, ponto: { latitude: p.latitude, longitude: p.longitude },
-                indiceRota: indicesWaypoints[i + 1],
+                indiceRota: indicesWaypoints[i + 1] ?? -1,
             }));
             aplicarGeometria({ coordenadas, manobras, paradas, duracoes });
             guardarTrajetoEmMemoria();
