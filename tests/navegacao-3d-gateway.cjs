@@ -74,6 +74,6 @@ test('roteiro com mais de 24 destinos mantém fila oficial e calcula primeiro tr
  const controles=tela.find(x=>x.type==='Controls');
  assert.equal(controles.props.distanciaRestante,null);
  assert.equal(controles.props.etaMinutos,null);
- assert.equal(controles.props.paradasRestantes,26);
+ assert.ok(tela.some(x=>x.type==='Text' && JSON.stringify(x.props.children).includes('26 paradas')));
  h.unmount();
 });
