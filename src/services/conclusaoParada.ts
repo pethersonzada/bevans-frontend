@@ -3,6 +3,7 @@ import type { RegistroOperacional } from './operacoes';
 
 export type PainelParadas = Omit<PainelRoteiro, 'registros'> & {
     ordemRevisao?: number;
+    paradasConcluidas?: string[];
     alteracoesPendentes?: number;
     registros: (PainelRoteiro['registros'][number] & RegistroOperacional)[];
 };
@@ -53,6 +54,15 @@ export function impedimentoConclusao(ponto: PontoNavegacao, painel: PainelParada
 
 export function restaurarConclusoes(dados: unknown, assinatura: string, pontos: PontoNavegacao[], painel: PainelParadas,
     sentidoPrivado?: 'IDA' | 'VOLTA', inferir = true): Set<string> {
+    if (painel.paradasConcluidas !== undefined) {
+        const oficiais = painel.paradasConcluidas;
+        const operacionais = pontos.filter(p => p.tipo !== 'ORIGEM');
+        if (!Array.isArray(oficiais) || oficiais.length > operacionais.length ||
+            oficiais.some((chave, i) => chave !== operacionais[i].chave ||
+                !!impedimentoConclusao(operacionais[i], painel, sentidoPrivado)))
+            throw new Error('Conclusões oficiais incompatíveis com o roteiro.');
+        return new Set(oficiais);
+    }
     const confirmacao = (dados as { confirmacao?: string } | null)?.confirmacao;
     const cacheValido = confirmacao === 'MOTORISTA' || (sentidoPrivado !== undefined && confirmacao === 'OPERACIONAL');
     if (!cacheValido && !sentidoPrivado) return new Set();
