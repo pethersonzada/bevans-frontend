@@ -50,3 +50,11 @@ test('modo local mantém paradas, halo, atribuição e histórico independente d
  assert.ok(tela.find(x=>x.props.id==='historicoFisicoSource').props.shape.features.length);
  assert.ok(tela.find(x=>x.type==='Controls'));assert.equal(h.direcoes.length,1);h.unmount();
 });
+
+test('conflito de revisão dispara nova leitura do roteiro sem esperar polling',async()=>{
+ const h=harness({mapboxHandler:()=>Response.json({message:'conflito'},{status:409})});
+ h.render();await flush();h.render();
+ assert.equal(h.direcoes.length,1);
+ assert.equal(h.requests.filter(u=>u.endsWith('/roteiro')).length,2);
+ h.unmount();
+});
