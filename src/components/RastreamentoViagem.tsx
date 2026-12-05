@@ -1,21 +1,29 @@
 import { theme } from '../styles/theme';
 import { useThemeRevision } from '../hooks/useThemeRevision';
-import { useEffect,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { Button,Text,View } from 'react-native';
 import * as Location from 'expo-location';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { useCompartilhamentoGps } from '../hooks/useCompartilhamentoGps';
 import { consultarGps,posicaoRecente } from '../services/rastreamento';
+import { consultarPublicacaoNativa, pararPublicacaoNativa } from '../services/navigationLocation';
 import { errorMessage } from '../config/api';
 import MapaPreviaPublica from './MapaPreviaPublica';
 export function RastreamentoViagem({tipo,id,motorista,onFinalizada,somenteEstado=false}:{tipo:string;id:string;motorista:boolean;onFinalizada?:()=>void;somenteEstado?:boolean}) {
     useThemeRevision();
     const focused=useIsFocused();const [compartilhar,setCompartilhar]=useState(false),[erro,setErro]=useState(''),[agora,setAgora]=useState(Date.now());
     const [finalizada,setFinalizada]=useState(false);
-    const {data,error}=useRemoteResource(finalizada?false:`gps:${tipo}:${id}`,async signal=>{const p=await consultarGps(tipo,id,signal);if(!signal.aborted&&p.estado==='FINALIZADA'){setFinalizada(true);setCompartilhar(false);onFinalizada?.();}return p;},10000);
+    const interacao=useRef(0);
+    useEffect(()=>{
+        if(!motorista||somenteEstado)return;
+        let montado=true;const versao=interacao.current;
+        void consultarPublicacaoNativa(tipo,id).then(ativo=>{if(montado&&interacao.current===versao&&ativo)setCompartilhar(true);}).catch(()=>{});
+        return()=>{montado=false;};
+    },[motorista,somenteEstado,tipo,id]);
+    const {data,error}=useRemoteResource(finalizada?false:`gps:${tipo}:${id}`,async signal=>{const p=await consultarGps(tipo,id,signal);if(!signal.aborted&&p.estado==='FINALIZADA'){setFinalizada(true);setCompartilhar(false);if(motorista)void pararPublicacaoNativa(tipo,id).catch(()=>{});onFinalizada?.();}return p;},10000);
     useEffect(()=>{if(!focused||somenteEstado)return;const timer=setInterval(()=>setAgora(Date.now()),1000);return()=>clearInterval(timer);},[focused,somenteEstado]);
-    useCompartilhamentoGps(tipo, id, focused && !somenteEstado && motorista && compartilhar && !finalizada, setErro);
+    useCompartilhamentoGps(tipo, id, !somenteEstado && motorista && compartilhar && !finalizada, setErro);
     // O controle do motorista observa somente o encerramento oficial.
     // O mapa de navegação continua responsável pelo envio da localização.
     if(somenteEstado)return null;
@@ -24,6 +32,7 @@ export function RastreamentoViagem({tipo,id,motorista,onFinalizada,somenteEstado
         {data?.observadoEm&&<Text style={{ color: theme.colors.text }}>Última atualização: {new Date(data.observadoEm).toLocaleString('pt-BR')}</Text>}
         <Text style={{ color: theme.colors.text }} accessibilityLiveRegion="polite">{error||erro}</Text>
         {p&&<MapaPreviaPublica pontos={[{...p,nome:'Van',paradaId:null}]}/>}
-        {motorista&&!finalizada&&<Button title={compartilhar?'Parar compartilhamento GPS':'Compartilhar GPS nesta viagem'} onPress={()=>{if(compartilhar){setCompartilhar(false);return;}void Location.requestForegroundPermissionsAsync().then(r=>{if(r.status==='granted')setCompartilhar(true);else setErro('Permissão de localização negada.');}).catch(e=>setErro(errorMessage(e)));}}/>}
+        {motorista&&!finalizada&&<Text style={{color:theme.colors.text}}>Durante a viagem, a localização pode continuar sendo compartilhada com a tela bloqueada. Você pode parar o compartilhamento a qualquer momento.</Text>}
+        {motorista&&!finalizada&&<Button title={compartilhar?'Parar compartilhamento GPS':'Compartilhar GPS nesta viagem'} onPress={()=>{interacao.current++;if(compartilhar){setCompartilhar(false);void pararPublicacaoNativa(tipo,id).catch(e=>setErro(errorMessage(e)));return;}void Location.requestForegroundPermissionsAsync().then(r=>{if(r.status==='granted')setCompartilhar(true);else setErro('Permissão de localização negada.');}).catch(e=>setErro(errorMessage(e)));}}/>}
     </View>;
 }
