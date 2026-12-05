@@ -289,3 +289,27 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
         },
     };
 }
+
+// A navegação visual continua em primeiro plano; a publicação tem ciclo independente.
+let gpsNativo: typeof import('./gpsSegundoPlano') | null = null;
+async function moduloGpsNativo() {
+    if (Platform.OS !== 'android') return null;
+    if (!gpsNativo) gpsNativo = await import('./gpsSegundoPlano');
+    return gpsNativo;
+}
+export async function iniciarPublicacaoNativa(tipo: string, id: string) {
+    const nativo = await moduloGpsNativo();
+    return nativo ? nativo.iniciarGpsSegundoPlano(tipo, id) : false;
+}
+export function publicacaoNativaVigente(tipo: string, id: string) {
+    return gpsNativo?.gpsSegundoPlanoVigente(tipo, id) === true;
+}
+export async function consultarPublicacaoNativa(tipo: string, id: string) {
+    return (await moduloGpsNativo())?.gpsSegundoPlanoAtivo(tipo, id) ?? false;
+}
+export async function pararPublicacaoNativa(tipo?: string, id?: string) {
+    await (await moduloGpsNativo())?.pararGpsSegundoPlano(tipo, id);
+}
+export async function limparPublicacaoDeOutraConta(uid: string | null) {
+    await (await moduloGpsNativo())?.limparGpsDeOutraConta(uid);
+}

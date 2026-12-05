@@ -39,6 +39,7 @@ export default {
     },
     plugins: [
       "expo-router",
+      ["expo-location", { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
       ["expo-notifications", { defaultChannel: "operacional" }],
       "expo-font",
       "@react-native-community/datetimepicker",

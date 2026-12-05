@@ -160,6 +160,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     };
     const gpsModule = load('src/services/navigationLocation.ts', {
         'react-native': { AppState, Platform: { OS: 'android' } }, 'expo-location': expoLocation, './motorNavegacao': motor,
+        './gpsSegundoPlano': { iniciarGpsSegundoPlano: async () => false, gpsSegundoPlanoVigente: () => false, pararGpsSegundoPlano: async () => {} },
     }, relogio);
     const viagens = load('src/services/viagens.ts', { '../config/api': api }, relogio);
     const module = load('src/app/mapa.tsx', {
