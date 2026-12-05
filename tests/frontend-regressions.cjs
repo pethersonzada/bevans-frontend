@@ -287,7 +287,7 @@ test('session profile rejects absent, zero, arbitrary and malformed user IDs and
     assert.equal(profileToUser({ id: 10, tipo: 'MOTORISTA', nome: 'Ana' }).id, '10');
 });
 
-function sessionHarness(initialStorage = {}, profileImplementation, pushImplementation) {
+function sessionHarness(initialStorage = {}, profileImplementation, pushImplementation, gpsImplementation = null) {
     const slots = [], deps = [];
     let cursor = 0, effects = [], observer, expired;
     const storage = new Map(Object.entries(initialStorage));
@@ -335,7 +335,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
         '../config/api': { errorMessage: api.errorMessage, onSessionExpired: fn => { expired = fn; return () => {}; } },
         '../services/push': { definirSessaoPush() {}, prepararSessaoPush: async () => {}, encerrarSessaoPush: async owner => { if(pushImplementation)await pushImplementation(owner); } },
         '../services/convitesCompartilhamento': { definirSessaoConvites() {} },
-        '../services/navigationLocation': { pararPublicacaoNativa: async () => {}, limparPublicacaoDeOutraConta: async () => {} },
+        '../services/navigationLocation': { pararPublicacaoNativa: async () => { if(gpsImplementation)await gpsImplementation(); }, limparPublicacaoDeOutraConta: async () => {} },
         '../services/session': { ...realSession, fetchSessionUser: async uid => {
             assert.equal(uid, 'firebase-ana'); profileCalls++;
             return profileImplementation ? profileImplementation() : sessionUser;
@@ -404,7 +404,14 @@ test('logout closes Firebase, clears profile and preserves unrelated preferences
 });
 test('logout waits for push cleanup once while keeping Firebase credentials until revocation finishes',async()=>{
     let finish,calls=0;const h=sessionHarness({userId:'25',firebaseUid:'firebase-ana'},null,owner=>{assert.equal(owner,'25');calls++;return new Promise(resolve=>finish=resolve);});
-    await h.emit({uid:'firebase-ana'});const provider=h.render();const first=provider.signOut(),second=provider.signOut();assert.equal(h.render().user.id,null);assert.equal(h.signOutCalls,0);assert.equal(calls,1);finish();await Promise.all([first,second]);assert.equal(h.signOutCalls,1);
+    await h.emit({uid:'firebase-ana'});const provider=h.render();const first=provider.signOut(),second=provider.signOut();assert.equal(h.render().user.id,null);assert.equal(h.signOutCalls,0);await new Promise(setImmediate);assert.equal(calls,1);finish();await Promise.all([first,second]);assert.equal(h.signOutCalls,1);
+});
+test('logout stops GPS once before revoking push and signing out of Firebase',async()=>{
+    let finishGps, gpsCalls=0, pushCalls=0;
+    const h=sessionHarness({userId:'25',firebaseUid:'firebase-ana'},null,async()=>{pushCalls++;},()=>{gpsCalls++;return new Promise(resolve=>finishGps=resolve);});
+    await h.emit({uid:'firebase-ana'});const provider=h.render();const first=provider.signOut(),second=provider.signOut();
+    assert.equal(h.render().user.id,null);assert.equal(gpsCalls,1);assert.equal(pushCalls,0);assert.equal(h.signOutCalls,0);
+    finishGps();await Promise.all([first,second]);assert.equal(pushCalls,1);assert.equal(h.signOutCalls,1);
 });
 test('failed remote push cleanup does not trap the user in a signed-in session',async()=>{
     const h=sessionHarness({userId:'25',firebaseUid:'firebase-ana'},null,async()=>{throw Error('offline cleanup pending');});await h.emit({uid:'firebase-ana'});await h.render().signOut();assert.equal(h.signOutCalls,1);assert.equal(h.render().user.id,null);
