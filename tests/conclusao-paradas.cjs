@@ -465,3 +465,29 @@ test('confirmação distante recupera Directions desde o GPS físico', async () 
     assert.deepEqual(h.direcoes[1],[origem,[dados[2].longitude,dados[2].latitude]]);
     h.unmount();
 });
+
+test('servidor restaura progresso em aparelho sem cache e rejeita cache obsoleto', async () => {
+    const dados=fixture('FIXA','IDA');
+    const h=await start({dados,paradasServidor:['PARADA:11']});
+    assert.match(texto(h),new RegExp(`Próxima parada: ${dados[2].nome}`));
+    const cache=h.storage;h.unmount();
+    const outro=await start({dados,storage:cache,paradasServidor:[]});
+    assert.match(texto(outro),new RegExp(`Próxima parada: ${dados[1].nome}`));
+    outro.unmount();
+});
+test('conclusão oficial avança mesmo sem armazenamento local e sobrevive em outro aparelho', async()=>{
+    const dados=fixture('FIXA','IDA'), servidor=[];
+    const h=await start({dados,paradasServidor:servidor,storageFailure:true});
+    await h.concluir(dados[1]);await flush();
+    assert.deepEqual(servidor,['PARADA:11']);
+    assert.match(texto(h),new RegExp(`Próxima parada: ${dados[2].nome}`));h.unmount();
+    const outro=await start({dados,paradasServidor:servidor});
+    assert.match(texto(outro),new RegExp(`Próxima parada: ${dados[2].nome}`));outro.unmount();
+});
+test('falha do PUT não conclui parada só no cache', async()=>{
+    const dados=fixture('FIXA','IDA'), servidor=[];
+    const h=await start({dados,paradasServidor:servidor,erroConclusaoServidor:503});
+    await chegar(h,dados[1]).props.onPress();await flush();
+    assert.equal(servidor.length,0);assert.equal(saved(h).length,0);
+    assert.match(texto(h),new RegExp(`Próxima parada: ${dados[1].nome}`));h.unmount();
+});

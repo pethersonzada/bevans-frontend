@@ -6,7 +6,7 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasServidor, erroConclusaoServidor = 200 } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     let raf = null;
     let dimensoes = { width: 390, height: 844 };
@@ -61,7 +61,16 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             if(roteiroStatus!==200)return Response.json({erro:'Snapshot indisponível'},{status:roteiroStatus});
             const res=panelHandler?await panelHandler(official):Response.json(painelStatus===200?official:{erro:'Confirmação indisponível'},{status:painelStatus});
             if(!res.ok)return res;
-            return Response.json({painel:{ordemRevisao:0,...await res.json()},roteiro:dados});
+            return Response.json({painel:{ordemRevisao:0,...await res.json()},roteiro:dados,
+                ...(paradasServidor !== undefined ? {paradasConcluidas:paradasServidor} : {})});
+        }
+        if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/paradas/conclusao`) && options.method === 'PUT') {
+            if(erroConclusaoServidor!==200)return Response.json({erro:'Falha na conclusão oficial'},{status:erroConclusaoServidor});
+            const {revisao,chave,concluida}=JSON.parse(options.body);
+            assert.equal(revisao,official.ordemRevisao??0);
+            assert.ok(paradasServidor);
+            if(concluida&&!paradasServidor.includes(chave))paradasServidor.push(chave);
+            return Response.json({painel:{ordemRevisao:0,...official},roteiro:dados,paradasConcluidas:paradasServidor});
         }
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/roteiro`)) return Response.json(roteiroStatus === 200 ? dados : { erro: 'Snapshot indisponível' }, { status: roteiroStatus });
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}`)) return panelHandler ? panelHandler(official) : Response.json(painelStatus === 200 ? official : { erro: 'Confirmação indisponível' }, { status: painelStatus });

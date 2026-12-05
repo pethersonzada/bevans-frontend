@@ -3,6 +3,8 @@ import type { RegistroOperacional } from './operacoes';
 
 export type PainelParadas = Omit<PainelRoteiro, 'registros'> & {
     ordemRevisao?: number;
+    /** Chaves locais traduzidas do prefixo oficial da revisão. Ausente em servidores antigos. */
+    conclusoesServidor?: string[];
     alteracoesPendentes?: number;
     registros: (PainelRoteiro['registros'][number] & RegistroOperacional)[];
 };

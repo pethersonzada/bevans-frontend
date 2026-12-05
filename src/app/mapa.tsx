@@ -44,7 +44,7 @@ import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
-import { consultarSnapshotOperacional } from '../services/roteiroOperacional';
+import { consultarSnapshotOperacional, alterarConclusaoParada } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
@@ -298,6 +298,7 @@ export default function Mapa() {
     const turmaIdRef = useRef<number | null>(null);
     const viagemIdRef = useRef<number | null>(null);
     const publisherRef = useRef<ReturnType<typeof createPositionSender> | null>(null);
+    const conclusoesServidorRef = useRef(false);
     const paradasRef = useRef<ParadaNavegacao[]>([]);
     // Conserva somente a apresentação anterior durante a troca de geometria.
     const indiceParadaVisualRef = useRef<number | null>(null);
@@ -674,7 +675,10 @@ export default function Mapa() {
 
     async function lerPainelAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal): Promise<PainelParadas> {
         await conferirExecucaoAtual(execucao, signal);
-        const painel = await apiRequest<PainelParadas>(`/operacoes/VIAGEM/${execucao.viagemId}`, { signal });
+        const painel = conclusoesServidorRef.current
+            ? (await consultarSnapshotOperacional(execucao.viagemId, signal)).painel
+            : await apiRequest<PainelParadas>(`/operacoes/VIAGEM/${execucao.viagemId}`, { signal });
+        if (conclusoesServidorRef.current && !painel?.conclusoesServidor) throw new Error('Progresso oficial indisponível.');
         if (!painel) throw new Error('Estado operacional indisponível.');
         if ((painel.ordemRevisao ?? 0) !== ordemRevisaoRef.current) throw new Error('Roteiro alterado. Aguarde a atualização oficial antes de confirmar.');
         conferirPainelParadas(rotaRef.current, painel, execucao.viagemId, execucao.sentido);
@@ -698,10 +702,12 @@ export default function Mapa() {
             const sentidoPrivado = execucao.privadaConfirmada ? execucao.sentido : undefined;
             const confirmacao = sentidoPrivado ? 'OPERACIONAL' : 'MOTORISTA';
             const assinatura = assinaturaRoteiro(execucao, pontos);
-            const validas = restaurarConclusoes({
-                confirmacao, assinatura,
-                chaves: Array.from(visitadosRef.current)
-            }, assinatura, pontos, painel, sentidoPrivado);
+            if (conclusoesServidorRef.current && !painel.conclusoesServidor) throw new Error('Progresso oficial indisponível.');
+            conclusoesServidorRef.current = painel.conclusoesServidor !== undefined;
+            const validas = painel.conclusoesServidor !== undefined
+                ? new Set(painel.conclusoesServidor)
+                : restaurarConclusoes({ confirmacao, assinatura, chaves: Array.from(visitadosRef.current) },
+                    assinatura, pontos, painel, sentidoPrivado);
             const mudouSnapshot = revisou || assinatura !== assinaturaRef.current;
             const mudou = mudouSnapshot || validas.size !== visitadosRef.current.size;
             if (mudou) {
@@ -840,11 +846,24 @@ export default function Mapa() {
             if (!onlineRef.current || (!destinoVoltaManual && !chegadaAtual(chegadaRef.current, chave, Date.now()))) {
                 throw new Error('A conexão ou a chegada mudou durante a consulta. Confira antes de concluir.');
             }
-            const chaves = [...visitadosRef.current, chave];
-            // Persistência bem-sucedida é necessária: cache de GPS v4 nunca é aceito como conclusão.
-            await AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
-                confirmacao, assinatura: assinaturaRef.current, chaves, gravadoEm: Date.now(),
-            }));
+            let chaves = [...visitadosRef.current, chave];
+            if (conclusoesServidorRef.current) {
+                const atualizado = await alterarConclusaoParada(execucao.viagemId, ordemRevisaoRef.current, ponto, true);
+                if (!montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current) return;
+                conferirPainelParadas(atualizado.pontos, atualizado.painel, execucao.viagemId, execucao.sentido);
+                if (assinaturaRoteiro(execucao, atualizado.pontos) !== assinaturaRef.current ||
+                    !atualizado.painel.conclusoesServidor?.includes(chave)) throw new Error('A parada não foi confirmada na revisão vigente.');
+                chaves = atualizado.painel.conclusoesServidor;
+                setPainelOperacional(atualizado.painel);
+            }
+            // Cache é uma cópia do progresso confirmado, nunca uma escrita offline
+            // a reconciliar com uma revisão posterior.
+            try {
+                await AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
+                    confirmacao, assinatura: assinaturaRef.current, chaves, gravadoEm: Date.now(),
+                    servidor: conclusoesServidorRef.current,
+                }));
+            } catch (erro) { if (!conclusoesServidorRef.current) throw erro; }
             if (!montadoRef.current || execucao !== execucaoRef.current || paradasRef.current[0]?.chave !== chave) return;
             visitadosRef.current = new Set(chaves);
             direcoesRef.current?.abort();
@@ -900,6 +919,7 @@ export default function Mapa() {
         function reiniciarExecucao() {
             erroSnapshotRef.current = false;
             visitadosRef.current = new Set();
+            conclusoesServidorRef.current = false;
             assinaturaRef.current = '';
             ordemRevisaoRef.current = 0; ultimaRecuperacaoParadaRef.current = null; ultimoBloqueioDirecoesRef.current = null; setTrajetoIncompativel(false);
             setCoordenadasRota([]);
@@ -1257,8 +1277,17 @@ export default function Mapa() {
             ordemRevisaoRef.current = painelCarregado.ordemRevisao ?? 0;
             sessaoDirecoesRef.current = obterSessaoDirecoes(execucao);
             setOrcamentoEsgotado(sessaoDirecoesRef.current.orcamentoEsgotado);
-            visitadosRef.current = restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
-                execucao.privadaConfirmada ? execucao.sentido : undefined);
+            conclusoesServidorRef.current = painelCarregado.conclusoesServidor !== undefined;
+            visitadosRef.current = conclusoesServidorRef.current
+                ? new Set(painelCarregado.conclusoesServidor)
+                : restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
+                    execucao.privadaConfirmada ? execucao.sentido : undefined);
+            if (conclusoesServidorRef.current) {
+                void AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
+                    confirmacao: execucao.privadaConfirmada ? 'OPERACIONAL' : 'MOTORISTA',
+                    assinatura, chaves: Array.from(visitadosRef.current), gravadoEm: Date.now(), servidor: true,
+                })).catch(() => {});
+            }
             if (typeof (visitasSalvas as {assinatura?: unknown} | null)?.assinatura === 'string' &&
                 (visitasSalvas as {assinatura:string}).assinatura.startsWith('[')) {
                 void AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
