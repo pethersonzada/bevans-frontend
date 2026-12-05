@@ -58,3 +58,39 @@ test('conflito de revisão dispara nova leitura do roteiro sem esperar polling',
  assert.equal(h.requests.filter(u=>u.endsWith('/roteiro')).length,2);
  h.unmount();
 });
+
+test('roteiro com mais de 24 destinos mantém fila oficial e calcula primeiro trecho',async()=>{
+ const {ponto}=require('./helpers/roteiro.cjs');
+ const dados=[ponto('ORIGEM','Origem',-8.6,-35.6),
+  ...Array.from({length:26},(_,i)=>ponto('PARADA','Parada '+(i+1),-8.599+i*.0001,-35.6,100+i)),
+  ponto('DESTINO','Destino',-8.59,-35.6)];
+ const h=harness({dados});
+ h.render();await flush();
+ const tela=nodes(h.render());
+ assert.equal(h.direcoes.length,1);
+ assert.equal(h.direcoes[0].length,25);
+ assert.deepEqual(Array.from(h.direcoes[0][24]),[dados[24].longitude,dados[24].latitude]);
+ assert.ok(tela.find(x=>x.props.id==='rotaFuturaSource').props.shape.features.length);
+ const controles=tela.find(x=>x.type==='Controls');
+ assert.equal(controles.props.distanciaRestante,null);
+ assert.equal(controles.props.etaMinutos,null);
+ assert.ok(tela.some(x=>x.type==='Text' && [x.props.children].flat(Infinity).join('').trim()==='26 restantes'));
+ h.unmount();
+});
+
+test('ao consumir a primeira janela, calcula novo trecho a partir do GPS sem saltar pontos',async()=>{
+ const {ponto,passageiro}=require('./helpers/roteiro.cjs');
+ const dados=[ponto('ORIGEM','Origem',-8.6,-35.6),
+  ...Array.from({length:26},(_,i)=>ponto('INDIVIDUAL','Pessoa '+(i+1),-8.599+i*.0001,-35.6,null,[passageiro(i+1,-8.599+i*.0001,-35.6)])),
+  ponto('DESTINO','Destino',-8.59,-35.6)];
+ const h=harness({dados,statusCampos:{modalidade:'PRIVADA'}});
+ h.render();await flush();h.render();
+ assert.equal(h.direcoes.length,1);
+ for(let i=1;i<=24;i++)h.setEstado(i,'EMBARCADO');
+ h.tick({latitude:dados[24].latitude,longitude:dados[24].longitude},{advance:16000});
+ await h.refresh();await flush();h.render();
+ assert.equal(h.direcoes.length,2);
+ assert.equal(h.direcoes[1].length,4);
+ assert.deepEqual(Array.from(h.direcoes[1][1]),[dados[25].longitude,dados[25].latitude]);
+ h.unmount();
+});

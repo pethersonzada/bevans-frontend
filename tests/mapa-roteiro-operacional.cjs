@@ -92,11 +92,11 @@ test('Mapbox indisponível preserva o mapa sem carregar geometrias persistidas o
     assert.equal(nodes(parcial.render()).find(n => n.props.id === 'navegacaoVisualSource').props.shape.features.some(f => f.properties.tipo === 'rota-atual'), false); parcial.unmount();
 });
 
-test('roteiro acima do limite do gateway mantém todos os pontos sem consulta parcial',async()=>{
+test('roteiro acima do limite do gateway mantém todos os pontos e consulta janela inicial',async()=>{
     const dados=fixture('PRIVADA_PARADAS','IDA');
     dados.splice(1,0,...Array.from({length:22},(_,i)=>({tipo:'PARADA',paradaId:100+i,nome:`Parada ${i}`,latitude:-8.1,longitude:-35.1,passageiros:[]})));
     const antes=JSON.stringify(dados),h=harness({dados});h.render();await flush();
-    const tree=nodes(h.render());assert.equal(h.direcoes.length,0);assert.equal(JSON.stringify(dados),antes);
+    const tree=nodes(h.render());assert.equal(h.direcoes.length,1);assert.equal(h.direcoes[0].length,25);assert.equal(JSON.stringify(dados),antes);
     assert.equal(tree.find(n=>n.props.id==='pontosOperacionaisSource').props.shape.features.length,dados.length-1);
     assert.ok(tree.some(n=>n.type==='Map'));h.unmount();
 });
