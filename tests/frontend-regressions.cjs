@@ -335,6 +335,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
         '../config/api': { errorMessage: api.errorMessage, onSessionExpired: fn => { expired = fn; return () => {}; } },
         '../services/push': { definirSessaoPush() {}, prepararSessaoPush: async () => {}, encerrarSessaoPush: async owner => { if(pushImplementation)await pushImplementation(owner); } },
         '../services/convitesCompartilhamento': { definirSessaoConvites() {} },
+        '../services/navigationLocation': { pararPublicacaoNativa: async () => {}, limparPublicacaoDeOutraConta: async () => {} },
         '../services/session': { ...realSession, fetchSessionUser: async uid => {
             assert.equal(uid, 'firebase-ana'); profileCalls++;
             return profileImplementation ? profileImplementation() : sessionUser;
