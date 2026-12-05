@@ -465,3 +465,24 @@ test('confirmação distante recupera Directions desde o GPS físico', async () 
     assert.deepEqual(h.direcoes[1],[origem,[dados[2].longitude,dados[2].latitude]]);
     h.unmount();
 });
+
+test('servidor autoritativo restaura progresso sem cache e registra conclusão mesmo com armazenamento indisponível', async () => {
+    const dados=fixture('FIXA','IDA');
+    const chaves=r.validarRoteiroOperacional(dados).slice(1).map(p=>p.chave);
+    const h=await start({dados,paradasOficiais:[chaves[0]],estados:{11:'NAO_EMBARCOU',33:'NAO_EMBARCOU'},storageFailure:true});
+    assert.match(texto(h),/Embarque compartilhado/);
+    await h.concluir(dados[2]);
+    assert.deepEqual(h.oficiais,[chaves[0],chaves[1]]);
+    assert.equal(h.requests.filter(u=>u.endsWith('/paradas/conclusao')).length,1);
+    h.unmount();
+    const outro=await start({dados,paradasOficiais:h.oficiais,estados:{11:'NAO_EMBARCOU',33:'NAO_EMBARCOU'}});
+    assert.match(texto(outro),/Exceção aprovada/);outro.unmount();
+});
+
+test('snapshot oficial vazio prevalece sobre cache antigo e rejeita prefixos adulterados',()=>{
+    const dados=fixture('FIXA','IDA'),pontos=r.validarRoteiroOperacional(dados);
+    const p=painel(dados);p.paradasConcluidas=[];
+    assert.equal(c.restaurarConclusoes({confirmacao:'MOTORISTA',assinatura:'a',chaves:[pontos[1].chave]},'a',pontos,p).size,0);
+    p.paradasConcluidas=[pontos[2].chave];
+    assert.throws(()=>c.restaurarConclusoes(null,'a',pontos,p),/incompatíveis/);
+});
