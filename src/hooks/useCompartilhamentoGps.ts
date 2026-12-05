@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { criarMotorNavegacao } from '../services/motorNavegacao';
 import { publicarGps } from '../services/rastreamento';
 import { createPositionSender } from '../services/telemetria';
+import { iniciarPublicacaoNativa, publicacaoNativaVigente } from '../services/navigationLocation';
 
 export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean, informar: (mensagem: string) => void) {
     const conta = useAuth().user?.id;
@@ -20,6 +21,8 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         let emPrimeiroPlano = AppState.currentState === 'active' || AppState.currentState == null;
         let sessao = 0;
         let falhas = 0;
+        let tentouNativo = false;
+        let avisoNativo = '';
         let retry: ReturnType<typeof setTimeout> | undefined;
         let vigia: ReturnType<typeof setInterval> | undefined;
         let ultimoFix = 0;
@@ -63,12 +66,21 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                 }
                 if (!await Location.hasServicesEnabledAsync()) throw new Error('GPS desligado.');
                 if (!vigente()) return;
+                if (publicacaoNativaVigente(tipo, id)) { informar(''); return; }
+                if (!tentouNativo) {
+                    tentouNativo = true;
+                    try {
+                        const iniciou = await iniciarPublicacaoNativa(tipo, id);
+                        if (iniciou) { sender.cancel(); if (montado) informar(''); return; }
+                    } catch (e) { avisoNativo = errorMessage(e); if (montado) informar(avisoNativo); }
+                    if (!vigente()) return;
+                }
                 const observacao = await Location.watchPositionAsync({
                     accuracy: Location.Accuracy.High,
                     timeInterval: 2500,
                     distanceInterval: 0,
                 }, loc => {
-                    if (!vigente()) return;
+                    if (!vigente() || publicacaoNativaVigente(tipo, id)) return;
                     const fix = motor.processar(loc, Date.now(), null);
                     if (typeof fix === 'string' || fix.amostra.precisao > 35) return;
                     falhas = 0;
@@ -76,7 +88,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     const { ponto, precisao, instante, velocidade } = fix.amostra;
                     void sender.send({ ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
                         velocidade: velocidade ?? undefined }).then(enviado => {
-                        if (vigente() && enviado) informar('');
+                        if (vigente() && enviado) informar(avisoNativo);
                     }).catch(e => { if (vigente()) informar(errorMessage(e)); });
                 }, () => { if (vigente()) { informar('GPS indisponível. Verifique a localização do aparelho.'); recuperar(); } });
                 if (vigente()) {
