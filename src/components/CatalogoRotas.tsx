@@ -51,8 +51,8 @@ export function CatalogoRotas() {
     },[account]);
     useFocusEffect(useCallback(()=>{
         focused.current=true;
-        if(ready)busca.pesquisar(latest.current.filtros,latest.current.key);
-        return()=>{focused.current=false;busca.cancelar();};
+        if(ready)busca.retomar(latest.current.filtros,latest.current.key);
+        return()=>{focused.current=false;busca.suspender();};
     },[account,ready,busca]));
     useEffect(()=>{if(ready&&focused.current)busca.pesquisar(latest.current.filtros,key);},[ready,key,busca]);
 
