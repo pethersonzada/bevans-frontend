@@ -40,7 +40,9 @@ export function CatalogoRotas() {
     const apply = (next: FiltrosCatalogo) => {
         if (!ready || !account || !current()) return;
         const value = normalizarFiltrosCatalogo(next);
-        setDraft(value); setFilters(value); setPage(0); setRetry(v => v + 1); setStorageError('');
+        setDraft(value); setFilters(value); setPage(0); setStorageError('');
+        // A chave já depende dos filtros e da página. Reaplicar a mesma pesquisa
+        // não reinicia a requisição; retry é reservado à atualização explícita.
         void salvarFiltrosCatalogo(account, value).catch(() => {
             if (current()) setStorageError('Sua pesquisa foi aplicada, mas não foi salva neste aparelho. Pesquise novamente para tentar salvar.');
         });
