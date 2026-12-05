@@ -33,3 +33,32 @@ test('pesquisa explícita antecipa debounce sem duplicar chamadas já iniciadas'
  const f=fixture();f.controller.pesquisar(filtros('Recife'),'Recife');f.controller.pesquisar(filtros('Recife'),'Recife',true);f.run();assert.equal(f.requests.length,1);
  f.controller.pesquisar(filtros('Recife'),'Recife',true);assert.equal(f.requests.length,1);f.controller.cancelar();
 });
+
+test('retorno ao foco atualiza somente a primeira página e preserva paginação acumulada',async()=>{
+ const f=fixture(), filtro=filtros('Recife');
+ f.controller.retomar(filtro,'Recife');f.run();
+ f.requests[0].resolve({itens:[item(1)],proximoCursor:1});await tick();
+ f.controller.suspender();f.controller.retomar(filtro,'Recife');
+ assert.equal(f.requests.length,2);assert.equal(f.requests[1].cursor,null);
+ f.requests[1].resolve({itens:[item(1)],proximoCursor:1});await tick();
+ f.controller.carregarMais();f.requests[2].resolve({itens:[item(2)],proximoCursor:2});await tick();
+ f.controller.carregarMais();assert.equal(f.requests[3].cursor,2);
+ f.controller.suspender();assert.equal(f.requests[3].signal.aborted,true);
+ f.controller.retomar(filtro,'Recife');assert.equal(f.requests.length,4);
+ f.requests[3].resolve({itens:[item(999)],proximoCursor:null});await tick();
+ assert.deepEqual(Array.from(f.state().itens,x=>x.id),[1,2]);
+ f.controller.carregarMais();assert.equal(f.requests[4].cursor,2);
+ f.requests[4].resolve({itens:[item(3)],proximoCursor:null});await tick();
+ assert.deepEqual(Array.from(f.state().itens,x=>x.id),[1,2,3]);
+ f.controller.suspender();f.controller.retomar(filtros('Olinda'),'Olinda');f.run();
+ assert.equal(f.requests[5].cursor,null);assert.equal(f.requests[5].f.cidade,'Olinda');
+});
+test('retorno ao foco reinicia primeira consulta interrompida e ignora resposta tardia',async()=>{
+ const f=fixture(), filtro=filtros('Recife');
+ f.controller.retomar(filtro,'Recife');f.run();f.controller.suspender();
+ assert.equal(f.requests[0].signal.aborted,true);
+ f.controller.retomar(filtro,'Recife');f.run();assert.equal(f.requests.length,2);
+ f.requests[1].resolve({itens:[item(2)],proximoCursor:null});await tick();
+ f.requests[0].resolve({itens:[item(1)],proximoCursor:null});await tick();
+ assert.deepEqual(Array.from(f.state().itens,x=>x.id),[2]);
+});
