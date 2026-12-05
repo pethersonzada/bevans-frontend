@@ -1,0 +1,149 @@
+name: Auditoria Fase 2 - inventario estatico
+on:
+  push:
+    branches: [audit/fase2-inventario]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f346f33e8763e2c697b09748a224a9040d0c335e
+          path: frontend
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: 2afd21db6d9587905cf879e51d35dbb37d2b3695
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Inventario de todos os arquivos e contratos
+        shell: bash
+        run: |
+          mkdir -p auditoria
+          python3 - <<'PY'
+          import pathlib, subprocess, csv, re, json
+          out=pathlib.Path('auditoria')
+          inventory=[]
+          controllers=[]
+          routes=[]
+          migrations=[]
+          for repo in ['backend','frontend']:
+              root=pathlib.Path(repo)
+              paths=subprocess.check_output(['git','-C',repo,'ls-files','-z']).decode().split('\0')
+              for name in filter(None,paths):
+                  p=root/name
+                  raw=p.read_bytes()
+                  try:
+                      s=raw.decode('utf-8')
+                      if '\0' in s: raise UnicodeError()
+                      lines=s.splitlines()
+                  except UnicodeError:
+                      inventory.append([repo,name,len(raw),'','binario'])
+                      continue
+                  inventory.append([repo,name,len(raw),len(lines),'texto'])
+                  if repo=='backend' and '/controller/' in name and name.endswith('.java'):
+                      prefix=re.search(r'@RequestMapping\s*\(\s*"([^"]+)"\s*\)',s)
+                      base=prefix.group(1) if prefix else ''
+                      controllers.append(name)
+                      for m in re.finditer(r'@(Get|Post|Put|Delete|Patch)Mapping(?:\s*\(([^)]*)\))?',s):
+                          part=re.search(r'"([^"]*)"',m.group(2) or '')
+                          routes.append([m.group(1).upper(),base+(part.group(1) if part else ''),name,s.count('\n',0,m.start())+1])
+                  if repo=='backend' and name.startswith('docs/migrations/') and name.endswith('.sql'):
+                      migrations.append([name,len(lines)])
+          for filename,header,rows in [('inventario.csv',['repo','arquivo','bytes','linhas','tipo'],inventory),('endpoints.csv',['metodo','rota','arquivo','linha'],routes),('migrations.csv',['arquivo','linhas'],migrations)]:
+              with (out/filename).open('w',newline='') as f:
+                  w=csv.writer(f);w.writerow(header);w.writerows(rows)
+          print('INVENTARIO',json.dumps({'arquivos':len(inventory),'controllers':len(controllers),'endpoints':len(routes),'migrations':len(migrations),'texto':sum(i[4]=='texto' for i in inventory)}))
+          PY
+          cat auditoria/endpoints.csv
+      - name: Instalar dependencias para analise AST
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Chamadas HTTP e candidatos a rotas no TypeScript
+        run: |
+          cat > frontend/audit-ast.cjs <<'JS'
+          const ts=require('typescript'),fs=require('fs'),cp=require('child_process');
+          const paths=cp.execFileSync('git',['ls-files','-z']).toString().split('\0').filter(p=>/^src\/.*\.(tsx?|jsx?)$/.test(p));
+          const calls=[],literals=[];
+          const methods=new Set(['apiFetch','apiRequest','fetch','streamingFetch','requisitar','api','request','pedidoPublico','publicFetch','fetchPublico']);
+          function visitFile(path){
+            const source=ts.createSourceFile(path,fs.readFileSync(path,'utf8'),ts.ScriptTarget.Latest,true,path.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
+            function visit(n){
+              const line=source.getLineAndCharacterOfPosition(n.getStart(source)).line+1;
+              if(ts.isCallExpression(n)){
+                const name=n.expression.getText(source).split('.').at(-1);
+                if(methods.has(name))calls.push({path,line,fn:name,args:n.arguments.map(a=>a.getText(source).slice(0,1400))});
+              }
+              if(ts.isStringLiteral(n)||ts.isNoSubstitutionTemplateLiteral(n)||ts.isTemplateExpression(n)){
+                const value=n.getText(source);
+                if(/^['"`]\/(usuarios|auth|turmas|rota|rotas-publicas|enderecos|excursoes|passageiro|publico|responsaveis|embarques|operacoes|viagens|execucoes-excursao|notificacoes|geocoding|motorista|presenca|health)(?:\/|\?|['"`]|\$)/.test(value))
+                    literals.push({path,line,value});
+              }
+              ts.forEachChild(n,visit);
+            }
+            visit(source);
+          }
+          paths.forEach(visitFile);
+          fs.writeFileSync('../auditoria/chamadas.json',JSON.stringify(calls,null,2));
+          fs.writeFileSync('../auditoria/rotas-literais.json',JSON.stringify(literals,null,2));
+          console.log('AST',JSON.stringify({files:paths.length,calls:calls.length,literals:literals.length}));
+          for(const x of literals)console.log('ROTA',x.path+':'+x.line,x.value);
+          JS
+          cd frontend && node audit-ast.cjs
+      - name: Auditoria npm
+        working-directory: frontend
+        run: |
+          set +e
+          npm audit --json > ../auditoria/npm-audit.json
+          code=$?
+          set -e
+          echo "npm audit exit=$code"
+          node -e 'const a=require("../auditoria/npm-audit.json"); console.log(JSON.stringify({metadata:a.metadata,error:a.error,vulnerabilities:Object.entries(a.vulnerabilities||{}).map(([pkg,v])=>({pkg,severity:v.severity,range:v.range,isDirect:v.isDirect,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,url:x.url,severity:x.severity,range:x.range})}))}));'
+      - name: Dependencias Maven resolvidas
+        working-directory: backend
+        run: mvn --batch-mode --no-transfer-progress org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputType=json -DoutputFile=../auditoria/maven-tree.json
+      - name: Consulta OSV das dependencias Maven
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,urllib.request
+          root=pathlib.Path('auditoria')
+          data=json.loads((root/'maven-tree.json').read_text())
+          pkgs=set()
+          def visit(d):
+              if d.get('scope')!='test' and d.get('groupId') and d.get('artifactId') and d.get('version'):
+                  pkgs.add((d['groupId']+':'+d['artifactId'],d['version']))
+              for child in d.get('children',[]):visit(child)
+          for child in data.get('children',[]):visit(child)
+          results=[]
+          p=sorted(pkgs)
+          try:
+              for i in range(0,len(p),100):
+                  batch=p[i:i+100]
+                  req=urllib.request.Request('https://api.osv.dev/v1/querybatch',data=json.dumps({'queries':[{'package':{'ecosystem':'Maven','name':n},'version':v} for n,v in batch]}).encode(),headers={'Content-Type':'application/json'})
+                  with urllib.request.urlopen(req,timeout=45) as res: response=json.load(res)
+                  for (name,version),result in zip(batch,response['results']):
+                      if result.get('vulns'):results.append({'name':name,'version':version,'vulns':result['vulns']})
+              report={'packages':len(p),'complete':True,'vulnerabilities':results}
+          except Exception as e:
+              report={'packages':len(p),'complete':False,'error':str(e),'vulnerabilities':results}
+          (root/'maven-osv.json').write_text(json.dumps(report,indent=2))
+          print('OSV',json.dumps(report))
+          PY
+      - name: Anexar evidencias sem segredos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-fase2-inventario
+          path: auditoria/
+          retention-days: 7
