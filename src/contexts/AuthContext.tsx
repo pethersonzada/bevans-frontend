@@ -49,10 +49,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSessionError(null);
         setIsLoading(false);
         const task=(async()=>{
-            await gpsCleanup;
-            if(owner&&firebaseOwner){
-                try { await encerrarSessaoPush(owner); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
-            }
+            const pushCleanup=owner&&firebaseOwner
+                ? encerrarSessaoPush(owner).catch(()=>{ /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ })
+                : Promise.resolve();
+            await Promise.all([gpsCleanup,pushCleanup]);
             // Never sign out a new Firebase identity that appeared during cleanup.
             if(auth.currentUser!==firebaseOwner)return;
             const results = await Promise.allSettled([
