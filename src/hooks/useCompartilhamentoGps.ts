@@ -72,6 +72,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     try {
                         const iniciou = await iniciarPublicacaoNativa(tipo, id);
                         if (iniciou) { sender.cancel(); if (montado) informar(''); return; }
+                        tentouNativo = false;
                     } catch (e) { avisoNativo = errorMessage(e); if (montado) informar(avisoNativo); }
                     if (!vigente()) return;
                 }
