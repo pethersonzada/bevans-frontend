@@ -27,7 +27,7 @@ import { apiFetch, apiRequest, errorMessage, readApiJson } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
-import { iniciarLocalizacaoNavegacao, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
+import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
 import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, pedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
@@ -228,6 +228,7 @@ export default function Mapa() {
 
     const [online, setOnline] = useState(true);
     const [erroRede, setErroRede] = useState<string | null>(null);
+    const [avisoGpsSegundoPlano, setAvisoGpsSegundoPlano] = useState<string | null>(null);
     const [erroNavegacao, setErroNavegacao] = useState<string | null>(null);
 
     const [estadoGps, setEstadoGps] = useState<EstadoGps>('buscando');
@@ -235,6 +236,7 @@ export default function Mapa() {
     const [motivoOrientacao, setMotivoOrientacao] = useState<MotivoOrientacao>('sem-geometria');
     const [aquisicaoGps, setAquisicaoGps] = useState<AquisicaoGps>('buscando');
     const [permissaoGps, setPermissaoGps] = useState<PermissaoGps | null>(null);
+    const tentativaGpsNativoRef = useRef<string | null>(null);
     const [qualidadeVisual, setQualidadeVisual] = useState<'atual' | 'imprecisa' | 'horario' | 'ultima'>('atual');
     const [recalculandoRota, setRecalculandoRota] = useState(false);
 
@@ -685,6 +687,25 @@ export default function Mapa() {
         return painel;
     }
 
+    function tentarGpsNativo() {
+        const execucao = execucaoRef.current;
+        if (!execucao || !viagemAtivaRef.current || !appAtivoRef.current || !focadaRef.current) return;
+        const id = String(execucao.viagemId);
+        if (publicacaoNativaVigente('VIAGEM', id) || tentativaGpsNativoRef.current === id) return;
+        tentativaGpsNativoRef.current = id;
+        void iniciarPublicacaoNativa('VIAGEM', id).then(iniciou => {
+            if (execucaoRef.current !== execucao || !montadoRef.current) return;
+            if (iniciou) { publisherRef.current?.cancel(); setAvisoGpsSegundoPlano(null); }
+            else tentativaGpsNativoRef.current = null;
+        }).catch(error => {
+            if (execucaoRef.current === execucao && montadoRef.current)
+                setAvisoGpsSegundoPlano(errorMessage(error, 'GPS em segundo plano indisponível.'));
+        });
+    }
+    useEffect(() => {
+        if (viagemAtiva && rota.length > 1 && permissaoGps === 'precisa') tentarGpsNativo();
+    }, [viagemAtiva, rota.length, permissaoGps]);
+
     async function atualizarOperacao(signal: AbortSignal) {
         const execucao = execucaoRef.current;
         if (!execucao || confirmandoParadaRef.current) return;
@@ -743,6 +764,7 @@ export default function Mapa() {
             if (!signal.aborted && montadoRef.current && execucao === execucaoRef.current && leitura === leituraOperacaoRef.current) {
                 setPainelOperacional(null);
                 if (error instanceof ExecucaoDesatualizada) {
+                    void pararPublicacaoNativa('VIAGEM', String(execucao.viagemId)).catch(() => {});
                     encerrarSessaoDirecoes(execucao);
                     execucaoRef.current = null;
                     viagemAtivaRef.current = false;
@@ -918,6 +940,8 @@ export default function Mapa() {
 
         function reiniciarExecucao() {
             erroSnapshotRef.current = false;
+            tentativaGpsNativoRef.current = null;
+            setAvisoGpsSegundoPlano(null);
             visitadosRef.current = new Set();
             assinaturaRef.current = '';
             conclusoesOficiaisRef.current = false;
@@ -1105,6 +1129,7 @@ export default function Mapa() {
             }
             solicitarRotaSeNecessaria(desvio, !movimento.emMovimento, desvioEvidente);
             if (amostra.precisao <= 35 && execucaoRef.current &&
+                !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
                     observadoEm: new Date(amostra.instante).toISOString(), velocidade: amostra.velocidade ?? undefined })
@@ -1140,7 +1165,7 @@ export default function Mapa() {
             aoFalharProvedor: fonte => medirNavegacao('amostra', NaN, 'erro', fonte),
             aoMudarVisibilidade: visivel => {
                 appAtivoRef.current = visivel;
-                if (visivel) return;
+                if (visivel) { tentarGpsNativo(); return; }
                 clearTimeout(timerSinal);
                 perderSinal();
                 publisher.cancel();
@@ -1516,6 +1541,7 @@ export default function Mapa() {
                 await encerrarViagemConferida(turmaIdParam, execucao.viagemId);
             }
             publisherRef.current?.cancel();
+            await pararPublicacaoNativa('VIAGEM', String(execucao.viagemId)).catch(() => {});
             encerrarSessaoDirecoes(execucao);
             viagemAtivaRef.current = false;
             if (montadoRef.current) {
@@ -1796,13 +1822,14 @@ export default function Mapa() {
                 {orcamentoEsgotado && <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                     Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local disponível.
                 </Text>}
-                {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede) && (
+                {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede || avisoGpsSegundoPlano) && (
                     <View style={styles.avisoInline}>
                         {loading && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                             {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota || (trajetoIncompativel && !orcamentoEsgotado) ? 'Atualizando trajeto. ' : null}
                             {avisoGps}
                             {(erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
+                            {avisoGpsSegundoPlano && ` ${avisoGpsSegundoPlano}`}
                         </Text>
                     </View>
                 )}

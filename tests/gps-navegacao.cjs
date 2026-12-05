@@ -182,6 +182,7 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
         '../config/api': { errorMessage: e => e.message },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'motorista' } }) },
         '../services/motorNavegacao': motor, '../services/telemetria': telemetria,
+        '../services/navigationLocation': { iniciarPublicacaoNativa: async () => false, publicacaoNativaVigente: () => false },
         '../services/rastreamento': { publicarGps: async (tipo, id, amostra) => { envios.push({ tipo, id, amostra }); } },
     }, env);
     useCompartilhamentoGps('EXCURSAO', '12', true, mensagem => avisos.push(mensagem));

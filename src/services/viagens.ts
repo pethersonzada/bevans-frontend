@@ -1,5 +1,11 @@
 import { apiFetch, readApiError, apiRequest } from '../config/api';
 
+// O servidor já confirmou o encerramento; falhas locais não revertem esse resultado.
+async function encerrarGpsLocal(viagemId: number) {
+    try { await (await import('./gpsSegundoPlano')).pararGpsSegundoPlano('VIAGEM', String(viagemId)); }
+    catch { /* A task também revalida o estado oficial e não publica em viagem encerrada. */ }
+}
+
 function turmaIdValido(id: number) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Selecione uma turma válida.');
 }
@@ -28,6 +34,7 @@ export async function encerrarViagem(turmaId: number, viagemId: number) {
     turmaIdValido(viagemId);
     const response = await apiFetch(`/rota/encerrar?turmaId=${turmaId}&viagemId=${viagemId}`, { method: 'POST' });
     if (!response.ok) throw await readApiError(response);
+    await encerrarGpsLocal(viagemId);
 }
 
 export type EstadoViagem = { status: 'ATIVA' | 'INATIVA'; viagemId?: number; sentido?: string; modalidade?: 'PRIVADA'|'PUBLICA'; rotaPublicaId?: number; estado?: string; ultimaViagemId?: number };
@@ -40,14 +47,14 @@ export async function consultarEstadoViagem(turmaId: number): Promise<EstadoViag
 export async function encerrarViagemConferida(turmaId: number, viagemEsperada: number): Promise<void> {
     if (!Number.isSafeInteger(viagemEsperada) || viagemEsperada <= 0) throw new Error('Atualize a viagem antes de encerrar.');
     const atual = await consultarEstadoViagem(turmaId);
-    if (finalizadaEsperada(atual, viagemEsperada)) return;
+    if (finalizadaEsperada(atual, viagemEsperada)) { await encerrarGpsLocal(viagemEsperada); return; }
     if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('Outra viagem foi iniciada nesta turma. Abra a execução atual antes de encerrar.');
     let falha: unknown;
     try { await encerrarViagem(turmaId, viagemEsperada); } catch (error) { falha = error; }
     let confirmada: EstadoViagem;
     try { confirmada = await consultarEstadoViagem(turmaId); }
     catch { throw new Error('O encerramento não foi confirmado. Atualize o estado antes de tentar novamente.'); }
-    if (finalizadaEsperada(confirmada, viagemEsperada)) return;
+    if (finalizadaEsperada(confirmada, viagemEsperada)) { await encerrarGpsLocal(viagemEsperada); return; }
     if (falha) throw falha;
     throw new Error('O servidor ainda informa uma viagem ativa. Atualize antes de tentar encerrar novamente.');
 }
@@ -69,12 +76,13 @@ async function concluirIda(turmaId: number, viagemId: number, acao: 'concluir-id
             method: 'POST',
             ...(motivo !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo }) } : {}),
         });
+        await encerrarGpsLocal(viagemId);
     } catch (error) {
         // A resposta pode ter se perdido depois do commit. Não repetir a escrita.
         let estado: EstadoViagem;
         try { estado = await consultarEstadoViagem(turmaId); }
         catch { throw new Error('O encerramento não foi confirmado. Atualize o estado antes de tentar novamente.'); }
-        if (finalizadaEsperada(estado, viagemId)) return;
+        if (finalizadaEsperada(estado, viagemId)) { await encerrarGpsLocal(viagemId); return; }
         throw error;
     }
 }
@@ -88,7 +96,7 @@ export async function cancelarViagemConferida(turmaId: number, viagemEsperada: n
         estado.estado === 'CANCELADA' && estado.ultimaViagemId === viagemEsperada;
     try {
         const atual = await consultarEstadoViagem(turmaId);
-        if (cancelada(atual)) return atual;
+        if (cancelada(atual)) { await encerrarGpsLocal(viagemEsperada); return atual; }
         if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('A viagem mudou. Atualize antes de cancelar.');
         let falha: unknown;
         try {
@@ -98,7 +106,7 @@ export async function cancelarViagemConferida(turmaId: number, viagemEsperada: n
         let oficial: EstadoViagem;
         try { oficial = await consultarEstadoViagem(turmaId); }
         catch { throw new Error('O cancelamento não foi confirmado. Atualize antes de tentar novamente.'); }
-        if (cancelada(oficial)) return oficial;
+        if (cancelada(oficial)) { await encerrarGpsLocal(viagemEsperada); return oficial; }
         if (falha) throw falha;
         throw new Error('O servidor não confirmou o cancelamento desta viagem. Atualize o estado.');
     } finally { cancelamentosPendentes.delete(turmaId); }

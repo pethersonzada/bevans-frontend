@@ -11,3 +11,14 @@ test('geocoding ships without direct provider endpoints or a Geoapify build secr
     assert.doesNotMatch(service, /api\.mapbox\.com|api\.geoapify\.com|permanent=true|EXPO_PUBLIC_GEOAPIFY_API_KEY/);
     assert.doesNotMatch(workflow, /EXPO_PUBLIC_GEOAPIFY_API_KEY/);
 });
+
+test('GPS headless usa entry própria e plugin Android com serviço de localização em segundo plano',()=>{
+    const p=require('../package.json');
+    assert.equal(p.main,'index.js');
+    assert.ok(p.dependencies['expo-task-manager']);
+    const entry=fs.readFileSync('index.js','utf8');
+    assert.ok(entry.indexOf('gpsSegundoPlano')>=0&&entry.indexOf('gpsSegundoPlano')<entry.indexOf('expo-router/entry'));
+    const loc=config({EXPO_NO_DOTENV:'1'}).expo.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-location');
+    assert.equal(loc[1].isAndroidBackgroundLocationEnabled,true);
+    assert.equal(loc[1].isAndroidForegroundServiceEnabled,true);
+});
