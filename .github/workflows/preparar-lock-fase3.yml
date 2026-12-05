@@ -42,6 +42,8 @@ jobs:
       - name: Inspecionar compatibilidade das dependências corrigidas
         run: |
           npm ci --ignore-scripts --no-fund
+          npm run postinstall
+          node --test tests/dependencias-fase3.cjs
           grep -R -n --include='*.js' 'query-string' node_modules/expo-router/build | cut -c1-300 | head -40 || true
           grep -R -n --include='*.js' 'minimatch' node_modules/@expo/fingerprint/build | cut -c1-300 | head -30 || true
           node - <<'NODE'
