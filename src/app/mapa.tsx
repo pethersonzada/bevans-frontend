@@ -44,7 +44,7 @@ import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
-import { consultarSnapshotOperacional } from '../services/roteiroOperacional';
+import { consultarSnapshotOperacional, registrarConclusaoOficial } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
 import { concluirIdaColetivaConferida, encerrarViagemConferida } from '../services/viagens';
 import { theme } from '../styles/theme';
@@ -305,6 +305,7 @@ export default function Mapa() {
     const execucaoRef = useRef<ExecucaoRoteiro | null>(null);
     const assinaturaRef = useRef('');
     const ordemRevisaoRef = useRef(0);
+    const conclusoesOficiaisRef = useRef(false);
     const [trajetoIncompativel, setTrajetoIncompativel] = useState(false);
     const ultimaRecuperacaoParadaRef = useRef<{ chave: string; ponto: LatLng; instante: number } | null>(null);
     const ultimoBloqueioDirecoesRef = useRef<{ motivo: string; instante: number } | null>(null);
@@ -674,7 +675,10 @@ export default function Mapa() {
 
     async function lerPainelAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal): Promise<PainelParadas> {
         await conferirExecucaoAtual(execucao, signal);
-        const painel = await apiRequest<PainelParadas>(`/operacoes/VIAGEM/${execucao.viagemId}`, { signal });
+        const painel = conclusoesOficiaisRef.current
+            ? (await consultarSnapshotOperacional(execucao.viagemId, signal)).painel
+            : await apiRequest<PainelParadas>(`/operacoes/VIAGEM/${execucao.viagemId}`, { signal });
+        if (conclusoesOficiaisRef.current && painel?.paradasConcluidas === undefined) throw new Error('Conclusões oficiais indisponíveis.');
         if (!painel) throw new Error('Estado operacional indisponível.');
         if ((painel.ordemRevisao ?? 0) !== ordemRevisaoRef.current) throw new Error('Roteiro alterado. Aguarde a atualização oficial antes de confirmar.');
         conferirPainelParadas(rotaRef.current, painel, execucao.viagemId, execucao.sentido);
@@ -694,6 +698,8 @@ export default function Mapa() {
             conferirPainelParadas(pontos, painel, execucao.viagemId, execucao.sentido);
             if (signal.aborted || !montadoRef.current || execucao !== execucaoRef.current ||
                 leitura !== leituraOperacaoRef.current || confirmandoParadaRef.current) return;
+            if (conclusoesOficiaisRef.current && painel.paradasConcluidas === undefined) throw new Error('Conclusões oficiais indisponíveis.');
+            conclusoesOficiaisRef.current = painel.paradasConcluidas !== undefined;
             setPainelOperacional(painel);
             const sentidoPrivado = execucao.privadaConfirmada ? execucao.sentido : undefined;
             const confirmacao = sentidoPrivado ? 'OPERACIONAL' : 'MOTORISTA';
@@ -703,7 +709,7 @@ export default function Mapa() {
                 chaves: Array.from(visitadosRef.current)
             }, assinatura, pontos, painel, sentidoPrivado);
             const mudouSnapshot = revisou || assinatura !== assinaturaRef.current;
-            const mudou = mudouSnapshot || validas.size !== visitadosRef.current.size;
+            const mudou = mudouSnapshot || validas.size !== visitadosRef.current.size || [...validas].some(chave => !visitadosRef.current.has(chave));
             if (mudou) {
                 const recebidoEm = Date.now();
                 confirmandoParadaRef.current = true; setConfirmandoParada(true); reconciliando = true;
@@ -814,8 +820,8 @@ export default function Mapa() {
 
         const destinoVoltaManual =
             execucao.privadaConfirmada &&
-            execucao.sentido === 'VOLTA' &&
-            ponto.tipo === 'DESTINO';
+            ((execucao.sentido === 'VOLTA' && ponto.tipo === 'DESTINO') ||
+                (conclusoesOficiaisRef.current && ponto.tipo !== 'DESTINO' && ponto.passageiros.length > 0));
 
         confirmandoParadaRef.current = true;
         setConfirmandoParada(true); setFeedbackParada('');
@@ -840,11 +846,24 @@ export default function Mapa() {
             if (!onlineRef.current || (!destinoVoltaManual && !chegadaAtual(chegadaRef.current, chave, Date.now()))) {
                 throw new Error('A conexão ou a chegada mudou durante a consulta. Confira antes de concluir.');
             }
-            const chaves = [...visitadosRef.current, chave];
-            // Persistência bem-sucedida é necessária: cache de GPS v4 nunca é aceito como conclusão.
-            await AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
+            let chaves = [...visitadosRef.current, chave];
+            if (conclusoesOficiaisRef.current) {
+                const revisao = ordemRevisaoRef.current;
+                const resultado = await registrarConclusaoOficial(execucao.viagemId, revisao, chave, true);
+                if (!montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current ||
+                    revisao !== ordemRevisaoRef.current) return;
+                conferirPainelParadas(resultado.pontos, resultado.painel, execucao.viagemId, execucao.sentido);
+                if (assinaturaRoteiro(execucao, resultado.pontos) !== assinaturaRef.current)
+                    throw new Error('Roteiro mudou. Atualize antes de avançar.');
+                chaves = [...restaurarConclusoes(null, assinaturaRef.current, resultado.pontos, resultado.painel, sentidoPrivado)];
+                setPainelOperacional(resultado.painel);
+            }
+            // Em servidor atualizado, o cache é apenas uma cópia da confirmação oficial.
+            const gravacao = AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
                 confirmacao, assinatura: assinaturaRef.current, chaves, gravadoEm: Date.now(),
             }));
+            if (conclusoesOficiaisRef.current) await gravacao.catch(() => {});
+            else await gravacao;
             if (!montadoRef.current || execucao !== execucaoRef.current || paradasRef.current[0]?.chave !== chave) return;
             visitadosRef.current = new Set(chaves);
             direcoesRef.current?.abort();
@@ -901,6 +920,7 @@ export default function Mapa() {
             erroSnapshotRef.current = false;
             visitadosRef.current = new Set();
             assinaturaRef.current = '';
+            conclusoesOficiaisRef.current = false;
             ordemRevisaoRef.current = 0; ultimaRecuperacaoParadaRef.current = null; ultimoBloqueioDirecoesRef.current = null; setTrajetoIncompativel(false);
             setCoordenadasRota([]);
             coordenadasRotaRef.current = [];
@@ -1255,11 +1275,12 @@ export default function Mapa() {
             assinaturaRef.current = assinatura;
             if (!painelCarregado) throw new Error('Estado operacional indisponível.');
             ordemRevisaoRef.current = painelCarregado.ordemRevisao ?? 0;
+            conclusoesOficiaisRef.current = painelCarregado.paradasConcluidas !== undefined;
             sessaoDirecoesRef.current = obterSessaoDirecoes(execucao);
             setOrcamentoEsgotado(sessaoDirecoesRef.current.orcamentoEsgotado);
             visitadosRef.current = restaurarConclusoes(visitasSalvas, assinatura, rotaCarregada, painelCarregado,
                 execucao.privadaConfirmada ? execucao.sentido : undefined);
-            if (typeof (visitasSalvas as {assinatura?: unknown} | null)?.assinatura === 'string' &&
+            if (conclusoesOficiaisRef.current || typeof (visitasSalvas as {assinatura?: unknown} | null)?.assinatura === 'string' &&
                 (visitasSalvas as {assinatura:string}).assinatura.startsWith('[')) {
                 void AsyncStorage.setItem(chaveCacheRoteiro('visitadas', execucao), JSON.stringify({
                     confirmacao: execucao.privadaConfirmada ? 'OPERACIONAL' : 'MOTORISTA',
@@ -1694,9 +1715,11 @@ export default function Mapa() {
         execucaoRef.current?.sentido === 'VOLTA' &&
         proximoPonto?.tipo === 'DESTINO';
 
+    const paradaPrivadaResolvida = privada && conclusoesOficiaisRef.current && !!proximoPonto &&
+        proximoPonto.tipo !== 'DESTINO' && proximoPonto.passageiros.length > 0 && !impedimento;
     const podeConcluir =
         !!proximoPonto &&
-        (destinoVoltaManual || chegadaAtual(chegada, proximoPonto.chave, Date.now())) &&
+        (paradaPrivadaResolvida || destinoVoltaManual || chegadaAtual(chegada, proximoPonto.chave, Date.now())) &&
         !impedimento &&
         online;
 
@@ -1713,7 +1736,7 @@ export default function Mapa() {
                 onPress: () => void confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
             };
         }
-        if (podeConcluir && (!privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
+        if (podeConcluir && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
             return {
                 label: confirmandoParada ? 'Conferindo…' : 'Concluir parada',
                 disabled: !online || confirmandoParada || finalizando,
@@ -1903,7 +1926,7 @@ export default function Mapa() {
                                     <Text style={styles.paradaAviso}>{impedimento}</Text>}
 
                                 {((!privada && proximoPonto.passageiros.length > 0) || proximoPonto.tipo === 'DESTINO' ||
-                                    (!destinoIda && (!privada || !proximoPonto.passageiros.length))) && (
+                                    (!destinoIda && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length))) && (
                                     <View style={styles.paradaAcoes}>
                                         {((!privada && proximoPonto.passageiros.length > 0) || proximoPonto.tipo === 'DESTINO') &&
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={privada ? 'Configurações de passageiros' : 'Controle de embarque'}
@@ -1911,7 +1934,7 @@ export default function Mapa() {
                                                 <Ionicons name="settings-outline" size={18} color={theme.colors.map.text} />
                                                 <Text style={styles.paradaSecundarioTexto}>{privada ? 'Configurações' : 'Embarques'}</Text>
                                             </TouchableOpacity>}
-                                        {!destinoIda && (!privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
+                                        {!destinoIda && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Concluir parada"
                                                 accessibilityState={{ disabled: !podeConcluir || confirmandoParada, busy: confirmandoParada }}
                                                 disabled={!podeConcluir || confirmandoParada}
