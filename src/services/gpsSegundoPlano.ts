@@ -74,7 +74,9 @@ export function pararGpsSegundoPlano(tipo?: string, id?: string): Promise<void> 
 }
 export async function limparGpsDeOutraConta(uid: string | null) {
     if (Platform.OS !== 'android') return;
+    if ((auth.currentUser?.uid ?? null) !== uid) return;
     const atual = await lerSessao();
+    if ((auth.currentUser?.uid ?? null) !== uid) return;
     if (!uid || (atual && atual.uid !== uid) || (pedido && pedido.uid !== uid))
         await pararGpsSegundoPlano();
 }
