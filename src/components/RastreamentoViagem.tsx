@@ -23,7 +23,7 @@ export function RastreamentoViagem({tipo,id,motorista,onFinalizada,somenteEstado
     },[motorista,somenteEstado,tipo,id]);
     const {data,error}=useRemoteResource(finalizada?false:`gps:${tipo}:${id}`,async signal=>{const p=await consultarGps(tipo,id,signal);if(!signal.aborted&&p.estado==='FINALIZADA'){setFinalizada(true);setCompartilhar(false);if(motorista)void pararPublicacaoNativa(tipo,id).catch(()=>{});onFinalizada?.();}return p;},10000);
     useEffect(()=>{if(!focused||somenteEstado)return;const timer=setInterval(()=>setAgora(Date.now()),1000);return()=>clearInterval(timer);},[focused,somenteEstado]);
-    useCompartilhamentoGps(tipo, id, !somenteEstado && motorista && compartilhar && !finalizada, setErro);
+    useCompartilhamentoGps(tipo, id, focused && !somenteEstado && motorista && compartilhar && !finalizada, setErro);
     // O controle do motorista observa somente o encerramento oficial.
     // O mapa de navegação continua responsável pelo envio da localização.
     if(somenteEstado)return null;
