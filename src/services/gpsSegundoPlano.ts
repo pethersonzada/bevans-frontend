@@ -59,8 +59,8 @@ export function pararGpsSegundoPlano(tipo?: string, id?: string): Promise<void> 
     if (Platform.OS !== 'android') return Promise.resolve();
     const correspondente = (s: { tipo: string; id: string } | null | undefined) =>
         !tipo || (!!s && s.tipo === tipo && s.id === id);
-    if (!tipo || correspondente(sessao) || correspondente(pedido)) {
-        ++geracao;
+    if (!tipo || correspondente(sessao) || correspondente(pedido)) ++geracao;
+    if (!tipo || correspondente(sessao)) {
         suspenso = true; nativoAtivo = false;
         cancelarEnvio();
     }
