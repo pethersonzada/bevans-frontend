@@ -1,0 +1,38 @@
+name: Resolver expo-task-manager (temporário)
+on:
+  push:
+    branches: [fix/fase3-gps-segundo-plano]
+    paths: ['.github/workflows/preparar-gps-fase3.yml']
+permissions:
+  contents: read
+jobs:
+  lock:
+    if: github.repository == 'pethersonzada/bevans-frontend' && github.ref == 'refs/heads/fix/fase3-gps-segundo-plano'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Resolver versão oficial para o SDK instalado
+        run: |
+          npm ci --ignore-scripts --no-fund
+          versao=$(node -p "require('expo/bundledNativeModules.json')['expo-task-manager']")
+          test -n "$versao" && test "$versao" != undefined
+          npm install --package-lock-only --ignore-scripts --no-fund "expo-task-manager@$versao"
+          npm audit --audit-level=low
+      - name: Publicar somente manifesto e lockfile nesta branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Instala expo-task-manager compatível com SDK atual'
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/fix/fase3-gps-segundo-plano
