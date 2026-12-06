@@ -152,9 +152,11 @@ test('o controle da tela entrega e rastreia todos os fixes perfeitos a cada 650 
         assert.equal(fix.observadoEm, fix.recebidoEm);
         assert.equal(fix.motivo, 'ok');
         assert.equal(fix.estado, 'aceito');
-        if (i < 40) assert.ok(fix.movimentoAteProximoFixM > 0 && fix.movimentoAteProximoFixM < 13);
+        if (i === 0) assert.ok(fix.movimentoAteProximoFixM >= 0 && fix.movimentoAteProximoFixM < 13);
+        else if (i < 40) assert.ok(fix.movimentoAteProximoFixM > 0 && fix.movimentoAteProximoFixM < 13);
         else assert.equal(fix.movimentoAteProximoFixM, null);
     }
+    assert.ok(resultado.trace.reduce((total, fix) => total + (fix.movimentoAteProximoFixM ?? 0), 0) >= 250);
 });
 
 test('curva, rua perpendicular e retorno têm raio de 15 m e rumo contínuo a 10 m/s', () => {

@@ -9,6 +9,8 @@ const JANELA_RUMO_MS = 300;
 const LIMIAR_LACUNA_MS = INTERVALO_FIX_MS * 1.5;
 const SEMENTES = Object.freeze([...Array.from({ length: 28 }, (_, i) => i + 1), 37, 83]);
 const COM_VARIANTE = new Set(['paralela', 'perpendicular', 'retorno']);
+const CONTROLE_RETA = { sigma: 0, perda: 0, atraso: [0, 0] };
+const SEMENTE_TRACE = 19;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const giroAssinado = (a, b) => ((b - a + 540) % 360) - 180;
 const graus = (a, b) => Math.abs(giroAssinado(a, b));
@@ -26,11 +28,11 @@ function geometriaSimulada(pontos, trilha, consulta, em, variante) {
     return [origem, coordenada(vertice), destino];
 }
 
-function respostaDirecoes(pontos, trilha, consulta, em, variante) {
+function respostaDirecoes(pontos, coordenadas) {
     return Response.json({
         code: 'Ok',
         routes: [{
-            geometry: { type: 'LineString', coordinates: geometriaSimulada(pontos, trilha, consulta, em, variante) },
+            geometry: { type: 'LineString', coordinates: coordenadas },
             legs: [{ duration: 60, steps: [] }],
         }],
         waypoints: pontos.map(location => ({ location })),
@@ -54,9 +56,64 @@ function inspecionar(tela) {
     };
 }
 
-async function medirTrilha(trilha, variante = 'exata') {
+function medirFixes(recebidas, diagnosticos, quadros, capturarTrace) {
+    const rejeicoes = new Map();
+    let aceitos = 0, semDiagnostico = 0;
+    const trace = [];
+    let i = 0, distanciaPercorrida = 0;
+    for (const recebida of recebidas) {
+        const { observadoEm, recebidoEm } = recebida;
+        const motivo = diagnosticos.get(recebidoEm);
+        const estado = motivo === 'ok' ? 'aceito' : motivo ? 'rejeitado' : 'sem diagnóstico';
+        if (estado === 'aceito') aceitos++;
+        if (estado === 'rejeitado') rejeicoes.set(motivo, (rejeicoes.get(motivo) ?? 0) + 1);
+        if (estado === 'sem diagnóstico') semDiagnostico++;
+        if (!capturarTrace) continue;
+
+        // Soma a distância desenhada e usa os mesmos quadros de 30 Hz do restante da bancada.
+        const antes = distanciaPercorrida;
+        while (quadros[i + 1]?.tempo <= recebidoEm) {
+            const a = quadros[i++].posicao;
+            const b = quadros[i].posicao;
+            if (a && b) distanciaPercorrida += dist(a, b);
+        }
+        if (trace.length) trace.at(-1).movimentoAteProximoFixM = distanciaPercorrida - antes;
+        trace.push({ observadoEm, recebidoEm, estado, motivo: motivo ?? null, movimentoAteProximoFixM: null });
+    }
+    return {
+        fixesRecebidos: recebidas.length, fixesAceitos: aceitos, fixesSemDiagnostico: semDiagnostico,
+        motivosRejeicao: Object.fromEntries(rejeicoes), ...(capturarTrace ? { trace } : {}),
+    };
+}
+
+function distanciaDaRota(posicao, coordenadas) {
+    let menor = Infinity;
+    const vertices = coordenadas.map(([longitude, latitude]) => metros({ longitude, latitude }));
+    for (let i = 1; i < vertices.length; i++) {
+        const a = vertices[i - 1], b = vertices[i];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const comprimento2 = dx * dx + dy * dy;
+        const projecao = comprimento2 ? ((posicao.x - a.x) * dx + (posicao.y - a.y) * dy) / comprimento2 : 0;
+        const f = Math.max(0, Math.min(1, projecao));
+        menor = Math.min(menor, dist(posicao, { x: a.x + f * dx, y: a.y + f * dy }));
+    }
+    return menor;
+}
+
+function medirRotasAplicadas(rotas, quadros) {
+    return rotas.flatMap(({ aplicadaEm, coordenadas }, i) => {
+        const alvo = aplicadaEm + 3000;
+        const quadro = quadros.find(q => q.tempo >= alvo && q.tempo < alvo + 34);
+        const proxima = rotas[i + 1]?.aplicadaEm ?? Infinity;
+        if (!quadro?.posicao || quadro.tempo >= proxima) return [];
+        return [{ aplicadaEm, medidaEm: quadro.tempo, erroM: distanciaDaRota(quadro.posicao, coordenadas) }];
+    });
+}
+
+async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false } = {}) {
     const destino = trilha.rota.at(-1);
     const chamadas = [], confirmacoes = [], quadros = [], recebidas = [], fixes = [];
+    const diagnosticos = new Map(), respostas = new Map(), rotasAplicadas = [];
     let rejeitouSalto = false, ultimoFixAntesDoTunel = null;
     let tempo = 0;
     const h = harness({
@@ -67,7 +124,9 @@ async function medirTrilha(trilha, variante = 'exata') {
         mapboxHandler(pontos, consulta) {
             chamadas.push(tempo);
             assert.equal(pontos.length, 2);
-            return respostaDirecoes(pontos, trilha, consulta, tempo, variante);
+            const coordenadas = geometriaSimulada(pontos, trilha, consulta, tempo, variante);
+            respostas.set(tempo, { consulta, coordenadas });
+            return respostaDirecoes(pontos, coordenadas);
         },
     });
     const inicio = h.tempo();
@@ -101,7 +160,15 @@ async function medirTrilha(trilha, variante = 'exata') {
             const eventos = h.gps().diagnosticosGps;
             for (const evento of eventos.slice(lidos)) {
                 if (evento[0] === 'desvio') confirmacoes.push({ tempo, motivo: evento[2] });
+                if (evento[0] === 'directions' && evento[2] === undefined) {
+                    const resposta = respostas.get(tempo - evento[1]);
+                    if (resposta?.consulta > 1) rotasAplicadas.push({ aplicadaEm: tempo, coordenadas: resposta.coordenadas });
+                }
                 if (tempo === trilha.saltoEm && evento[0] === 'amostra' && evento[2] === 'salto') rejeitouSalto = true;
+                if (evento[0] === 'amostra' && evento[3] === 'assinatura' &&
+                    proximaAmostra?.recebidoEm === tempo && tempo - evento[1] === proximaAmostra.observadoEm) {
+                    diagnosticos.set(tempo, evento[2]);
+                }
                 if (evento[0] === 'amostra' && evento[2] === 'ok') {
                     const observadoEm = tempo - evento[1];
                     fixes.push({ observadoEm, recebidoEm: tempo });
@@ -112,7 +179,12 @@ async function medirTrilha(trilha, variante = 'exata') {
         }
         assert.ok(quadros.some(q => q.temRota && q.posicao), 'A trilha precisa medir uma geometria aplicada.');
         assert.ok(chamadas.length > 0, 'A trilha precisa registrar a consulta inicial.');
-        return resumir(trilha, variante, quadros, recebidas, fixes, chamadas, confirmacoes, rejeitouSalto, ultimoFixAntesDoTunel);
+        const rotasMedidas = medirRotasAplicadas(rotasAplicadas, quadros);
+        return {
+            ...resumir(trilha, variante, quadros, recebidas, fixes, chamadas, confirmacoes, rejeitouSalto, ultimoFixAntesDoTunel),
+            ...medirFixes(recebidas, diagnosticos, quadros, capturarTrace),
+            rotasMedidas, erroNovaRotaM: rotasMedidas.length ? Math.max(...rotasMedidas.map(r => r.erroM)) : null,
+        };
     } finally {
         h.unmount();
     }
@@ -158,6 +230,7 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
     const medidos = primeiro < 0 ? [] : quadros.slice(primeiro + 1);
     let maiorSalto = { real: 0, esperado: 0 }, maiorExcesso = 0, derivaParado = null;
     let buracosNormais = 0, buracosPerda = 0, congelamentoMs = 0, congelamentoAtual = 0;
+    let jaSeMoveu = false, congelamentoAposPartidaMs = 0;
     let tempoNormalParadoMs = 0, tempoPerdaParadoMs = 0, teleportes = 0, alcances = 0;
     let janelaAlcanceAte = -Infinity, ultimaRecebida = -Infinity, iRecebida = 0, iFix = 0;
     for (let i = 1; i < medidos.length; i++) {
@@ -196,8 +269,10 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
             }
             congelamentoAtual += dt;
             congelamentoMs = Math.max(congelamentoMs, congelamentoAtual);
+            if (jaSeMoveu) congelamentoAposPartidaMs = Math.max(congelamentoAposPartidaMs, congelamentoAtual);
         } else {
             congelamentoAtual = 0;
+            if (real > 0.01) jaSeMoveu = true;
         }
         if (trilha.parada && b.tempo >= trilha.parada[0] && b.tempo < trilha.parada[1] && b.posicao) {
             derivaParado = Math.max(derivaParado ?? 0, dist(trilha.fisicaEm(b.tempo), b.posicao));
@@ -207,7 +282,7 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
         quadros: medidos.length, maiorSalto, maiorExcesso, excessoSigma: trilha.sigma > 0 ? maiorExcesso / trilha.sigma : null,
         buracosNormais, buracosPerda, buracosNormaisPorFix: recebidas.length ? buracosNormais / recebidas.length : null,
         buracosPerdaPorFix: recebidas.length ? buracosPerda / recebidas.length : null,
-        tempoNormalParadoMs, tempoPerdaParadoMs, congelamentoMs, teleportes, alcances, derivaParado,
+        tempoNormalParadoMs, tempoPerdaParadoMs, congelamentoMs, congelamentoAposPartidaMs, teleportes, alcances, derivaParado,
         ...medirRumo(trilha, medidos),
     };
 }
@@ -251,7 +326,7 @@ function estatistica(valores) {
 function resumirBancada(resultados) {
     const metricas = ['excessoSigma', 'buracosNormaisPorFix', 'buracosPerdaPorFix', 'congelamentoMs',
         'maxRumo', 'maxRumoReta', 'maxRumoDiagnostico', 'confirmacaoMs', 'pedidoMs', 'avisoMs', 'chamadasEvento',
-        'maxErroSalto', 'teleportes', 'alcances', 'derivaParado', 'inversoesLentas',
+        'maxErroSalto', 'erroNovaRotaM', 'teleportes', 'alcances', 'derivaParado', 'inversoesLentas',
         'tempoNormalParadoMs', 'tempoPerdaParadoMs', 'avisoTunelMs'];
     const grupos = new Map();
     for (const r of resultados) {
@@ -272,7 +347,7 @@ async function bancada(sementes = SEMENTES) {
         for (const semente of sementes) {
             const trilha = gerarTrilha(id, { semente });
             for (const variante of COM_VARIANTE.has(id) ? ['exata', 'imperfeita'] : ['exata']) {
-                resultados.push(await medirTrilha(trilha, variante));
+                resultados.push(await medirTrilha(trilha, variante, { capturarTrace: id === 'reta' && semente === SEMENTE_TRACE }));
             }
         }
     }
@@ -281,9 +356,11 @@ async function bancada(sementes = SEMENTES) {
 
 if (require.main === module) {
     const inicio = performance.now();
-    bancada().then(resultados => {
+    bancada().then(async resultados => {
+        const controle = await medirTrilha(gerarTrilha('reta', CONTROLE_RETA), 'exata', { capturarTrace: true });
+        const trace = resultados.find(r => r.trace)?.trace;
         const saida = process.argv.includes('--resumo') ? resumirBancada(resultados) : resultados;
-        process.stdout.write(JSON.stringify({ duracaoMs: Math.round(performance.now() - inicio), resultados: saida }, null, 2) + '\n');
+        process.stdout.write(JSON.stringify({ duracaoMs: Math.round(performance.now() - inicio), controle, trace, resultados: saida }, null, 2) + '\n');
     }).catch(erro => {
         process.stderr.write(String(erro.stack ?? erro) + '\n');
         process.exitCode = 1;

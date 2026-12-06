@@ -35,12 +35,30 @@ function normal(random) {
 }
 
 const reta = (t, velocidade = 10) => movimento(t * velocidade, 0, velocidade, 0);
-const depoisDeVirar = t => t < 8 ? reta(t) : movimento(80, (t - 8) * 10, 0, 10);
+const INICIO_CURVA_S = 8;
+const RAIO_CURVA_M = 15;
+const VELOCIDADE_CURVA_M_S = 10;
+
+function depoisDeVirar(t, amplitude) {
+    if (t < INICIO_CURVA_S) return reta(t);
+    const distancia = (t - INICIO_CURVA_S) * VELOCIDADE_CURVA_M_S;
+    const angulo = Math.min(amplitude, distancia / RAIO_CURVA_M);
+    const restante = Math.max(0, distancia - amplitude * RAIO_CURVA_M);
+    const x = 80 + RAIO_CURVA_M * Math.sin(angulo) + restante * Math.cos(angulo);
+    const y = RAIO_CURVA_M * (1 - Math.cos(angulo)) + restante * Math.sin(angulo);
+    return movimento(x, y, VELOCIDADE_CURVA_M_S * Math.cos(angulo), VELOCIDADE_CURVA_M_S * Math.sin(angulo));
+}
+
+const curva90 = t => depoisDeVirar(t, Math.PI / 2);
+const arcoPlanejado = Array.from({ length: 10 }, (_, i) => {
+    const { x, y } = curva90(INICIO_CURVA_S + i * Math.PI / 18 * RAIO_CURVA_M / VELOCIDADE_CURVA_M_S);
+    return [x, y];
+});
 const PERFIS = {
     reta: { nome: 'Reta a 10 m/s', duracao: 26, sigma: 3, trajeto: t => reta(t) },
     curva: {
-        nome: 'Curva de 90° prevista', duracao: 28, sigma: 3.5, trajeto: depoisDeVirar,
-        rota: [[80, 0], [80, 500]],
+        nome: 'Curva de 90° prevista', duracao: 28, sigma: 3.5, trajeto: curva90,
+        rota: [...arcoPlanejado, [80 + RAIO_CURVA_M, 500]],
     },
     paralela: {
         nome: 'Rua paralela a 20 m', duracao: 33, sigma: 3.5, evento: 8,
@@ -50,16 +68,10 @@ const PERFIS = {
             return movimento(80 + vx * transicao + 10 * Math.max(0, t - 12), 5 * transicao, t < 12 ? vx : 10, t < 12 ? 5 : 0);
         },
     },
-    perpendicular: { nome: 'Rua perpendicular', duracao: 32, sigma: 4, evento: 8, trajeto: depoisDeVirar },
+    perpendicular: { nome: 'Rua perpendicular', duracao: 32, sigma: 4, evento: INICIO_CURVA_S, trajeto: curva90 },
     retorno: {
-        nome: 'Retorno em U', duracao: 32, sigma: 3.5, evento: 8,
-        trajeto(t) {
-            if (t < 8) return reta(t);
-            const raio = 6, fim = Math.PI * raio / 10;
-            const angulo = Math.min(Math.PI, (t - 8) * 10 / raio);
-            return movimento(80 + raio * Math.sin(angulo) - 10 * Math.max(0, t - 8 - fim),
-                raio * (1 - Math.cos(angulo)), 10 * Math.cos(angulo), 10 * Math.sin(angulo));
-        },
+        nome: 'Retorno em U', duracao: 32, sigma: 3.5, evento: INICIO_CURVA_S,
+        trajeto: t => depoisDeVirar(t, Math.PI),
     },
     semaforo: {
         nome: 'Semáforo parado por 30 s', duracao: 46, sigma: 4, parada: [8, 38],
@@ -103,7 +115,7 @@ function gerarTrilha(id, { semente = 19, perda = 0.06, sigma, atraso = [45, 254]
         amostras.push({
             observadoEm, recebidoEm, salto: primeiroSalto,
             coordenada: ponto(verdade.x + ruidoX + deriva, verdade.y + ruidoY + (primeiroSalto ? 80 : 0)),
-            precisao: ruim ? 60 + 40 * random() : 7 + Math.abs(normal(random)) * 2,
+            precisao: ruim ? 60 + 40 * random() : desvioPadrao === 0 ? 7 : 7 + Math.abs(normal(random)) * 2,
             velocidade: desvioPadrao === 0 ? verdade.velocidade
                 : parado ? random() * 0.75 : Math.max(0, verdade.velocidade + normal(random) * 0.4),
             rumo: desvioPadrao === 0 ? verdade.rumo
