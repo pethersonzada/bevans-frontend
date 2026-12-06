@@ -1436,7 +1436,10 @@ export default function Mapa() {
         try {
             const { coordenadas, manobras, indicesWaypoints, duracoes } = await buscarDirecoes(
                 pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
-                    alternativaRef.current===chaveAlternativa?'PADRAO':'RAIO'), apiFetch, controller.signal,
+                    alternativaRef.current===chaveAlternativa?'PADRAO':'RAIO',
+                    { latitude: origem.ponto.latitude, longitude: origem.ponto.longitude, accuracy: origem.precisao,
+                        heading: rumo ?? null, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() }),
+                    apiFetch, controller.signal,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
                     { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
                         consultasDirecoes: execucao === execucaoRef.current ? sessao.consultas : undefined }),

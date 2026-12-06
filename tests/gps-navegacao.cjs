@@ -138,7 +138,9 @@ test('Gateway envia somente índices oficiais e interpreta duração das pernas'
     const service=mockDirections();const pedido=service.pedidoGateway(42,3,[1,2],'RAIO');
     const r=await service.buscarDirecoes(pedido,async(url,opts)=>{
         assert.equal(url,'/viagens/42/directions');
-        assert.deepEqual(JSON.parse(opts.body),{revisao:3,inicio:1,fim:2,tentativa:'RAIO'});
+        const {requestId,...corpo}=JSON.parse(opts.body);
+        assert.match(requestId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        assert.deepEqual(corpo,{revisao:3,inicio:1,fim:2,tentativa:'RAIO'});
         return envelope(3,viaSimples([coords(0,0),coords(100,0),coords(200,0)]));
     },new AbortController().signal);
     assert.equal(r.duracoes.length,2);
