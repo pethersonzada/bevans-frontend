@@ -35,7 +35,10 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             assert.equal(options.headers.get('Authorization'),'Bearer token-teste');
             const pedido=JSON.parse(options.body);
             assert.equal(url,`https://api.test/viagens/${viagemId}/directions`);
-            assert.deepEqual(Object.keys(pedido).sort(),['fim','inicio','revisao','tentativa']);
+            assert.deepEqual(Object.keys(pedido).sort(),['fim','inicio','origem','requestId','revisao','tentativa']);
+            assert.match(pedido.requestId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+            assert.deepEqual(Object.keys(pedido.origem).sort(),['accuracy','heading','latitude','longitude','observadoEm','speed']);
+            assert.ok(Number.isFinite(Date.parse(pedido.origem.observadoEm)));
             const coords=[ [ultimoPonto.longitude,ultimoPonto.latitude], ...dados.slice(pedido.inicio,pedido.fim+1).map(p=>[p.longitude,p.latitude]) ];
             direcoes.push(coords);
             let resposta;
