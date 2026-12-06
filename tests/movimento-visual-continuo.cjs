@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { medirTrilha } = require('./helpers/medir-trilhas-gps.cjs');
+const { medirTrilha, SEMENTES, estatistica } = require('./helpers/medir-trilhas-gps.cjs');
 const { gerarTrilha } = require('./helpers/trilhas-gps.cjs');
 
 function medirSemente(cenario, semente) {
@@ -45,4 +45,56 @@ test('retomada do túnel não produz salto maior que 12 m no primeiro segundo', 
 test('posição continua avançando após o aviso de GPS sem sinal no túnel', async () => {
     const avanco = (await tunel()).avancoComAvisoTunelM;
     assert.ok(Number.isFinite(avanco) && avanco > 1, `Avanço durante o aviso: ${avanco} m. Esperado: acima de 1 m.`);
+});
+
+const porCenario = new Map();
+async function medirTrinta(cenario) {
+    if (!porCenario.has(cenario)) {
+        const resultados = [];
+        for (const semente of SEMENTES) resultados.push(await medirTrilha(gerarTrilha(cenario, { semente })));
+        porCenario.set(cenario, resultados);
+    }
+    return porCenario.get(cenario);
+}
+
+function noMaximoP95(resultados, campo, limite, unidade) {
+    const s = estatistica(resultados.map(campo));
+    assert.equal(s.n, 30, 'A meta exige 30 resultados válidos.');
+    noMaximo(s.p95, limite, unidade);
+}
+
+for (const cenario of ['reta', 'tunel']) {
+    for (const [nome, campo, limite, unidade] of [
+        ['salto', r => r.maiorSalto.real, 3, 'm'],
+        ['congelamento com fixes chegando', r => r.congelamentoNormalMs, 150, 'ms'],
+        ['quadros parados por fix', r => r.buracosNormaisPorFix, 1, 'quadros por fix'],
+        ['excesso por quadro', r => r.maiorExcesso, 1, 'm'],
+        ...(cenario === 'tunel' ? [['salto na retomada', r => r.saltoNaRetomadaM, 12, 'm']] : []),
+    ]) {
+        test(`${cenario}: p95 de ${nome} em 30 sementes`, async () => {
+            noMaximoP95(await medirTrinta(cenario), campo, limite, unidade);
+        });
+    }
+}
+
+for (const [cenario, limite] of [['reta', 8], ['alta', 12], ['curva', 15], ['retorno', 15]]) {
+    test(`${cenario}: p95 do erro de posição visual em 30 sementes`, async () => {
+        noMaximoP95(await medirTrinta(cenario), r => r.erroPosicaoM, limite, 'm');
+    });
+}
+
+test('semáforo limita deriva e velocidade após o primeiro fix de parada', async () => {
+    const r = await medirTrilha(gerarTrilha('semaforo'));
+    noMaximo(r.movimentoParado?.derivaM, 4, 'm');
+    noMaximo(r.movimentoParado?.maiorVelocidade, 2, 'm/s');
+});
+
+test('túnel prolongado limita a seis segundos de distância e para em até dez segundos', async () => {
+    const trilha = gerarTrilha('tunel', { semente: 37, perda: 0 });
+    trilha.amostras = trilha.amostras.filter(a => a.observadoEm < trilha.perdaProgramada[0]);
+    trilha.perdaProgramada[1] = trilha.duracaoMs;
+    const r = (await medirTrilha(trilha)).extrapolacao;
+    assert.ok(r?.velocidadeUltimoFix > 0, 'A última leitura precisa registrar movimento.');
+    noMaximo(r.imovelAposMs, 10_000, 'ms');
+    noMaximo(r.distanciaM, 6 * r.velocidadeUltimoFix, 'm');
 });
