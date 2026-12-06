@@ -75,10 +75,11 @@ const PERFIS = {
     impreciso: { nome: 'Precisão de 60 a 100 m', duracao: 30, sigma: 6, impreciso: 8, trajeto: t => reta(t) },
 };
 
-function gerarTrilha(id, { semente = 19, perda = 0.06 } = {}) {
+function gerarTrilha(id, { semente = 19, perda = 0.06, sigma, atraso = [45, 254] } = {}) {
     const perfil = PERFIS[id];
     if (!perfil) throw new RangeError('Cenário de GPS desconhecido.');
     const random = aleatorio(semente);
+    const desvioPadrao = sigma ?? perfil.sigma;
     const amostras = [];
     const perdaProgramada = perfil.tunel?.map(t => t * 1000);
     let ruidoX = 0, ruidoY = 0, amostrasPerdidas = 0, saltoEm = null;
@@ -92,23 +93,25 @@ function gerarTrilha(id, { semente = 19, perda = 0.06 } = {}) {
             continue;
         }
         // Ruído parcialmente correlacionado e uma deriva lenta extra enquanto o veículo está parado.
-        ruidoX = 0.35 * ruidoX + Math.sqrt(1 - 0.35 ** 2) * perfil.sigma * normal(random);
-        ruidoY = 0.35 * ruidoY + Math.sqrt(1 - 0.35 ** 2) * perfil.sigma * normal(random);
+        ruidoX = 0.35 * ruidoX + Math.sqrt(1 - 0.35 ** 2) * desvioPadrao * normal(random);
+        ruidoY = 0.35 * ruidoY + Math.sqrt(1 - 0.35 ** 2) * desvioPadrao * normal(random);
         const parado = verdade.velocidade < 1;
-        const deriva = parado ? 3 * Math.sin((t - perfil.parada[0]) / 9) : 0;
+        const deriva = parado ? 3 * (desvioPadrao / perfil.sigma) * Math.sin((t - perfil.parada[0]) / 9) : 0;
         const ruim = perfil.impreciso !== undefined && t >= perfil.impreciso;
-        const recebidoEm = observadoEm + 45 + Math.floor(210 * random());
+        const recebidoEm = observadoEm + atraso[0] + Math.floor((atraso[1] - atraso[0] + 1) * random());
         if (primeiroSalto) saltoEm = recebidoEm;
         amostras.push({
             observadoEm, recebidoEm, salto: primeiroSalto,
             coordenada: ponto(verdade.x + ruidoX + deriva, verdade.y + ruidoY + (primeiroSalto ? 80 : 0)),
             precisao: ruim ? 60 + 40 * random() : 7 + Math.abs(normal(random)) * 2,
-            velocidade: parado ? random() * 0.75 : Math.max(0, verdade.velocidade + normal(random) * 0.4),
-            rumo: parado ? random() * 360 : (verdade.rumo + 360 + 3 * normal(random)) % 360,
+            velocidade: desvioPadrao === 0 ? verdade.velocidade
+                : parado ? random() * 0.75 : Math.max(0, verdade.velocidade + normal(random) * 0.4),
+            rumo: desvioPadrao === 0 ? verdade.rumo
+                : parado ? random() * 360 : (verdade.rumo + 360 + 3 * normal(random)) % 360,
         });
     }
     return {
-        id, nome: perfil.nome, amostras, amostrasPerdidas, saltoEm, perdaProgramada,
+        id, nome: perfil.nome, semente, sigma: desvioPadrao, amostras, amostrasPerdidas, saltoEm, perdaProgramada,
         duracaoMs: perfil.duracao * 1000, eventoMs: perfil.evento == null ? null : perfil.evento * 1000,
         parada: perfil.parada?.map(t => t * 1000),
         rota: (perfil.rota ?? [[600, 0]]).map(([x, y]) => ponto(x, y)),
