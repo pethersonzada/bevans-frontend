@@ -96,7 +96,7 @@ function temMencao(dados) {
   return false;
 }
 
-test('imagens do repositório não contêm menções proibidas nos metadados', () => {
+test('imagens do repositório não contêm metadados proibidos', () => {
   const ocorrencias = [];
   for (const caminho of imagens(raiz)) {
     const imagem = readFileSync(caminho);
@@ -105,9 +105,9 @@ test('imagens do repositório não contêm menções proibidas nos metadados', (
     const metadados = png ? metadadosPng(imagem) : metadadosJpeg(imagem);
     const tipos = new Set();
     for (const [tipo, dados] of metadados) {
-      if (temMencao(dados)) tipos.add(tipo);
+      if (tipo === 'caBX' || temMencao(dados)) tipos.add(tipo);
     }
     for (const tipo of tipos) ocorrencias.push(relative(raiz, caminho) + ' [' + tipo + ']');
   }
-  assert.deepEqual(ocorrencias.sort(), [], 'Imagens com menção proibida nos metadados');
+  assert.deepEqual(ocorrencias.sort(), [], 'Imagens com metadados proibidos');
 });
