@@ -1028,7 +1028,7 @@ export default function Mapa() {
                 animarParaNovaPosicao(visual.ponto, null, null, {
                     ponto: visual.ponto, instante: loc.timestamp, velocidade: null, rumoSensor: null,
                     precisao: loc.coords.accuracy ?? Infinity,
-                });
+                }, true);
                 expirarMarcador(loc.timestamp, agora);
                 return 'visual';
             }
