@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { medirTrilha, SEMENTES, estatistica } = require('./helpers/medir-trilhas-gps.cjs');
-const { gerarTrilha } = require('./helpers/trilhas-gps.cjs');
+const { gerarTrilha, metros, ponto } = require('./helpers/trilhas-gps.cjs');
+const { flush, harness, nodes } = require('./helpers/mapa.cjs');
+const { ponto: pontoRoteiro } = require('./helpers/roteiro.cjs');
 
 function medirSemente(cenario, semente) {
     let medicao;
@@ -97,4 +99,44 @@ test('túnel prolongado limita a seis segundos de distância e para em até dez 
     assert.ok(r?.velocidadeUltimoFix > 0, 'A última leitura precisa registrar movimento.');
     noMaximo(r.imovelAposMs, 10_000, 'ms');
     noMaximo(r.distanciaM, 6 * r.velocidadeUltimoFix, 'm');
+});
+
+test('extrapolação para no background e retoma sem salto maior que 3 m', async () => {
+    const origem = ponto(0, 0), destino = ponto(600, 0);
+    const h = harness({ primeiraAmostra: false, dados: [
+        pontoRoteiro('ORIGEM', 'Origem sintética', origem.latitude, origem.longitude),
+        pontoRoteiro('DESTINO', 'Destino sintético', destino.latitude, destino.longitude),
+    ] });
+    const posicao = () => {
+        const fonte = nodes(h.render()).find(n => n.props.id === 'navegacaoVisualSource');
+        const [longitude, latitude] = fonte.props.shape.features.find(f => f.geometry.type === 'Point').geometry.coordinates;
+        return metros({ longitude, latitude });
+    };
+    const entregar = x => h.tick(ponto(x, 0), { speed: 10, heading: 90, advance: 0 });
+    const quadro = ms => { h.advance(ms); h.frame(0); return posicao(); };
+    try {
+        h.render(); await flush(); h.render();
+        entregar(0); await flush();
+        for (let i = 0; i < 20; i++) quadro(33);
+        entregar(6.6);
+        for (let i = 0; i < 4; i++) quadro(33);
+        const antes = posicao();
+        h.appState('background');
+        for (let restante = 5000; restante > 0;) {
+            const dt = Math.min(33, restante);
+            assert.deepEqual(quadro(dt), antes, 'O marcador não deve se mover em background.');
+            restante -= dt;
+        }
+        h.appState('active'); await flush();
+        entregar(58);
+        let anterior = antes;
+        for (let i = 0; i < 30; i++) {
+            const atual = quadro(33);
+            noMaximo(Math.hypot(atual.x - anterior.x, atual.y - anterior.y), 3, 'm');
+            anterior = atual;
+        }
+        assert.ok(anterior.x > antes.x);
+    } finally {
+        h.unmount();
+    }
 });
