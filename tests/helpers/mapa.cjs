@@ -227,7 +227,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },
         confirmar: (alunoId, estado) => operacoes.alterarEstadoOperacional('VIAGEM', String(viagemId), official.registros.find(r => r.alunoId === alunoId), true, estado),
         setViagemId: id => { statusViagemId = id; }, setOnline: value => network({ isConnected: value, isInternetReachable: value }),
-        advance: avancarRelogio, blur: () => focusCleanup?.(), focus: () => { focusCleanup = focusTask(); },
+        advance: avancarRelogio, tempo: () => now, blur: () => focusCleanup?.(), focus: () => { focusCleanup = focusTask(); },
         concluir: async p => { tick(p); tick(p); const botao = botaoConclusao(); assert.ok(botao); assert.equal(botao.props.disabled, false); await botao.props.onPress(); await flush(); const fechar = nodes(render()).find(n => n.props.accessibilityLabel === 'Fechar detalhes'); fechar?.props.onPress(); return render(); },
         unmount: () => { focusCleanup?.(); cleanups.forEach(fn => fn?.()); },
     };
