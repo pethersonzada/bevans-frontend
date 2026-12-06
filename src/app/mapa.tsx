@@ -42,7 +42,7 @@ import {
 } from '../services/geometriaNavegacao';
 import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
-import { adicionarHistorico, criarHistereseVisual, duracaoVisual, interpolarQuadro, INTERVALO_QUADRO_MS, type HistoricoFisico } from '../services/movimentoVisual';
+import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarSnapshotOperacional, registrarConclusaoOficial } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
@@ -292,6 +292,8 @@ export default function Mapa() {
     const appAtivoRef = useRef(true);
 
     const animFrameRef = useRef<number | null>(null);
+    const movimentoVisualRef = useRef<ReturnType<typeof criarMovimentoVisual> | null>(null);
+    const movimentoVisual = movimentoVisualRef.current ??= criarMovimentoVisual();
 
     const controladoresAtivosRef = useRef<Set<AbortController>>(
         new Set()
@@ -503,46 +505,28 @@ export default function Mapa() {
     function cancelarAnimacaoVisual() {
         if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
+        movimentoVisual.parar();
     }
 
     function animarParaNovaPosicao(posicao: LatLng, projecao: Projecao | null, rumo: number | null,
-        instanteAmostra: number, intervalo: number, suavizarGps = false) {
-        cancelarAnimacaoVisual();
+        leitura: Pick<AmostraValidada, 'ponto' | 'instante' | 'velocidade' | 'rumoSensor' | 'precisao'>, leituraIsolada = false) {
         const anterior = quadroVisualRef.current;
         const medidas = medidasRotaRef.current;
         const alvo = projecao && medidas ? quadroNaRota(medidas, metrosProjetados(medidas, projecao), rumo) :
             { posicao, heading: rumo, progresso: null };
-        const inicio = Date.now();
-        const finalizar = () => {
-            publicarQuadro(alvo, !anterior);
-            medirNavegacao('apresentacao', Date.now() - instanteAmostra);
-        };
-        const duracao = duracaoVisual(intervalo);
-        // Saia da linha imediatamente quando a posição não sustentar o encaixe.
-        // Entre dois fixes próximos fora da linha, interpole apenas o movimento observado.
-        const juntosNaRota = anterior?.progresso && alvo.progresso &&
-            anterior.progresso.medidas === medidas && alvo.progresso.medidas === medidas;
-        const fixesProximos = suavizarGps && anterior && !anterior.progresso && !alvo.progresso &&
-            distanciaMetros(anterior.posicao, alvo.posicao) < 24;
-        if (!anterior || (!juntosNaRota && !fixesProximos) || duracao < 100 ||
-            inicio - instanteAmostra > 500 - duracao) {
-            finalizar();
-            return;
-        }
-        let ultimoQuadro = inicio;
+        const limite = medidas?.acumuladas[paradasRef.current[0]?.indiceRota ?? -1] ?? Infinity;
+        const agora = Date.now();
+        const atualizado = movimentoVisual.receber(anterior, alvo, leitura, agora, medidas, limite, leituraIsolada);
+        if (atualizado.quadro) publicarQuadro(atualizado.quadro, !anterior);
+        medirNavegacao('apresentacao', agora - leitura.instante);
+        if (!atualizado.ativo || animFrameRef.current !== null) return;
         const passo = () => {
-            if (!montadoRef.current || !appAtivoRef.current || medidasRotaRef.current !== medidas) return;
-            const agora = Date.now(), fracao = Math.max(0, Math.min(1, (agora - inicio) / duracao));
-            if (fracao === 1) {
-                animFrameRef.current = null;
-                finalizar();
-                return;
-            }
-            if (agora - ultimoQuadro >= INTERVALO_QUADRO_MS) {
-                ultimoQuadro = agora;
-                publicarQuadro(interpolarQuadro(anterior,alvo,fracao));
-            }
-            animFrameRef.current = requestAnimationFrame(passo);
+            animFrameRef.current = null;
+            if (!montadoRef.current) return;
+            const proximo = movimentoVisual.avancar(Date.now(), medidasRotaRef.current);
+            if (!proximo) return;
+            publicarQuadro(proximo.quadro);
+            if (proximo.ativo) animFrameRef.current = requestAnimationFrame(passo);
         };
         animFrameRef.current = requestAnimationFrame(passo);
     }
@@ -560,7 +544,6 @@ export default function Mapa() {
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
         setCoordenadasRota(coordenadas);
         coordenadasRotaRef.current = coordenadas;
-        cancelarAnimacaoVisual();
         medidasRotaRef.current = medirRota(coordenadas);
         histereseVisualRef.current.reset();
         progressoLinhaRef.current = null;
@@ -991,8 +974,6 @@ export default function Mapa() {
         }
 
         function perderSinal() {
-            motor.perderSinal();
-            histereseVisualRef.current.reset();
             historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
@@ -1002,14 +983,7 @@ export default function Mapa() {
             setEstadoGps('buscando');
             setOrientacaoEstimada(false);
             setMotivoOrientacao('sem-geometria');
-            if (quadroVisualRef.current) {
-                cancelarAnimacaoVisual();
-                setQualidadeVisual('ultima');
-                const gps=ultimoGpsCameraRef.current;
-                const ultimaPosicao = { posicao:gps?{longitude:gps.coordenada[0],latitude:gps.coordenada[1]}:quadroVisualRef.current.posicao, heading: null, progresso: null };
-                quadroVisualRef.current = ultimaPosicao;
-                setQuadroVisual(ultimaPosicao);
-            }
+            if (quadroVisualRef.current) setQualidadeVisual('ultima');
             // Ao perder o fix operacional, preserve o centro físico; nunca use origem ou cache.
             if(ultimoGpsCameraRef.current&&modoCameraRef.current==='ACOMPANHAMENTO'&&ultimoQuadroCameraRef.current)
                 seguirCamera(ultimoQuadroCameraRef.current,false,false);
@@ -1051,7 +1025,10 @@ export default function Mapa() {
                 setQualidadeVisual(visual.limite === 'futura' ? 'horario' :
                     fonte === 'cache' || idade >= GPS_EXPIRA_MS ? 'ultima' : 'imprecisa');
                 setEstadoGps('degradado');
-                animarParaNovaPosicao(visual.ponto, null, null, loc.timestamp, 0);
+                animarParaNovaPosicao(visual.ponto, null, null, {
+                    ponto: visual.ponto, instante: loc.timestamp, velocidade: null, rumoSensor: null,
+                    precisao: loc.coords.accuracy ?? Infinity,
+                });
                 expirarMarcador(loc.timestamp, agora);
                 return 'visual';
             }
@@ -1062,7 +1039,7 @@ export default function Mapa() {
                 medirNavegacao('amostra', idade, resultado, fonte);
                 return 'rejeitada';
             }
-            const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde, intervaloMs,
+            const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde,
                 orientacao, motivoOrientacao, distanciaLateral, anguloComVia } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
@@ -1074,6 +1051,7 @@ export default function Mapa() {
             medirNavegacao('amostra', idade, 'ok', fonte);
             expirarMarcador(amostra.instante, agora);
             setQualidadeVisual(estado === 'degradado' || orientacao?.aproximada ? 'imprecisa' : 'atual');
+            const leituraIsolada = fonte === 'leitura-atual' && !ultimaValidadaRef.current;
             ultimaValidadaRef.current = amostra;
             registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
@@ -1094,8 +1072,8 @@ export default function Mapa() {
             }
             const naTrajetoria = estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral';
             animarParaNovaPosicao(naTrajetoria ? pontoFiltrado : amostra.ponto,
-                histereseVisualRef.current.avaliar(!!projecao,naTrajetoria)?projecao:null, movimento.rumo, amostra.instante, intervaloMs,
-                movimento.emMovimento && estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral');
+                histereseVisualRef.current.avaliar(!!projecao, naTrajetoria) ? projecao : null,
+                movimento.rumo, { ...amostra, velocidade: movimento.velocidade }, leituraIsolada);
 
             if (medidas && orientacao && parada) {
                 const metros = orientacao.metros;
@@ -1154,6 +1132,8 @@ export default function Mapa() {
                     clearTimeout(timerSinal);
                     clearTimeout(timerVisual);
                     perderSinal();
+                    cancelarAnimacaoVisual();
+                    motor.perderSinal();
                     quadroVisualRef.current = null;
                     instanteVisual = -Infinity;
                     setQuadroVisual(null);
@@ -1165,7 +1145,12 @@ export default function Mapa() {
             aoFalharProvedor: fonte => medirNavegacao('amostra', NaN, 'erro', fonte),
             aoMudarVisibilidade: visivel => {
                 appAtivoRef.current = visivel;
-                if (visivel) { tentarGpsNativo(); return; }
+                if (visivel) {
+                    movimentoVisual.retomar();
+                    tentarGpsNativo();
+                    return;
+                }
+                movimentoVisual.suspender();
                 clearTimeout(timerSinal);
                 perderSinal();
                 publisher.cancel();

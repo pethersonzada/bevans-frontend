@@ -385,7 +385,7 @@ test('silêncio após sinal válido expira orientações e o sistema troca a ass
     assert.ok(dist(posicao(), coords(33, 0)) <= 1, 'A retomada deve chegar a até 1 m do fix em 1,5 s.');
     const antesDoCallbackAntigo = [...posicao()];
     h.gps().watchers[0].fn(gps(50, 0, 106501));
-    assert.deepEqual(posicao(), antesDoCallbackAntigo);
+    assert.deepEqual([...posicao()], antesDoCallbackAntigo);
     for (let restante = 1500; restante > 0;) {
         const intervalo = Math.min(33, restante);
         h.frame(intervalo);
