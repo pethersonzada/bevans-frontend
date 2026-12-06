@@ -140,3 +140,42 @@ test('estatística consolida 30 sementes distintas e mantém as três originais'
     assert.deepEqual(estatistica(Array.from({ length: 30 }, (_, i) => 30 - i)),
         { n: 30, mediana: 15.5, p95: 29, pior: 30 });
 });
+
+test('o controle da tela entrega e rastreia todos os fixes perfeitos a cada 650 ms', async () => {
+    const trilha = gerarTrilha('reta', controle);
+    const resultado = await medirTrilha(trilha, 'exata', { capturarTrace: true });
+    assert.equal(resultado.trace?.length, 41, 'O trace precisa registrar os 41 fixes entregues à tela.');
+    assert.deepEqual(resultado.motivosRejeicao, {});
+    assert.equal(resultado.fixesSemDiagnostico, 0);
+    for (const [i, fix] of resultado.trace.entries()) {
+        assert.equal(fix.recebidoEm, i * 650);
+        assert.equal(fix.observadoEm, fix.recebidoEm);
+        assert.equal(fix.motivo, 'ok');
+        assert.equal(fix.estado, 'aceito');
+        if (i < 40) assert.ok(fix.movimentoAteProximoFixM > 0 && fix.movimentoAteProximoFixM < 13);
+        else assert.equal(fix.movimentoAteProximoFixM, null);
+    }
+});
+
+test('curva, rua perpendicular e retorno têm raio de 15 m e rumo contínuo a 10 m/s', () => {
+    for (const [id, amplitude] of [['curva', 90], ['perpendicular', 90], ['retorno', 180]]) {
+        const trilha = gerarTrilha(id, controle);
+        const meio = trilha.fisicaEm(8000 + amplitude * Math.PI / 180 * 750);
+        assert.ok(Math.abs(graus(90, meio.rumo) - amplitude / 2) < 1e-7, id + ': rumo no meio do arco');
+        assert.ok(Math.abs(Math.hypot(meio.x - 80, meio.y - 15) - 15) < 1e-7, id + ': raio');
+        const fim = 8000 + amplitude * Math.PI / 180 * 1500;
+        for (const tempo of [8000, fim]) {
+            assert.ok(graus(trilha.fisicaEm(tempo - 1).rumo, trilha.fisicaEm(tempo + 1).rumo) < 0.1, id);
+            assert.ok(Math.abs(trilha.fisicaEm(tempo).velocidade - 10) < 1e-7, id);
+        }
+    }
+});
+
+test('a variante imperfeita mede a distância do marcador à rota três segundos após aplicá-la', async () => {
+    const resultado = await medirTrilha(gerarTrilha('perpendicular'), 'imperfeita');
+    assert.ok(resultado.rotasMedidas?.length > 0, 'Uma rota aplicada precisa gerar uma leitura de distância.');
+    for (const { aplicadaEm, medidaEm, erroM } of resultado.rotasMedidas) {
+        assert.ok(medidaEm >= aplicadaEm + 3000 && medidaEm < aplicadaEm + 3034);
+        assert.ok(Number.isFinite(erroM) && erroM >= 0);
+    }
+});
