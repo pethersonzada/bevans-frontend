@@ -230,9 +230,13 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
     const medidos = primeiro < 0 ? [] : quadros.slice(primeiro + 1);
     let maiorSalto = { real: 0, esperado: 0 }, maiorExcesso = 0, derivaParado = null;
     let buracosNormais = 0, buracosPerda = 0, congelamentoMs = 0, congelamentoAtual = 0;
+    let congelamentoNormalMs = 0, congelamentoNormalAtual = 0;
     let jaSeMoveu = false, congelamentoAposPartidaMs = 0;
     let tempoNormalParadoMs = 0, tempoPerdaParadoMs = 0, teleportes = 0, alcances = 0;
     let janelaAlcanceAte = -Infinity, ultimaRecebida = -Infinity, iRecebida = 0, iFix = 0;
+    const tunel = trilha.perdaProgramada;
+    const retorno = tunel && fixes.find(f => f.observadoEm >= tunel[1]);
+    let saltoNaRetomadaM = null;
     for (let i = 1; i < medidos.length; i++) {
         const a = medidos[i - 1], b = medidos[i];
         const dt = b.tempo - a.tempo;
@@ -251,6 +255,9 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
         if (real !== null) {
             if (real > maiorSalto.real) maiorSalto = { real, esperado };
             maiorExcesso = Math.max(maiorExcesso, real - esperado);
+            if (retorno && b.tempo >= retorno.recebidoEm && b.tempo <= retorno.recebidoEm + 1000) {
+                saltoNaRetomadaM = Math.max(saltoNaRetomadaM ?? 0, real);
+            }
             if (real - esperado > 1.5) {
                 const verdade = trilha.fisicaEm(b.tempo);
                 const erro = dist(b.posicao, verdade);
@@ -259,19 +266,22 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
             }
         }
         if (fisica.velocidade >= 1 && (real === null || real <= 0.01)) {
-            const tunel = trilha.perdaProgramada;
             if ((tunel && meio >= tunel[0] && meio < tunel[1]) || meio - ultimaRecebida > LIMIAR_LACUNA_MS) {
                 buracosPerda++;
                 tempoPerdaParadoMs += dt;
+                congelamentoNormalAtual = 0;
             } else {
                 buracosNormais++;
                 tempoNormalParadoMs += dt;
+                congelamentoNormalAtual += dt;
+                congelamentoNormalMs = Math.max(congelamentoNormalMs, congelamentoNormalAtual);
             }
             congelamentoAtual += dt;
             congelamentoMs = Math.max(congelamentoMs, congelamentoAtual);
             if (jaSeMoveu) congelamentoAposPartidaMs = Math.max(congelamentoAposPartidaMs, congelamentoAtual);
         } else {
             congelamentoAtual = 0;
+            congelamentoNormalAtual = 0;
             if (real > 0.01) jaSeMoveu = true;
         }
         if (trilha.parada && b.tempo >= trilha.parada[0] && b.tempo < trilha.parada[1] && b.posicao) {
@@ -282,7 +292,8 @@ function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
         quadros: medidos.length, maiorSalto, maiorExcesso, excessoSigma: trilha.sigma > 0 ? maiorExcesso / trilha.sigma : null,
         buracosNormais, buracosPerda, buracosNormaisPorFix: recebidas.length ? buracosNormais / recebidas.length : null,
         buracosPerdaPorFix: recebidas.length ? buracosPerda / recebidas.length : null,
-        tempoNormalParadoMs, tempoPerdaParadoMs, congelamentoMs, congelamentoAposPartidaMs, teleportes, alcances, derivaParado,
+        tempoNormalParadoMs, tempoPerdaParadoMs, congelamentoMs, congelamentoNormalMs, congelamentoAposPartidaMs,
+        saltoNaRetomadaM, teleportes, alcances, derivaParado,
         ...medirRumo(trilha, medidos),
     };
 }
@@ -297,6 +308,7 @@ function resumir(trilha, variante, quadros, recebidas, fixes, chamadas, confirma
     const alertaTunel = trilha.perdaProgramada
         ? quadros.find(q => q.tempo >= trilha.perdaProgramada[0] && q.tempo < trilha.perdaProgramada[1] && q.semSinal)
         : null;
+    const ultimoQuadroTunel = trilha.perdaProgramada && quadros.findLast(q => q.tempo < trilha.perdaProgramada[1]);
     const quadrosDoSalto = trilha.saltoEm === null ? [] : quadros
         .filter(q => q.posicao && q.tempo >= trilha.saltoEm && q.tempo <= trilha.saltoEm + 800);
     return {
@@ -309,6 +321,8 @@ function resumir(trilha, variante, quadros, recebidas, fixes, chamadas, confirma
         maxErroSalto: quadrosDoSalto.length ? Math.max(...quadrosDoSalto.map(q => dist(q.posicao, trilha.fisicaEm(q.tempo)))) : null,
         rejeitouSalto: trilha.saltoEm === null ? null : rejeitouSalto,
         avisoTunelMs: alertaTunel && ultimoFixAntesDoTunel !== null ? alertaTunel.tempo - ultimoFixAntesDoTunel : null,
+        avancoComAvisoTunelM: alertaTunel?.posicao && ultimoQuadroTunel?.posicao
+            ? dist(alertaTunel.posicao, ultimoQuadroTunel.posicao) : null,
         avisoPrecisao: quadros.some(q => q.baixaPrecisao),
     };
 }
@@ -324,7 +338,8 @@ function estatistica(valores) {
 }
 
 function resumirBancada(resultados) {
-    const metricas = ['excessoSigma', 'buracosNormaisPorFix', 'buracosPerdaPorFix', 'congelamentoMs',
+    const metricas = ['maiorExcesso', 'excessoSigma', 'buracosNormaisPorFix', 'buracosPerdaPorFix', 'congelamentoMs',
+        'congelamentoNormalMs', 'saltoNaRetomadaM', 'avancoComAvisoTunelM',
         'maxRumo', 'maxRumoReta', 'maxRumoDiagnostico', 'confirmacaoMs', 'pedidoMs', 'avisoMs', 'chamadasEvento',
         'maxErroSalto', 'erroNovaRotaM', 'teleportes', 'alcances', 'derivaParado', 'inversoesLentas',
         'tempoNormalParadoMs', 'tempoPerdaParadoMs', 'avisoTunelMs'];
