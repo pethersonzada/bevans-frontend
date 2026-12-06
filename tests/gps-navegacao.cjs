@@ -365,13 +365,33 @@ test('silêncio após sinal válido expira orientações e o sistema troca a ass
     assert.equal(h.gps().leiturasAtuais, 0);
     h.advance(4000); await flush();
     assert.match(mensagemGps(h), /última posição/);
+    const antesDaRetomada = [...marcadorGps(h).geometry.coordinates];
     h.advance(1500); await flush();
     assert.equal(h.gps().inscricoesGps, 2);
     assert.equal(h.gps().remocoesGps, 1);
     assert.equal(h.gps().leiturasAtuais, 1);
-    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    const posicao = () => marcadorGps(h).geometry.coordinates;
+    const dist = ([a, b], [x, y]) => geo.distanciaMetros({ longitude: a, latitude: b }, { longitude: x, latitude: y });
+    let anterior = antesDaRetomada;
+    for (let tempo = 0; tempo <= 1500;) {
+        const atual = posicao();
+        assert.ok(dist(anterior, atual) <= 3, 'A retomada não pode saltar mais de 3 m por quadro.');
+        if (tempo === 1500) break;
+        anterior = atual;
+        const intervalo = Math.min(33, 1500 - tempo);
+        h.frame(intervalo);
+        tempo += intervalo;
+    }
+    assert.ok(dist(posicao(), coords(33, 0)) <= 1, 'A retomada deve chegar a até 1 m do fix em 1,5 s.');
+    const antesDoCallbackAntigo = [...posicao()];
     h.gps().watchers[0].fn(gps(50, 0, 106501));
-    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    assert.deepEqual(posicao(), antesDoCallbackAntigo);
+    for (let restante = 1500; restante > 0;) {
+        const intervalo = Math.min(33, restante);
+        h.frame(intervalo);
+        assert.ok(posicao()[0] <= ponto(36, 0).longitude, 'A assinatura antiga não pode conduzir a van aos 50 m.');
+        restante -= intervalo;
+    }
     assert.equal(h.gps().pedidosGps, 0);
     h.unmount();
 });
