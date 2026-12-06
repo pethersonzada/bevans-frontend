@@ -2,7 +2,7 @@ import type { ExecucaoRoteiro, PontoNavegacao } from './roteiroNavegacao';
 import type { LatLng, Coordenada } from './geometriaNavegacao';
 import type { Manobra } from './direcoesNavegacao';
 
-export const COOLDOWN_DIRECTIONS_MS = 15_000;
+export const COOLDOWN_DIRECTIONS_MS = 12_000; // reposição do token bucket do servidor (1 a cada 12 s)
 const INTERVALO_URGENTE_MS = 5_000;
 
 export type GeometriaSessao = {

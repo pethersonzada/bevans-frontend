@@ -70,21 +70,41 @@ function indiceSequencial(coordenadas: Coordenada[], alvo: Coordenada, inicio: n
     return melhor;
 }
 
-export type PedidoGateway = { viagemId: number; revisao: number; inicio: number; fim: number; tentativa: 'RAIO' | 'PADRAO' };
+export type OrigemGateway = { latitude: number; longitude: number; accuracy: number; heading: number | null; speed: number | null; observadoEm: string };
+export type PedidoGateway = { viagemId: number; revisao: number; inicio: number; fim: number; tentativa: 'RAIO' | 'PADRAO';
+    requestId?: string; origem?: OrigemGateway };
+
+// Chave de idempotência, não segredo: Math.random é suficiente se o runtime não oferecer crypto.
+function novoRequestId() {
+    const g = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+    const b = new Uint8Array(16);
+    if (g?.getRandomValues) g.getRandomValues(b); else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+function origemValida(o?: OrigemGateway | null): OrigemGateway | undefined {
+    if (!o || !Number.isFinite(o.latitude) || !Number.isFinite(o.longitude) || Math.abs(o.latitude) > 90 || Math.abs(o.longitude) > 180 ||
+        !Number.isFinite(o.accuracy) || o.accuracy < 0 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
+    const rumo = o.heading !== null && Number.isFinite(o.heading) && o.heading >= 0 && o.heading < 360 ? o.heading : null;
+    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 ? o.speed : null;
+    return { latitude: o.latitude, longitude: o.longitude, accuracy: o.accuracy, heading: rumo, speed: vel, observadoEm: o.observadoEm };
+}
 type Requisitar = (path: string, options: RequestInit & { timeoutMs?: number; affectsData?: boolean }) => Promise<Response>;
 type Step = { geometry?: { coordinates?: Coordenada[] }; maneuver?: {
     location?: Coordenada; instruction?: string; type?: string; modifier?: string;
 } };
 type Leg = { steps?: Step[]; duration?: number };
 
-export function pedidoGateway(viagemId: number, revisao: number, indices: number[], tentativa: PedidoGateway['tentativa']): PedidoGateway {
+export function pedidoGateway(viagemId: number, revisao: number, indices: number[], tentativa: PedidoGateway['tentativa'], origem?: OrigemGateway | null): PedidoGateway {
     if (!Number.isSafeInteger(viagemId) || viagemId <= 0 || !Number.isSafeInteger(revisao) || revisao < 0 ||
         !indices.length || indices.some((n,i) => !Number.isSafeInteger(n) || n < 1 || (i > 0 && n !== indices[i-1]+1)))
         throw new ErroDirecoes('TrechoLocal',15000);
     // Não omite pontos nem tenta montar chunks concorrentes: servidor limita 24 destinos
     // por envio e impõe cooldown persistente. Roteiro maior permanece local.
     if(indices.length>24)throw new ErroDirecoes('TrechoLocal',15000);
-    return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa };
+    const o = origemValida(origem);
+    return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa,requestId:novoRequestId(),...(o?{origem:o}:{}) };
 }
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
     registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
@@ -115,7 +135,9 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     if(envelope.revisao!==pedido.revisao){reportar('Revisao');throw new ErroDirecoes('Revisao',15000);}
     if(Number.isSafeInteger(envelope.consultasDirections)&&envelope.consultasDirections>=0)
         atualizarContador?.(envelope.consultasDirections);
-    const prazo=Math.max(15000,espera,Number.isFinite(envelope.retryAfterSegundos)?envelope.retryAfterSegundos*1000:0);
+    const servidorMs=Number.isFinite(envelope.retryAfterSegundos)?envelope.retryAfterSegundos*1000:0;
+    // EmCurso é o bucket do servidor: a espera exata vale (sem piso de 15 s). Demais códigos mantêm o piso.
+    const prazo=envelope.estado==='LOCAL'&&envelope.codigo==='EmCurso'?Math.max(espera,servidorMs):Math.max(15000,espera,servidorMs);
     if(envelope.estado==='LOCAL'){
         const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao','TrechoLocal'];
         const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
