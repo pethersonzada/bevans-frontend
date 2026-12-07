@@ -108,7 +108,7 @@ type GeometriaAtiva = {
     duracoes: (number | null)[];
 };
 
-type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada' | 'recuperacao';
+type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada' | 'recuperacao' | 'resposta-obsoleta';
 type RetentativaPrivada = { requestId: string; motivo: MotivoDirecoes; evento?: number };
 
 async function lerCache<T>(chave: string): Promise<T | null> {
@@ -1631,7 +1631,8 @@ export default function Mapa() {
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
         const causa = motivoPendenteRef.current === 'parada-confirmada' ? 'parada-confirmada' :
-            retentativa?.motivo ?? motivo ?? motivoPendenteRef.current ?? 'inicial';
+            retentativa?.motivo ?? (motivoPendenteRef.current === 'resposta-obsoleta' ? 'resposta-obsoleta' :
+                motivo ?? motivoPendenteRef.current ?? 'inicial');
         const evento = execucaoRef.current.privadaConfirmada && (causa === 'fora' || causa === 'contramao')
             ? eventoRecalculoRef.current : undefined;
         if (evento !== undefined && evento === eventoSolicitadoRef.current && !retentativa) return;
@@ -1705,6 +1706,15 @@ export default function Mapa() {
                 const saiuDaGeometria = deslocamento > 45 && !posicaoPertoDoInicio(coordenadas, agora.ponto,
                     deslocamento, Math.max(14, agora.precisao * 1.5));
                 if (mudouSentido || saiuDaGeometria) {
+                    // O servidor respondeu, mas a van já saiu da origem da geometria.
+                    // Não consuma definitivamente o evento nem reutilize o requestId:
+                    // o próximo fix válido deve solicitar a geometria da posição atual.
+                    if (execucao.privadaConfirmada) {
+                        if (evento !== undefined && eventoSolicitadoRef.current === evento)
+                            eventoSolicitadoRef.current = undefined;
+                        if (motivoPendenteRef.current !== 'parada-confirmada')
+                            motivoPendenteRef.current = 'resposta-obsoleta';
+                    }
                     medirNavegacao('directions', Date.now() - inicio, 'cancelada');
                     return;
                 }
@@ -1751,6 +1761,15 @@ export default function Mapa() {
             const fallbackPendente = semVia && alternativaRef.current !== chaveAlternativa;
             if (semVia) alternativaRef.current = chaveAlternativa;
             if(error instanceof ErroDirecoes && error.codigo==='TrechoLocal') {setErroNavegacao(error.message);retentativaRef.current={falhas:0,liberadaEm:Date.now()+15000};return;}
+            // Falhas transitórias sem resposta utilizável não podem consumir para
+            // sempre o evento privado. O próximo fix respeita o backoff abaixo.
+            if (execucao.privadaConfirmada && (expirou || error instanceof ErroDirecoes &&
+                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida'))) {
+                if (evento !== undefined && eventoSolicitadoRef.current === evento)
+                    eventoSolicitadoRef.current = undefined;
+                if (motivoPendenteRef.current !== 'parada-confirmada')
+                    motivoPendenteRef.current = 'resposta-obsoleta';
+            }
             const falhas = retentativaRef.current.falhas + 1;
             const espera = Math.min(60000, 15000 * 2 ** (falhas - 1));
             const prazo = Math.max(espera, error instanceof ErroDirecoes ? error.tentarAposMs : 0);

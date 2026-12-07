@@ -527,11 +527,13 @@ export function criarRecuperacaoOrientacao() {
     let primeira: AmostraValidada | null = null;
     let ultima: AmostraValidada | null = null;
     let leituras = 0;
+    let piorPrecisao = 0;
     let elegivel = false;
     let ultimoEnvio: { ponto: LatLng; instante: number } | null = null;
     function interromper() {
         primeira = ultima = null;
         leituras = 0;
+        piorPrecisao = 0;
         elegivel = false;
     }
     return {
@@ -543,7 +545,7 @@ export function criarRecuperacaoOrientacao() {
         },
         avaliar(amostra: AmostraValidada, movimento: Movimento, semOrientacao: boolean, agora: number) {
             const velocidade = amostra.velocidade ?? movimento.velocidade ?? 0;
-            if (!semOrientacao || amostra.precisao <= 0 || amostra.precisao > 35 ||
+            if (!semOrientacao || amostra.precisao <= 0 || amostra.precisao > PRECISAO_ORIENTACAO_METROS ||
                 agora - amostra.instante >= GPS_EXPIRA_MS || amostra.instante > agora + 1000 ||
                 velocidade < 1) {
                 interromper();
@@ -554,8 +556,14 @@ export function criarRecuperacaoOrientacao() {
             primeira ??= amostra;
             ultima = amostra;
             leituras++;
-            elegivel = leituras >= 4 && amostra.instante - primeira.instante >= 8000 &&
-                distanciaMetros(primeira.ponto, amostra.ponto) >= Math.max(10, primeira.precisao, amostra.precisao);
+            piorPrecisao = Math.max(piorPrecisao, amostra.precisao);
+            // GPS moderado não deve condenar a recuperação indefinidamente. Exija
+            // evidência mais longa e deslocamento superior ao dobro da incerteza,
+            // sem ampliar precisão de encaixe, embarque ou publicação de GPS.
+            const moderado = piorPrecisao > 35;
+            elegivel = leituras >= (moderado ? 8 : 4) &&
+                amostra.instante - primeira.instante >= (moderado ? 20000 : 8000) &&
+                distanciaMetros(primeira.ponto, amostra.ponto) >= (moderado ? 2 * piorPrecisao : Math.max(10, piorPrecisao));
             return elegivel && (!ultimoEnvio || (agora - ultimoEnvio.instante >= 20000 &&
                 distanciaMetros(ultimoEnvio.ponto, amostra.ponto) >= 12));
         },
