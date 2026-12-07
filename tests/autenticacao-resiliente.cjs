@@ -5,15 +5,15 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const turn=()=>new Promise(setImmediate);
 const unauthorized=()=>new Response('{}',{status:401});
 function harness(fetch, refresh) {
-    let observer,token='synthetic-old',forced=0,now=10000;
+    let observer,before,token='synthetic-old',forced=0,now=10000;
     const owner={uid:'a',getIdToken:async force=>{
         if(force){forced++;token=await refresh();}
         return token;
     }};
-    const auth={currentUser:owner,authStateReady:async()=>{},onAuthStateChanged:fn=>{observer=fn;}};
+    const auth={currentUser:owner,authStateReady:async()=>{},beforeAuthStateChanged:fn=>{before=fn;},onAuthStateChanged:fn=>{observer=fn;}};
     const api=load('src/config/api.ts',{'./config':{API_URL:'https://example.test'},'./firebase':{auth}},
         {fetch,process:{env:{}},Date:{now:()=>now}});
-    return {api,auth,owner,forced:()=>forced,advance:ms=>now+=ms,change:user=>{auth.currentUser=user;observer(user);}};
+    return {api,auth,owner,forced:()=>forced,advance:ms=>now+=ms,change:user=>{before(user);auth.currentUser=user;observer(user);}};
 }
 test('dez 401 concorrentes e resposta antiga atrasada compartilham exatamente um refresh',async()=>{
     const gate=deferred(),arrived=deferred(),late=deferred();let old=0,fresh=0;
@@ -106,4 +106,48 @@ test('logout voluntário permite apenas revogação push com credencial já adqu
     h.change({uid:'b',getIdToken:async()=> 'synthetic-b'});
     await assert.rejects(revoke('installation_123456789'),e=>e.kind==='session');
     assert.equal(sent.length,2);assert.equal(sent[1][1],'DELETE');assert.equal(sent[1][2],'Bearer synthetic-old');
+});
+test('401 com motivo explícito diferencia token expirado e revogado',async()=>{
+    let calls=0,expired=0;const h=harness(async()=>++calls===1?Response.json({codigo:'ID_TOKEN_EXPIRED'},{status:401}):Response.json({ok:true}),async()=> 'synthetic-new');
+    h.api.onSessionExpired(()=>expired++);
+    assert.equal((await h.api.apiRequest('/a')).ok,true);assert.equal(h.forced(),1);assert.equal(expired,0);
+    const revoked=harness(async()=>Response.json({codigo:'ID_TOKEN_REVOKED',erro:'secret synthetic-old'},{status:401}),async()=>assert.fail('refresh de token revogado'));
+    revoked.api.onSessionExpired(()=>expired++);
+    await assert.rejects(revoked.api.apiFetch('/a'),e=>e.code==='auth/id-token-revoked'&&!e.message.includes('synthetic'));
+    assert.equal(revoked.forced(),0);assert.equal(expired,1);
+});
+test('cancelamento de uma requisição não cancela refresh compartilhado por outra',async()=>{
+    const gate=deferred(),arrived=deferred();let old=0;
+    const h=harness(async(_,o)=>{if(o.headers.get('Authorization')==='Bearer synthetic-old'){if(++old===2)arrived.resolve();return unauthorized();}return Response.json({ok:true});},()=>gate.promise);
+    const controller=new AbortController();
+    const first=h.api.apiFetch('/a',{signal:controller.signal});const rejected=assert.rejects(first,e=>e.kind==='aborted');
+    const second=h.api.apiRequest('/b');await arrived.promise;await turn();controller.abort();await rejected;
+    gate.resolve('synthetic-new');assert.equal((await second).ok,true);assert.equal(h.forced(),1);
+});
+test('REST e handshake SSE com 401 compartilham a mesma renovação',async()=>{
+    const gate=deferred(),arrived=deferred();let old=0,restCalls=0,streamCalls=0;
+    const oldToken=()=>{if(++old===2)arrived.resolve();return unauthorized();};
+    const h=harness(async(_,o)=>{restCalls++;return o.headers.get('Authorization')==='Bearer synthetic-old'?oldToken():Response.json({ok:true});},()=>gate.promise);
+    const events=[];
+    const stream=load('src/config/radarStream.ts',{'expo/fetch':{fetch:async(_,o)=>{
+        streamCalls++;if(o.headers.Authorization==='Bearer synthetic-old')return oldToken();
+        assert.equal(o.headers.Authorization,'Bearer synthetic-new');
+        return new Response('event: localizacao\ndata: {"viagemId":42,"estado":"FINALIZADA"}\n\n',{headers:{'content-type':'text/event-stream'}});
+    }},'./api':h.api,'./config':{API_URL:'https://example.test'},'../services/radarEventos':load('src/services/radarEventos.ts',{})},{process:{env:{}},TextDecoder});
+    const rest=h.api.apiRequest('/rest'),sse=stream.acompanharRadar(42,new AbortController().signal,v=>events.push(v));
+    await arrived.promise;await turn();assert.equal(h.forced(),1);gate.resolve('synthetic-new');
+    assert.equal((await rest).ok,true);await sse;
+    assert.equal(h.forced(),1);assert.equal(restCalls,2);assert.equal(streamCalls,2);assert.equal(events.at(-1).estado,'FINALIZADA');
+});
+test('A -> logout -> A não reabre a geração anterior, mesmo reutilizando o objeto Firebase',async()=>{
+    const pending=deferred(),started=deferred();
+    const h=harness(async()=>{started.resolve();return pending.promise;},async()=>assert.fail('refresh'));
+    const old=h.api.apiFetch('/a');const rejected=assert.rejects(old,e=>e.kind==='session');
+    await started.promise;const before=h.api.getApiSession();h.change(null);h.change(h.owner);
+    assert.notEqual(h.api.getApiSession(),before);await rejected;pending.resolve(Response.json({secret:'old'}));await turn();
+});
+test('POST genérico com affectsData:false continua sem replay',async()=>{
+    let calls=0;const h=harness(async()=>{calls++;return unauthorized();},async()=> 'synthetic-new');
+    await assert.rejects(h.api.apiFetch('/generic',{method:'POST',affectsData:false,body:'{}'}),e=>e.code==='auth/retry-required');
+    assert.equal(calls,1);assert.equal(h.forced(),1);
 });

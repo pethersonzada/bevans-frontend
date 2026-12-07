@@ -532,6 +532,7 @@ test('focused polling stops on background and blur and resumes once on foregroun
     const fake = fakePollingTimers();
     const polling = load('src/services/polling.ts', {}, fake);
     let focus, appStateChange, networkChange, calls = 0, removed = false, networkRemoved = false, signal;
+    const sessionController=new AbortController();const session={signal:sessionController.signal};
     const { useFocusedPolling } = load('src/hooks/useFocusedPolling.ts', {
         react: { useRef: current => ({ current }), useCallback: fn => fn },
         'expo-router': { useFocusEffect: fn => { focus = fn; } },
@@ -539,6 +540,7 @@ test('focused polling stops on background and blur and resumes once on foregroun
             appStateChange = fn; return { remove: () => { removed = true; } };
         } } },
         '../services/polling': polling,
+        '../config/api':{getApiSession:()=>session,isApiSessionActive:s=>s===session&&!session.signal.aborted},
         '@react-native-community/netinfo': { __esModule: true, default: { addEventListener: fn => {
             networkChange = fn; return () => { networkRemoved = true; };
         } } },
@@ -565,6 +567,9 @@ test('focused polling stops on background and blur and resumes once on foregroun
     networkChange({ isConnected: true, isInternetReachable: true });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 3);
+    sessionController.abort();assert.equal(fake.timers.size,0);assert.equal(signal.aborted,true);
+    appStateChange('background');appStateChange('active');networkChange({isConnected:true,isInternetReachable:true});
+    await new Promise(setImmediate);assert.equal(calls,3);
     blur(); assert.equal(fake.timers.size, 0); assert.equal(removed, true); assert.equal(networkRemoved, true);
 });
 
@@ -1556,3 +1561,13 @@ test('presença em viagem ativa mantém resumo, fecha rascunho e bloqueia confir
  assert.equal(buttons(resumo).length,2);
  assert.equal(buttons(h.render(saved,'Viagem ativa')).length,0);
  });
+
+test('definitive auth invalidation stops GPS immediately and clears the authenticated profile',async()=>{
+    let stopped=0;const gps=()=>{stopped++;return Promise.resolve();};
+    const h=sessionHarness({userId:'25',firebaseUid:'firebase-ana'},null,null,gps);
+    await h.emit({uid:'firebase-ana'});
+    const generation=h.render().sessionGeneration;
+    h.expire();assert.equal(stopped,1);assert.equal(h.render().user.id,null);
+    assert.ok(h.render().sessionGeneration>generation);
+    await new Promise(setImmediate);assert.equal(h.signOutCalls,1);assert.equal(h.storage.has('userId'),false);
+});

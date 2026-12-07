@@ -1,5 +1,4 @@
-import { ApiError, apiFetch, readApiJson } from '../config/api';
-import { auth } from '../config/firebase';
+import { ApiError, apiFetch, readApiJson, getApiSession, assertApiSession } from '../config/api';
 import { withDeadline } from './asyncOperation';
 
 export type EnderecoEncontrado = {
@@ -68,11 +67,11 @@ function erroLimite(ate: number) {
 }
 
 async function consultar(consulta: Consulta, signal?: AbortSignal): Promise<EnderecoEncontrado[]> {
+  const sessao = getApiSession();
   return withDeadline(async active => {
-    await auth.authStateReady();
     if (active.aborted) throw new ApiError('Busca cancelada.', 'aborted');
-    const sessao = auth.currentUser;
     if (!sessao) throw new ApiError('Entre na sua conta para pesquisar ou marque o ponto no mapa.', 'session');
+    assertApiSession(sessao);
     const espera = bloqueadoAte.get(sessao) ?? 0;
     if (Date.now() < espera) throw erroLimite(espera);
     const pedidos = emCurso.get(sessao) ?? new Map<string, Pedido>();
@@ -86,6 +85,7 @@ async function consultar(consulta: Consulta, signal?: AbortSignal): Promise<Ende
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: chave,
           signal: requestSignal, timeoutMs: timeout.timeoutMs, affectsData: false,
         });
+        assertApiSession(sessao);
         if (resposta.status === 429) {
           const header = resposta.headers.get('Retry-After')?.trim() ?? '';
           const duracao = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
@@ -98,7 +98,7 @@ async function consultar(consulta: Consulta, signal?: AbortSignal): Promise<Ende
           throw new ApiError('Busca de endereços indisponível. Você pode marcar o ponto no mapa.', 'http', resposta.status);
         }
         const body = await readApiJson<{ results?: unknown }>(resposta);
-        if (auth.currentUser !== sessao) throw new ApiError('Sua sessão mudou. Pesquise novamente.', 'session');
+        assertApiSession(sessao);
         return interpretar(body, consulta);
       }, { ...timeout, signal: controller.signal }).finally(() => {
         if (pedidos.get(chave)?.controller === controller) pedidos.delete(chave);
@@ -116,7 +116,7 @@ async function consultar(consulta: Consulta, signal?: AbortSignal): Promise<Ende
     };
     // Um consumidor pode sair sem cancelar a pesquisa de outra tela.
     active.addEventListener('abort', sair, { once: true });
-    try { return await atual.promise; }
+    try { const result=await atual.promise; assertApiSession(sessao); return result; }
     finally {
       active.removeEventListener('abort', sair);
       if (!active.aborted) sair();

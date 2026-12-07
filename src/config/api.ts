@@ -29,9 +29,9 @@ export function onResourceUnavailable(listener: ResourceListener){
     return ()=>{resourceListeners.delete(entry);};
 }
 // Eventos são efêmeros e vinculados à identidade Firebase que iniciou a operação.
-export function notifyResourceUnavailable(owner:typeof auth.currentUser,error:ResourceUnavailableError){
+export function notifyResourceUnavailable(owner:typeof auth.currentUser,error:ResourceUnavailableError,origin?:ApiSession){
     const session=getApiSession();
-    if(!session || session.owner!==owner) return;
+    if(!session || session.owner!==owner || (origin && origin!==session)) return;
     for(const entry of resourceListeners) {
         if(!isApiSessionActive(session)) return;
         if(entry.session===session) entry.listener(error);
@@ -52,7 +52,7 @@ type TokenSnapshot = { token: string; version: number };
 type RefreshAttempt = { rejected: string; version: number; result: Promise<TokenSnapshot>; retryAt: number };
 type SessionState = ApiSession & {
     controller: AbortController; reason?: ApiError; token?: string; version: number;
-    read?: Promise<TokenSnapshot>; refresh?: RefreshAttempt; last?: RefreshAttempt;
+    read?: Promise<TokenSnapshot>; refresh?: RefreshAttempt; last?: RefreshAttempt; cleanup?: AbortController;
 };
 let current: SessionState | null = null;
 const responseSessions = new WeakMap<Response, ApiSession>();
@@ -73,13 +73,26 @@ function closeSession(session: SessionState, reason: ApiError) {
 function synchronizeSession() {
     const owner = auth.currentUser;
     if (current?.owner === owner) return current;
-    if (current) closeSession(current, sessionChanged());
+    if (current) { current.cleanup?.abort(); closeSession(current, sessionChanged()); }
     if (!owner) return current = null;
     const controller = new AbortController();
     return current = { owner, controller, signal: controller.signal, version: 0 };
 }
-// The observer also detects A -> null -> A when no request runs between transitions.
-auth.onAuthStateChanged?.(() => { synchronizeSession(); });
+// Invalidate before Firebase publishes a new identity, even for A -> null -> A.
+auth.beforeAuthStateChanged?.(next => {
+    if (current && current.owner !== next) {
+        current.cleanup?.abort();
+        closeSession(current, new ApiError('Sua sessão mudou. Entre novamente.', 'session', undefined, 'auth/session-transition'));
+    }
+}, () => {
+    // Firebase may roll back a blocked transition. Restore a new generation,
+    // never reopen the previous one or reuse its token/requests.
+    if (current?.reason?.code === 'auth/session-transition' && current.owner === auth.currentUser) {
+        current = null;
+        synchronizeSession();
+    }
+});
+auth.onAuthStateChanged?.(owner => { if (owner === auth.currentUser) synchronizeSession(); });
 
 export function getApiSession(): ApiSession | null {
     const session = synchronizeSession();
@@ -95,7 +108,7 @@ function expireSession(session: SessionState, code: string): never {
     assertApiSession(session);
     const reason = new ApiError('Sua sessão terminou. Entre novamente.', 'session', 401, code);
     closeSession(session, reason);
-    for (const listener of expiredListeners) listener();
+    for (const listener of expiredListeners) { try { listener(); } catch { /* Other session observers must still run. */ } }
     throw reason;
 }
 function definitiveCode(code: unknown): string | undefined {
@@ -108,6 +121,15 @@ function definitiveCode(code: unknown): string | undefined {
             return 'auth/invalid-session';
         default: return undefined;
     }
+}
+type Unauthorized = { kind: 'expired' | 'revoked' | 'invalid' | 'unknown'; code?: string };
+function classifyUnauthorized(code: unknown): Unauthorized {
+    if (code === 'ID_TOKEN_EXPIRED' || code === 'auth/id-token-expired' || code === 'TOKEN_EXPIRED')
+        return { kind: 'expired', code: 'auth/id-token-expired' };
+    const definitive = definitiveCode(code);
+    if (definitive) return { kind: definitive === 'auth/id-token-revoked' ? 'revoked' : 'invalid', code: definitive };
+    // The current server sends a generic 401; do not infer revocation from its message.
+    return { kind: 'unknown' };
 }
 function tokenFailure(session: SessionState, error: unknown): never {
     assertApiSession(session);
@@ -184,9 +206,10 @@ export async function authenticatedResponse<R extends { status: number; text(): 
         if (response.status !== 401) return response;
         const failure = await readApiError(response as unknown as Response);
         assertApiSession(session); check();
-        const definitive = definitiveCode(failure.code);
+        const unauthorized = classifyUnauthorized(failure.code);
         const latest = session.version === used.version && session.token === used.token;
-        if (latest && definitive) return expireSession(session, definitive);
+        if (latest && (unauthorized.kind === 'revoked' || unauthorized.kind === 'invalid'))
+            return expireSession(session, unauthorized.code!);
         if (retries >= MAX_AUTH_RETRIES) {
             if (latest) return expireSession(session, 'auth/invalid-session');
             throw new ApiError('A autenticação mudou. Consulte novamente.', 'http', 401, 'auth/retry-required');
@@ -213,11 +236,14 @@ export function beginApiLogout(owner: typeof auth.currentUser): (installation: s
     const session = synchronizeSession();
     const token = session && session.owner === owner && !session.reason ? session.token : undefined;
     if (session && session.owner === owner) closeSession(session, sessionChanged());
+    let used = false;
     return async installation => {
-        if (!owner || !token || !API_URL || auth.currentUser !== owner ||
+        if (used || !session || !owner || !token || !API_URL || auth.currentUser !== owner ||
             synchronizeSession() !== session || !/^[A-Za-z0-9_-]{16,128}$/.test(installation))
             throw sessionChanged();
+        used = true;
         const controller = new AbortController();
+        session.cleanup = controller;
         const timer = setTimeout(() => controller.abort(), 5000);
         try {
             const response = await fetch(`${API_URL}/notificacoes/dispositivos/${installation}`, {
@@ -225,7 +251,7 @@ export function beginApiLogout(owner: typeof auth.currentUser): (installation: s
             });
             if (auth.currentUser !== owner || synchronizeSession() !== session) throw sessionChanged();
             if (!response.ok) throw new ApiError('Não foi possível revogar o dispositivo.', 'http', response.status);
-        } finally { clearTimeout(timer); }
+        } finally { clearTimeout(timer); if(session.cleanup===controller)session.cleanup=undefined; }
     };
 }
 
@@ -292,10 +318,15 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
                 assertApiSession(session);
                 if (controller.signal.aborted) throw cancellation();
             };
-            const safe = ['GET', 'HEAD', 'OPTIONS'].includes((requestOptions.method || 'GET').toUpperCase());
+            const method = (requestOptions.method || 'GET').toUpperCase();
+            const safe = ['GET', 'HEAD', 'OPTIONS'].includes(method);
+            // Geocoding is a read-only query encoded as POST. The Firebase filter
+            // rejects 401 before the provider is invoked; the JSON body is replayable.
+            // affectsData:false alone never authorizes replay of an arbitrary mutation.
+            const retryAllowed = safe || (method === 'POST' && path === '/geocoding/search' && affectsData === false && typeof requestOptions.body === 'string');
             const response = await authenticatedResponse(session, token => fetch(`${API_URL}${path}`, {
                 ...requestOptions, headers: authorizationHeaders(requestOptions.headers, token), signal: controller.signal,
-            }), check, safe);
+            }), check, retryAllowed);
             const body = await response.text();
             check();
             if (response.ok && (affectsData ?? !safe)) dataRevision++;

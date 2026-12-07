@@ -182,6 +182,7 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
     };
     const telemetria = load('src/services/telemetria.ts', { './viagens': {} }, env);
     const envios = [], avisos = [];
+    const authController=new AbortController(),authSession={signal:authController.signal};
     const { useCompartilhamentoGps } = load('src/hooks/useCompartilhamentoGps.ts', {
         '@react-native-community/netinfo': { __esModule: true, default: { addEventListener(fn) { rede = fn; return () => {}; } } },
         'expo-location': { Accuracy: { High: 4 }, getForegroundPermissionsAsync: async () => ({ granted: true, android:{accuracy:precisaoPermissao} }),
@@ -191,7 +192,7 @@ test('excursão publica somente fixes atuais no ID confirmado e retoma após per
             } },
         'react': { useEffect: fn => { cleanup = fn(); }, useRef: current => ({ current }) },
         'react-native': { AppState: { currentState: 'active', addEventListener(_, fn) { appState = fn; return { remove() {} }; } } },
-        '../config/api': { errorMessage: e => e.message },
+        '../config/api': { errorMessage: e => e.message,getApiSession:()=>authSession,isApiSessionActive:s=>s===authSession&&!authSession.signal.aborted },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'motorista' } }) },
         '../services/motorNavegacao': motor, '../services/telemetria': telemetria,
         '../services/navigationLocation': { iniciarPublicacaoNativa: async () => false, publicacaoNativaVigente: () => false },

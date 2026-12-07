@@ -41,6 +41,10 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
                 await response.body?.cancel();throw new Error('SSE indisponível.');
             }
             const reader=response.body.getReader();
+            let readerCancelled=false;
+            const cancelReader=()=>{if(!readerCancelled){readerCancelled=true;void reader.cancel().catch(()=>{});}};
+            controller.signal.addEventListener('abort',cancelReader,{once:true});
+            if(controller.signal.aborted)cancelReader();
             const decoder=new TextDecoder();
             const parse=criarParserRadar(apply);
             try {
@@ -49,7 +53,7 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
                     if(done || controller.signal.aborted || !isApiSessionActive(session)) break;
                     renew();parse(decoder.decode(value,{stream:true}));
                 }
-            } finally {void reader.cancel().catch(()=>{});}
+            } finally {controller.signal.removeEventListener('abort',cancelReader);cancelReader();}
         } finally {clearTimeout(timeout);parent.removeEventListener('abort',stop);controller.abort();}
     },async active=>{
         assertApiSession(session);
