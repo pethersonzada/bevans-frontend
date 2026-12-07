@@ -8,11 +8,13 @@ dependencyResolutionManagement {
         mavenCentral()
         maven {
             url = uri("https://api.mapbox.com/downloads/v2/releases/maven")
-            credentials {
-                username = "mapbox"
-                password = providers.environmentVariable("MAPBOX_DOWNLOADS_TOKEN").orNull ?: ""
+            if (!providers.environmentVariable("MAPBOX_DOWNLOADS_TOKEN").orNull.isNullOrBlank()) {
+                credentials {
+                    username = "mapbox"
+                    password = providers.environmentVariable("MAPBOX_DOWNLOADS_TOKEN").get()
+                }
+                authentication { create<BasicAuthentication>("basic") }
             }
-            authentication { create<BasicAuthentication>("basic") }
         }
     }
 }
