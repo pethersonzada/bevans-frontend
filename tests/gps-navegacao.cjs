@@ -123,7 +123,17 @@ test('assinatura inicia antes do primeiro fix, volta do background e mostra a le
         .props.shape.features.find(f => f.geometry.type === 'Point');
     assert.equal(quadro().properties.heading, 90);
     h.tick(ponto(14, 0), { advance: 700, speed: 10, heading: 90 }); h.frame(320);
-    assert.ok(Math.abs(quadro().geometry.coordinates[0] - ponto(14, 0).longitude) < 1e-7);
+    let [longitude, latitude] = quadro().geometry.coordinates;
+    assert.ok(geo.distanciaMetros({ longitude, latitude }, ponto(14, 0)) <= 3.5);
+    for (let restante = 380; restante > 0;) {
+        const intervalo = Math.min(33, restante);
+        h.frame(intervalo);
+        const [seguinte, norte] = quadro().geometry.coordinates;
+        assert.ok(seguinte >= longitude, 'O marcador não recua em uma reta rumo a leste.');
+        [longitude, latitude] = [seguinte, norte];
+        restante -= intervalo;
+    }
+    assert.ok(geo.distanciaMetros({ longitude, latitude }, ponto(21, 0)) <= 1.5);
     h.appState('background'); assert.equal(h.gps().remocoesGps, 1);
     const antes = quadro().geometry.coordinates[0];
     h.tick(ponto(30, 0), { advance: 700 }); assert.equal(quadro().geometry.coordinates[0], antes);
@@ -355,13 +365,33 @@ test('silêncio após sinal válido expira orientações e o sistema troca a ass
     assert.equal(h.gps().leiturasAtuais, 0);
     h.advance(4000); await flush();
     assert.match(mensagemGps(h), /última posição/);
+    const antesDaRetomada = [...marcadorGps(h).geometry.coordinates];
     h.advance(1500); await flush();
     assert.equal(h.gps().inscricoesGps, 2);
     assert.equal(h.gps().remocoesGps, 1);
     assert.equal(h.gps().leiturasAtuais, 1);
-    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    const posicao = () => marcadorGps(h).geometry.coordinates;
+    const dist = ([a, b], [x, y]) => geo.distanciaMetros({ longitude: a, latitude: b }, { longitude: x, latitude: y });
+    let anterior = antesDaRetomada;
+    for (let tempo = 0; tempo <= 1500;) {
+        const atual = posicao();
+        assert.ok(dist(anterior, atual) <= 3, 'A retomada não pode saltar mais de 3 m por quadro.');
+        if (tempo === 1500) break;
+        anterior = atual;
+        const intervalo = Math.min(33, 1500 - tempo);
+        h.frame(intervalo);
+        tempo += intervalo;
+    }
+    assert.ok(dist(posicao(), coords(33, 0)) <= 1, 'A retomada deve chegar a até 1 m do fix em 1,5 s.');
+    const antesDoCallbackAntigo = [...posicao()];
     h.gps().watchers[0].fn(gps(50, 0, 106501));
-    assert.equal(marcadorGps(h).geometry.coordinates[0], ponto(33, 0).longitude);
+    assert.deepEqual([...posicao()], antesDoCallbackAntigo);
+    for (let restante = 1500; restante > 0;) {
+        const intervalo = Math.min(33, restante);
+        h.frame(intervalo);
+        assert.ok(posicao()[0] <= ponto(36, 0).longitude, 'A assinatura antiga não pode conduzir a van aos 50 m.');
+        restante -= intervalo;
+    }
     assert.equal(h.gps().pedidosGps, 0);
     h.unmount();
 });
@@ -664,7 +694,10 @@ test('tela mantém manobra, distância e ETA enquanto o marcador segue GPS fora 
     const interpolada = marcadorGps(h).geometry.coordinates;
     assert.ok(interpolada[0] > ponto(12, 10).longitude && interpolada[0] < ponto(18, 12).longitude);
     h.frame(160);
-    assert.equal(marcadorGps(h).geometry.coordinates[1], ponto(18, 12).latitude);
+    const [longitudeFinal, latitudeFinal] = marcadorGps(h).geometry.coordinates;
+    const ultimoFix = ponto(18, 12);
+    assert.ok(geo.distanciaMetros({ longitude: longitudeFinal, latitude: latitudeFinal }, ultimoFix) <= 3);
+    assert.ok(geo.distanciaMetros({ longitude: interpolada[0], latitude: interpolada[1] }, ultimoFix) <= 36);
     const tela = telaGps(h);
     assert.equal(tela.find(n => n.type === 'Maneuver').props.manobraAtual.instrucao, 'Chegue à parada');
     const controles = tela.find(n => n.type === 'Controls').props;
