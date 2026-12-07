@@ -11,7 +11,7 @@ export default function ConfiguracoesTurma() {
     useThemeRevision();
     const { turmaId } = useLocalSearchParams<{ turmaId: string }>(), { user } = useAuth(), router = useRouter();
     const allowed = user.tipo === 'MOTORISTA' && !!user.id;
-    const { data, error, reload, terminal } = useRemoteResource(allowed ? `configuracoes-turma:${turmaId}` : false, () => buscarTurmaMotorista(user.id!, turmaId), 30000, undefined, {
+    const { data, error, reload, terminal } = useRemoteResource(allowed ? `configuracoes-turma:${turmaId}` : false, signal => buscarTurmaMotorista(user.id!, turmaId,signal), 30000, undefined, {
         terminal: error => (error as {resource?:string;resourceId?:string})?.resource === 'turma' &&
             (error as {resourceId?:string})?.resourceId === String(turmaId),
     });

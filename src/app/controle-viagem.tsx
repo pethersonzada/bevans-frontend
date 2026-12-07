@@ -19,7 +19,7 @@ export default function ControleViagem() {
     useThemeRevision();
     const { tipo, id, excursaoId, finalidade, turmaId } = useLocalSearchParams<{ tipo: string; id: string; excursaoId?:string; finalidade?:string; turmaId?:string }>();
     const { user } = useAuth();
-    return <Painel key={`${user.id}:${tipo}:${id}`} tipo={tipo} id={id} turmaId={turmaId} excursaoId={excursaoId} finalidade={finalidade} motorista={user.tipo === 'MOTORISTA'} />;
+    return <Painel key={`${user.id}:${tipo}:${id}:${turmaId??''}`} tipo={tipo} id={id} turmaId={turmaId} excursaoId={excursaoId} finalidade={finalidade} motorista={user.tipo === 'MOTORISTA'} />;
 }
 type Acao = { registro: RegistroOperacional; estado: EstadoOperacional; correcao: boolean };
 export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }: { tipo: string; id: string; motorista: boolean; excursaoId?:string; finalidade?:string; turmaId?:string }) {
@@ -237,7 +237,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
                 </>}
                 {!registros.length && <AsyncState status="empty" title="Nenhum passageiro nesta operação" />}
             </>}
-            <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} somenteEstado onFinalizada={aoFinalizar} />
+            <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} somenteEstado onFinalizada={aoFinalizar} onIndisponivel={invalidar} />
         </ScrollView></SafeAreaView>;
     }
     return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -279,7 +279,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
                 </> : <Text style={{ color: theme.colors.text }}>Em caso de toque acidental, peça uma correção ao motorista.</Text>}
             </View>)}
         </>}
-        {(tipo === 'VIAGEM' || motorista) && <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} onFinalizada={aoFinalizar} />}
+        {(tipo === 'VIAGEM' || motorista) && <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} onFinalizada={aoFinalizar} onIndisponivel={invalidar} />}
     </ScrollView></SafeAreaView>;
 }
 const styles = themedStyles(() => StyleSheet.create({

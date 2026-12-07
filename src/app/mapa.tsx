@@ -1289,7 +1289,8 @@ export default function Mapa() {
 
             const turmas = await readApiJson<any>(resTurmas);
 
-            if (!turmas || turmas.length === 0) {
+            if (!Array.isArray(turmas)) throw new Error('Resposta de turmas inválida.');
+            if (turmas.length === 0 && !turmaId) {
                 throw new Error(
                     'Nenhuma turma encontrada para este motorista'
                 );

@@ -112,6 +112,7 @@ export function AtalhosTurma({ turmaId }: { turmaId: number }) {
                             params: {
                                 tipo: 'VIAGEM',
                                 id: String(data!.viagemId),
+                                turmaId: String(turmaId),
                             },
                         })
                     }
