@@ -4,6 +4,7 @@ import type { Manobra } from './direcoesNavegacao';
 
 export const COOLDOWN_DIRECTIONS_MS = 12_000; // reposição do token bucket do servidor (1 a cada 12 s)
 const INTERVALO_URGENTE_MS = 5_000;
+const CAPACIDADE_MS = 3 * COOLDOWN_DIRECTIONS_MS;
 
 export type GeometriaSessao = {
     coordenadas: Coordenada[];
@@ -11,10 +12,11 @@ export type GeometriaSessao = {
     paradas: { chave: string; nome: string; ponto: LatLng; indiceRota: number }[];
     duracoes: (number | null)[];
 };
+type Bucket = { creditoMs: number; atualizadoEm: number; reservado: boolean };
 type Cache = { assinatura: string; revisao: number; geometria: GeometriaSessao };
 export type SessaoDirecoes = {
     consultas: number; orcamentoEsgotado: boolean; emCurso: boolean; ultimoInicio: number; ultimoSucesso: number;
-    ultimaUrgencia: number; esperaProvedor: number; cache: Cache | null;
+    ultimaUrgencia: number; esperaProvedor: number; cache: Cache | null; bucket: Bucket | null;
 };
 
 // Apenas memória do processo JS; não persiste dados de rota nem respostas externas.
@@ -34,9 +36,11 @@ export function obterSessaoDirecoes(e: ExecucaoRoteiro): SessaoDirecoes {
     let s = sessoes.get(id);
     if (!s) {
         s = { consultas: 0, orcamentoEsgotado: false, emCurso: false, ultimoInicio: -Infinity, ultimoSucesso: -Infinity,
-            ultimaUrgencia: -Infinity, esperaProvedor: 0, cache: null };
+            ultimaUrgencia: -Infinity, esperaProvedor: 0, cache: null, bucket: null };
         sessoes.set(id,s);
     }
+    if (e.privadaConfirmada && !s.bucket)
+        s.bucket = { creditoMs: CAPACIDADE_MS, atualizadoEm: -Infinity, reservado: false };
     return s;
 }
 export function limparGeometria(s: SessaoDirecoes) {
@@ -63,8 +67,18 @@ export function encerrarSessaoDirecoes(e: ExecucaoRoteiro) {
     sessoes.delete(chave(e));
 }
 
+function repor(bucket: Bucket, agora: number) {
+    const decorrido = Math.max(0, agora - bucket.atualizadoEm);
+    bucket.creditoMs = Math.min(CAPACIDADE_MS, bucket.creditoMs + decorrido);
+    bucket.atualizadoEm = Math.max(bucket.atualizadoEm, agora);
+}
+
 export function podeConsultar(s: SessaoDirecoes, agora: number, urgente = false, mudancaOficial = false) {
     if (s.orcamentoEsgotado || s.emCurso || agora < s.esperaProvedor) return false;
+    if (s.bucket) {
+        repor(s.bucket, agora);
+        return s.bucket.creditoMs >= COOLDOWN_DIRECTIONS_MS;
+    }
     const ultimo = Math.max(s.ultimoInicio,s.ultimoSucesso);
     if (agora - ultimo >= COOLDOWN_DIRECTIONS_MS) return true;
     if (mudancaOficial) return true;
@@ -79,9 +93,24 @@ export function iniciarConsulta(s: SessaoDirecoes, agora: number, urgente = fals
     s.emCurso = true;
     return true;
 }
-export function reservarEnvio(s: SessaoDirecoes) {
+export function reservarEnvio(s: SessaoDirecoes, agora = s.ultimoInicio) {
     if (!s.emCurso || s.orcamentoEsgotado) return false;
+    const bucket = s.bucket;
+    if (bucket) {
+        repor(bucket, agora);
+        if (bucket.reservado || bucket.creditoMs < COOLDOWN_DIRECTIONS_MS) return false;
+        bucket.creditoMs -= COOLDOWN_DIRECTIONS_MS;
+        bucket.reservado = true;
+    }
     return true;
+}
+
+export function devolverEnvio(s: SessaoDirecoes, agora: number) {
+    const bucket = s.bucket;
+    if (!bucket?.reservado) return;
+    repor(bucket, agora);
+    bucket.creditoMs = Math.min(CAPACIDADE_MS, bucket.creditoMs + COOLDOWN_DIRECTIONS_MS);
+    bucket.reservado = false;
 }
 // Apenas o servidor confirma reservas cobradas; rejeições e falhas locais
 // não podem fabricar consumo ou encerrar a sessão.
@@ -90,5 +119,6 @@ export function confirmarContador(s: SessaoDirecoes,n:number) {
 }
 export function finalizarConsulta(s: SessaoDirecoes, sucessoEm?: number) {
     if (sucessoEm !== undefined) s.ultimoSucesso = sucessoEm;
+    if (s.bucket) s.bucket.reservado = false;
     s.emCurso = false;
 }
