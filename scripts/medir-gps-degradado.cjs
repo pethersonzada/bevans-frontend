@@ -1,20 +1,16 @@
 const { execFileSync, spawnSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { parseArgs } = require('node:util');
 const { VERSAO, NIVEIS, FRONTEIRAS, SEMENTES, METAS, configuracoes, executar, resumir } =
     require('../tests/helpers/bancada-gps-degradado.cjs');
+const { sha256, identificarAssinatura } = require('../tests/helpers/assinatura-operacao-gps.cjs');
 
 function git(...args) {
     return execFileSync('git', args, { encoding: 'utf8' }).trim();
 }
 
-function hash(dados) {
-    return createHash('sha256').update(JSON.stringify(dados)).digest('hex');
-}
-
 function comparar(anterior, atual) {
-    if (anterior.versao !== atual.versao || hash(anterior.manifesto) !== hash(atual.manifesto))
+    if (anterior.versao !== atual.versao || sha256(anterior.manifesto) !== sha256(atual.manifesto))
         throw new Error('A comparação exige a mesma versão, configurações e sementes.');
     const medidas = {
         visual: ['erroPosicaoM', 'erroPerpendicularM', 'saltosM', 'oscilacoesHz', 'recuperacaoVisualMs'],
@@ -69,7 +65,9 @@ async function principal() {
     const resumo = resumir(resultados);
     const relatorio = {
         versao: VERSAO, commitAvaliado, node: process.versions.node, manifesto,
-        sha256Resultados: hash(resultados), execucoes: resultados.length, resumo,
+        sha256Resultados: sha256(resultados),
+        sha256Operacional: sha256(resultados.map(r => identificarAssinatura(r, r.semente, r.assinaturaOperacional))),
+        execucoes: resultados.length, resumo,
         ...(opcoes.resumo ? {} : { resultados }),
     };
     if (opcoes.comparar) relatorio.comparacao = comparar(JSON.parse(readFileSync(opcoes.comparar, 'utf8')), relatorio);

@@ -8,7 +8,8 @@ const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImm
 
 function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
-    let raf = null;
+    const quadrosPendentes = new Map();
+    let proximoQuadro = 0;
     let dimensoes = { width: 390, height: 844 };
     let margens = { top: 0, bottom: 0, left: 0, right: 0 };
     const camera = { setCamera: options => cameras.push(options), fitBounds: (...args) => cameras.push({fitBounds:args}) };
@@ -192,6 +193,9 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             './geometriaNavegacao': geo, './roteiroNavegacao': r,
         }, { fetch: request }),
         '../services/geometriaNavegacao': geo, '../services/motorNavegacao': motor,
+        '../services/projecaoGpsDegradado': load('src/services/projecaoGpsDegradado.ts', {
+            './geometriaNavegacao': geo, './motorNavegacao': motor,
+        }),
         '../services/movimentoVisual': load('src/services/movimentoVisual.ts',{'./geometriaNavegacao':geo}),
         '../services/cameraNavegacao': load('src/services/cameraNavegacao.ts'),
         '../services/economiaDirecoes': sessaoDirecoes ?? load('src/services/economiaDirecoes.ts'),
@@ -209,7 +213,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
         '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
-        ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { raf = fn; return 1; }, cancelAnimationFrame: () => { raf = null; } });
+        ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { const id = ++proximoQuadro; quadrosPendentes.set(id, fn); return id; }, cancelAnimationFrame: id => { quadrosPendentes.delete(id); } });
     const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
     const detalhes = () => { const tela = render(); const abrir = nodes(tela).find(n => n.props.accessibilityLabel === 'Ver detalhes da parada'); if (!nodes(tela).some(n => n.type === 'Modal') && abrir) { abrir.props.onPress(); return render(); } return tela; };
     const botaoConclusao = () => { const tela = render(); return nodes(tela).find(n => n.props.accessibilityLabel === 'Concluir parada') || nodes(detalhes()).find(n => n.props.accessibilityLabel === 'Concluir parada'); };
@@ -225,7 +229,12 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         rotacionar: (width, height, insets = {}) => { dimensoes = { width, height }; margens = { top: 0, bottom: 0, left: 0, right: 0, ...insets }; return render(); },
         appState: value => { estadoApp = value; appStateListener(value); },
         gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps, mutacoesOperacionais }),
-        frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
+        frame: ms => {
+            now += ms;
+            for (const [id, fn] of [...quadrosPendentes]) {
+                if (quadrosPendentes.delete(id)) fn();
+            }
+        },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },
         setGpsError: status => { gpsApiStatus = status; }, setStatusTurma: status => { statusTurma = status; }, setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },

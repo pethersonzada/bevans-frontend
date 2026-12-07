@@ -105,6 +105,7 @@ test('a auditoria distingue a entrega tardia do sistema de um replay', () => {
     });
     assert.equal(o.entreguesAposReconexao, 1);
     assert.equal(o.replaysAposReconexao, 0);
-    assert.deepEqual(o.violacoes, [{ tipo: 'publicacao', tempo: fix.recebidoEm, observadoEm: fix.observadoEm,
+    assert.deepEqual(o.violacoes, []);
+    assert.deepEqual(o.observacoesD04, [{ tipo: 'publicacao', tempo: fix.recebidoEm, observadoEm: fix.observadoEm,
         recebidoEm: fix.recebidoEm, precisao: 35, motivo: 'fix-observado-antes-da-reconexao' }]);
 });
