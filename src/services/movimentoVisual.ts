@@ -100,6 +100,7 @@ const METROS_POR_GRAU = 111_195;
 const SEGUNDOS_VELOCIDADE_PLENA = 2.5;
 const SEGUNDOS_IMOVEL = 10;
 const TAU_MOLA_S = 0.4;
+const GANHO_FIX_INCERTO = 0.25;
 const VELOCIDADE_ZERO: Vetor = { leste: 0, norte: 0 };
 const RAD = Math.PI / 180;
 
@@ -174,6 +175,21 @@ function progressoVisivel(posicao: LatLng, referencia: QuadroNavegacao) {
     return { medidas, indice, t: projecao.t, metros: metrosProjetados(medidas, { ...projecao, indice }) };
 }
 
+function filtrarAlvoVisual(alvo: QuadroNavegacao, leitura: LeituraVisual, anterior: PrevisaoVisual | null,
+    medidas: MedidasRota | null, intervalo: number) {
+    if (!anterior || anterior.velocidade < 2 || intervalo <= 0 || intervalo > 2000 ||
+        leitura.precisao <= 5 || leitura.precisao > 25 || (leitura.velocidade ?? 0) < 2) return alvo;
+    const esperado = projetar(anterior, leitura.instante, medidas);
+    if (medidas && alvo.progresso?.medidas === medidas && esperado.progresso?.indice === alvo.progresso.indice) {
+        const metros = esperado.progresso.metros + GANHO_FIX_INCERTO * (alvo.progresso.metros - esperado.progresso.metros);
+        return quadroNaRota(medidas, metros, alvo.heading);
+    }
+    const rumo = leitura.rumoSensor, anteriorRumo = anterior.leitura.rumoSensor;
+    if (alvo.progresso || rumo === null || anteriorRumo === null || Math.abs(deltaAngular(anteriorRumo, rumo)) > 10 ||
+        distanciaMetros(esperado.posicao, alvo.posicao) > leitura.precisao) return alvo;
+    return interpolarQuadro({ ...esperado, progresso: null, heading: alvo.heading }, alvo, GANHO_FIX_INCERTO);
+}
+
 export function criarMovimentoVisual() {
     let previsao: PrevisaoVisual | null = null;
     let quadro: QuadroNavegacao | null = null;
@@ -241,12 +257,13 @@ export function criarMovimentoVisual() {
         const intervalo = anterior ? Math.max(0, leitura.instante - anterior.leitura.instante) : 0;
         const sensor = Math.max(0, Math.min(45, leitura.velocidade ?? 0));
         let medida = sensor;
-        if (sensor >= 1 && anterior && intervalo >= 500 && intervalo <= 1500 && leitura.precisao <= 25) {
+        if (sensor >= 1 && anterior && intervalo >= 500 && intervalo <= 1500 && leitura.precisao <= 5) {
             const fisica = distanciaMetros(anterior.alvo.posicao, alvo.posicao) * 1000 / intervalo;
             if (fisica >= sensor * 0.5 && fisica <= sensor * 1.5) medida = Math.min(45, sensor + (fisica - sensor) * 0.2);
         }
         const velocidade = medida < 1 ? 0 : !anterior?.velocidade || retomando ? medida
             : anterior.velocidade + (medida - anterior.velocidade) * (1 - Math.exp(-intervalo / 450));
+        if (!retomando) alvo = filtrarAlvoVisual(alvo, leitura, anterior, medidas, intervalo);
         previsao = { alvo, leitura, velocidade, limiteRota };
         quadro = quadro && atual ? quadro : atual;
         const erro = quadro ? distanciaMetros(quadro.posicao, projetar(previsao, agora, medidas).posicao) : Infinity;
