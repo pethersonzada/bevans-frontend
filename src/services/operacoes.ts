@@ -1,4 +1,4 @@
-import { apiRequest } from '../config/api';
+import { apiRequest, ApiError, ResourceUnavailableError } from '../config/api';
 import { recursoId } from './catalogo';
 export type TipoOperacao='VIAGEM'|'EXCURSAO';
 export type EstadoOperacional='AGUARDANDO'|'EMBARCADO'|'DESEMBARCADO'|'NAO_EMBARCOU';
@@ -30,15 +30,41 @@ function painelValido(v:unknown,tipo:string,id:string):v is Operacao{
     return ['esperados','aguardando','naVan','naoEmbarcaram','desembarcados'].every(k=>inteiro(c[k]))&&
         new Set(v.registros.map(r=>r.id)).size===v.registros.length;
 }
-export async function consultarOperacao(tipo:string,id:string,motorista:boolean,signal?:AbortSignal):Promise<Operacao|RegistroOperacional> {
+// Um registro individual ausente não prova a indisponibilidade da execução.
+export async function confirmarIndisponibilidadeOperacao(error: unknown, tipo: string, id: string,
+    motorista: boolean, signal?: AbortSignal, turmaId?: string): Promise<unknown> {
+    if(tipo!=='VIAGEM' || (error as {status?:number})?.status!==404 || signal?.aborted) return error;
+    if((error as {resource?:string;resourceId?:string})?.resource==='viagem' &&
+        (error as {resourceId?:string}).resourceId===id) return error;
+    const paths = [
+        ...(turmaId && /^[1-9]\d*$/.test(turmaId) ? [`/rota/status-atual?turmaId=${turmaId}`] : []),
+        motorista ? prefixoOperacao(tipo,id) : `/viagens/${recursoId(id)}/localizacao`,
+    ];
+    for(const path of paths) {
+        if(signal?.aborted) return error;
+        try { await apiRequest<unknown>(path,{signal}); }
+        catch (probe) {
+            if (!signal?.aborted && (probe as {status?:number})?.status===404)
+                return new ResourceUnavailableError('viagem',id,error as ApiError);
+        }
+    }
+    return error;
+}
+export async function consultarOperacao(tipo:string,id:string,motorista:boolean,signal?:AbortSignal,turmaId?:string):Promise<Operacao|RegistroOperacional> {
     if(!motorista&&tipo==='EXCURSAO')throw new Error('O participante de excursão consulta sua operação pela página da inscrição, com a credencial individual.');
-    const r=await apiRequest<unknown>(`${prefixoOperacao(tipo,id)}${motorista?'':'/minha'}`,{signal});
+    let r:unknown;
+    try { r=await apiRequest<unknown>(`${prefixoOperacao(tipo,id)}${motorista?'':'/minha'}`,{signal}); }
+    catch(error) {
+        if(tipo==='VIAGEM' && motorista && !signal?.aborted && (error as {status?:number})?.status===404)
+            throw new ResourceUnavailableError('viagem',id,error as ApiError);
+        throw await confirmarIndisponibilidadeOperacao(error,tipo,id,motorista,signal,turmaId);
+    }
     if(motorista?painelValido(r,tipo,id):registroValido(r))return r as Operacao|RegistroOperacional;
     throw new Error('Estado operacional inválido. Atualize o controle da viagem.');
 }
-export async function alterarEstadoOperacional(tipo:string,id:string,registro:RegistroOperacional,motorista:boolean,estado:EstadoOperacional,motivo?:string) {
+export async function alterarEstadoOperacional(tipo:string,id:string,registro:RegistroOperacional,motorista:boolean,estado:EstadoOperacional,motivo?:string,signal?:AbortSignal) {
     if(!motorista&&tipo==='EXCURSAO')throw new Error('Use a página da sua inscrição para confirmar o embarque nesta excursão.');
     const r=await apiRequest<RegistroOperacional>(`${prefixoOperacao(tipo,id)}${motorista?`/passageiros/${recursoId(registro.id)}`:'/minha'}/estado`,{
-        method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({estado,versao:registro.versao,correcao:Boolean(motivo),...(motivo?{motivo}:{})})});
+        method:'PUT',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({estado,versao:registro.versao,correcao:Boolean(motivo),...(motivo?{motivo}:{})})});
     if(!r || r.id!==registro.id || r.estado!==estado)throw new Error('A confirmação não foi recebida. Atualize o estado antes de tentar novamente.');return r;
 }

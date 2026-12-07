@@ -80,6 +80,9 @@ export default function HomePassageiro() {
         useState<number | null>(null);
 
     const turmaSelecionadaRef = useRef<number | null>(null);
+    const conta=useRef({id:user.id,terminais:new Set<number>()});
+    if(conta.current.id!==user.id) conta.current={id:user.id,terminais:new Set<number>()};
+    const selecaoGeracao=useRef(0);
 
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
     const [posicaoVan, setPosicaoVan] = useState<RadarFix | null>(null);
@@ -120,13 +123,14 @@ export default function HomePassageiro() {
     useEffect(() => {
         primeiraCarga.current = true;
         gpsSolicitadoRef.current = false;
+        ++selecaoGeracao.current;
         turmaSelecionadaRef.current = null;
         setTurmaSelecionadaId(null); setTurma(null); setTurmasPassageiro([]);
         setConfirmacao(null);setConfirmacaoTurmaId(null); setEnderecos([]); setMinhaLocalizacao(null);
         setPosicaoVan(null); statusViagemRef.current = 'CARREGANDO'; setStatusViagem('CARREGANDO'); setStatusGps('AGUARDANDO');
         setErroRadar(''); setLoading(true);
         setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null; setViagemRadarId(null);
-        return () => { dadosRequestRef.current++; gpsController.current?.abort(); if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current); };
+        return () => { dadosRequestRef.current++; ++selecaoGeracao.current; gpsController.current?.abort(); if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current); };
     }, [user?.id]);
 
     const buscarLocalizacaoPassageiro = useCallback(async () => {
@@ -142,8 +146,8 @@ export default function HomePassageiro() {
     const carregarDadosSilencioso = useCallback(
         async (turmaPreferidaId?: number) => {
             if (!user?.id) return null;
-            const requestId = ++dadosRequestRef.current;
-            const atual = () => requestId === dadosRequestRef.current;
+            const requestId = ++dadosRequestRef.current,owner=conta.current;
+            const atual = () => owner===conta.current && owner.id===user.id && requestId === dadosRequestRef.current;
             setErroCarga(null);
 
             try {
@@ -181,10 +185,10 @@ export default function HomePassageiro() {
                     throw await readApiError(resTurmas);
                 }
 
-                const turmasRecebidas: any[] =
-                    await readApiJson<any>(resTurmas);
+                const respostaTurmas: any[] = await readApiJson<any>(resTurmas);
                 if (!atual()) return null;
-                if (!Array.isArray(turmasRecebidas)) throw new Error('Resposta de turmas inválida.');
+                if (!Array.isArray(respostaTurmas)) throw new Error('Resposta de turmas inválida.');
+                const turmasRecebidas=respostaTurmas.filter(t=>!owner.terminais.has(t.id));
 
                 setTurmasPassageiro(turmasRecebidas);
 
@@ -200,7 +204,7 @@ export default function HomePassageiro() {
                 const turmaAtualId =
                     turmaAtual?.id ?? null;
 
-                if(turmaSelecionadaRef.current!==turmaAtualId){setConfirmacao(null);setConfirmacaoTurmaId(null);setPosicaoVan(null);setStatusGps('AGUARDANDO');viagemAtivaRef.current=null;setViagemRadarId(null);}
+                if(turmaSelecionadaRef.current!==turmaAtualId){++selecaoGeracao.current;setConfirmacao(null);setConfirmacaoTurmaId(null);setPosicaoVan(null);setStatusGps('AGUARDANDO');viagemAtivaRef.current=null;setViagemRadarId(null);}
                 turmaSelecionadaRef.current = turmaAtualId;
                 setTurmaSelecionadaId(turmaAtualId);
                 setTurma(turmaAtual);
@@ -251,13 +255,26 @@ export default function HomePassageiro() {
         return result !== false;
     });
 
-    const pollingKey = user?.id && turmaSelecionadaId ? user.id + ':' + turmaSelecionadaId : false;
+    function invalidarTurma(id:number,owner:typeof conta.current,geracao:number){
+        if(conta.current!==owner || selecaoGeracao.current!==geracao || turmaSelecionadaRef.current!==id || owner.terminais.has(id)) return;
+        owner.terminais.add(id); ++selecaoGeracao.current; ++dadosRequestRef.current;
+        turmaSelecionadaRef.current=null; viagemAtivaRef.current=null;
+        setTurmasPassageiro(lista=>lista.filter(t=>t.id!==id));
+        setTurmaSelecionadaId(null);setTurma(null);setViagemRadarId(null);
+        setConfirmacao(null);setConfirmacaoTurmaId(null);setMinhaOperacao(null);setPosicaoVan(null);
+        setStatusGps('AGUARDANDO');statusViagemRef.current='INDETERMINADO';setStatusViagem('INDETERMINADO');
+        setErroRadar('');setErroOperacao('');
+        void carregarDadosSilencioso();
+    }
+
+    const pollingKey = user?.id && turmaSelecionadaId ? user.id + ':' + turmaSelecionadaId + ':' + selecaoGeracao.current : false;
     useFocusedPolling(async signal => {
-        const turmaId = turmaSelecionadaRef.current;
-        if (!turmaId) return;
+        const turmaId = turmaSelecionadaRef.current,owner=conta.current,geracao=selecaoGeracao.current;
+        const atual=()=>!signal.aborted&&owner===conta.current&&geracao===selecaoGeracao.current&&turmaSelecionadaRef.current===turmaId;
+        if (!turmaId || owner.terminais.has(turmaId)) return;
         try {
             const radar = await consultarViagemRadar(turmaId, signal);
-            if (signal.aborted || turmaSelecionadaRef.current !== turmaId) return;
+            if (!atual()) return;
             statusViagemRef.current = radar.status; setStatusViagem(radar.status);
             setErroRadar('');
             if (radar.status !== 'ATIVA' || viagemAtivaRef.current !== radar.viagemId) { setPosicaoVan(null); setStatusGps(radar.gps); }
@@ -269,12 +286,12 @@ export default function HomePassageiro() {
             if (radar.viagemId) {
                 try {
                     const operacao = await fetchMinhaPosicao(radar.viagemId, signal);
-                    if (!signal.aborted && turmaSelecionadaRef.current === turmaId && viagemAtivaRef.current === radar.viagemId) {
+                    if (atual() && viagemAtivaRef.current === radar.viagemId) {
                         setMinhaOperacao(operacao);
                         setErroOperacao('');
                     }
                 } catch (error) {
-                    if (!signal.aborted && turmaSelecionadaRef.current === turmaId && viagemAtivaRef.current === radar.viagemId) {
+                    if (atual() && viagemAtivaRef.current === radar.viagemId) {
                         setMinhaOperacao(null);
                         setErroOperacao(errorMessage(error));
                     }
@@ -283,7 +300,8 @@ export default function HomePassageiro() {
                 setMinhaOperacao(null);
             }
         } catch (error) {
-            if (!signal.aborted && turmaSelecionadaRef.current === turmaId) {statusViagemRef.current = 'INDETERMINADO';setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;setViagemRadarId(null);}
+            if (atual() && (error as {status?:number})?.status===404) {invalidarTurma(turmaId,owner,geracao);return;}
+            if (atual()) {statusViagemRef.current = 'INDETERMINADO';setStatusViagem('INDETERMINADO');setStatusGps('AGUARDANDO');setPosicaoVan(null);setErroRadar(errorMessage(error));setMinhaOperacao(null);viagemAtivaRef.current=null;setViagemRadarId(null);}
         }
     }, 10000, pollingKey, true, () => {
         setPosicaoVan(null); setStatusGps('AGUARDANDO');
@@ -294,8 +312,9 @@ export default function HomePassageiro() {
     useFocusedPolling(async signal => {
         const id = viagemRadarId, turmaId = turmaSelecionadaId;
         if (!id || !turmaId) return;
-        const atual=()=>!signal.aborted && turmaSelecionadaRef.current===turmaId && viagemAtivaRef.current===id;
-        await acompanharRadar(id,signal,snapshot=>{
+        const owner=conta.current,geracao=selecaoGeracao.current;
+        const atual=()=>!signal.aborted && conta.current===owner && selecaoGeracao.current===geracao && turmaSelecionadaRef.current===turmaId && viagemAtivaRef.current===id;
+        try { await acompanharRadar(id,signal,snapshot=>{
             if(!atual()) return;
             setPosicaoVan(previous=>atualizarFixRadar(previous,snapshot.position));
             setStatusGps(snapshot.position?'ONLINE':'AGUARDANDO');
@@ -304,16 +323,28 @@ export default function HomePassageiro() {
                 statusViagemRef.current=status;setStatusViagem(status);
                 viagemAtivaRef.current=null;setViagemRadarId(null);setMinhaOperacao(null);
             }
-        });
+        }); } catch(error) {
+            if(!atual()) return;
+            if((error as {status?:number})?.status!==404) throw error;
+            // O endpoint SSE pode não estar disponível mesmo com a turma ativa.
+            try {
+                const estado=await consultarViagemRadar(turmaId,signal);
+                if(atual() && estado.viagemId!==id) {
+                    viagemAtivaRef.current=null;setViagemRadarId(null);setPosicaoVan(null);setMinhaOperacao(null);
+                }
+            } catch(probe) {
+                if(atual() && (probe as {status?:number})?.status===404) invalidarTurma(turmaId,owner,geracao);
+            }
+        }
     }, 10000, pollingKey && viagemRadarId && statusViagem==='ATIVA' ? pollingKey+':'+viagemRadarId : false, true,
         ()=>{setPosicaoVan(null);setStatusGps('AGUARDANDO');});
 
     useFocusedPolling(async signal => {
         const turmaId = turmaSelecionadaRef.current;
         if (!user?.id || !turmaId || salvandoPresenca) return;
-        const revision = dadosRequestRef.current;
+        const revision = dadosRequestRef.current,owner=conta.current,geracao=selecaoGeracao.current;
         const saved = await fetchMinhaConfirmacao(user.id, turmaId, signal);
-        if (!signal.aborted && turmaSelecionadaRef.current === turmaId && revision === dadosRequestRef.current) {setConfirmacao(saved);setConfirmacaoTurmaId(turmaId);}
+        if (!signal.aborted && owner===conta.current && geracao===selecaoGeracao.current && turmaSelecionadaRef.current === turmaId && revision === dadosRequestRef.current) {setConfirmacao(saved);setConfirmacaoTurmaId(turmaId);}
     }, 30000, pollingKey, false);
 
     const registrarPresenca = useCallback(
@@ -322,9 +353,10 @@ export default function HomePassageiro() {
             enderecoIda?: number,
             enderecoVolta?: number
         ): Promise<boolean> => {
-            const turmaId = turmaSelecionadaRef.current;
+            const turmaId = turmaSelecionadaRef.current,owner=conta.current,geracao=selecaoGeracao.current;
+            const vigente=()=>owner===conta.current && geracao===selecaoGeracao.current && turmaSelecionadaRef.current===turmaId;
 
-            if (!user?.id || !turmaId || presencaPendente.current) {
+            if (!user?.id || !turmaId || presencaPendente.current || owner.terminais.has(turmaId)) {
                 return false;
             }
 
@@ -339,12 +371,13 @@ export default function HomePassageiro() {
                 const dataAcao=new Date();
                 const salva = await salvarPresencaPassageiro(String(user.id), turmaId, status, enderecoIda, enderecoVolta);
                 void cancelarLembretesHoje(String(user.id),turmaId,'passageiro',sentidosConfirmados(salva?.status),dataAcao).catch(()=>{});
-                if (turmaSelecionadaRef.current !== turmaId) return false;
+                if (!vigente()) return false;
                 dadosRequestRef.current++;
                 setConfirmacao(salva);
                 await carregarDadosSilencioso(turmaId);
                 return true;
             } catch (error) {
+                if(!vigente()) return false;
                 console.log(
                     'Erro ao registrar presença:',
                     error
@@ -421,8 +454,8 @@ export default function HomePassageiro() {
                         refreshing={refreshing}
                         onRefresh={refresh}
                         onSelecionarTurma={item => {
-                            if (item.id === turmaSelecionadaRef.current) return;
-                            dadosRequestRef.current++;
+                            if (item.id === turmaSelecionadaRef.current || conta.current.terminais.has(item.id)) return;
+                            dadosRequestRef.current++; ++selecaoGeracao.current;
                             turmaSelecionadaRef.current = item.id;
                             setTurmaSelecionadaId(item.id);
                             setTurma(item);

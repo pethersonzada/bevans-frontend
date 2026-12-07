@@ -307,8 +307,8 @@ export function publicacaoNativaVigente(tipo: string, id: string) {
 export async function consultarPublicacaoNativa(tipo: string, id: string) {
     return (await moduloGpsNativo())?.gpsSegundoPlanoAtivo(tipo, id) ?? false;
 }
-export async function pararPublicacaoNativa(tipo?: string, id?: string) {
-    await (await moduloGpsNativo())?.pararGpsSegundoPlano(tipo, id);
+export async function pararPublicacaoNativa(tipo?: string, id?: string, uid?:string) {
+    await (await moduloGpsNativo())?.pararGpsSegundoPlano(tipo, id,uid);
 }
 export async function limparPublicacaoDeOutraConta(uid: string | null) {
     await (await moduloGpsNativo())?.limparGpsDeOutraConta(uid);

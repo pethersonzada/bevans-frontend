@@ -24,7 +24,7 @@ import { AppModal as Modal } from '../components/AppModal';
 import { AsyncState } from '../components/AsyncState';
 import { HeaderMotorista } from '../components/motorista/HeaderMotorista';
 import { PainelTurmaSelecionada } from '../components/motorista/PainelTurmaSelecionada';
-import { errorMessage } from '../config/api';
+import { errorMessage, apiAccountUid } from '../config/api';
 import { useAppAlert } from '../contexts/AppAlertContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useHomeRefresh } from '../hooks/useHomeRefresh';
@@ -97,6 +97,9 @@ export default function HomeMotorista() {
     const [permissionRevision,setPermissionRevision]=useState(0);
     const primeiraCarga = useRef(true);
     const turmaSelecionadaRef = useRef<Turma | null>(null);
+    const conta = useRef({id:user.id,geracao:0,terminais:new Set<number>()});
+    if(conta.current.id!==user.id) conta.current={id:user.id,geracao:conta.current.geracao+1,terminais:new Set<number>()};
+    const listaRequest=useRef(0);
 
     const [turmas, setTurmas] = useState<Turma[]>([]);
     const [turmaSelecionada, setTurmaSelecionada] =
@@ -122,6 +125,7 @@ export default function HomeMotorista() {
     const [estadoViagem, setEstadoViagem] =
         useState<EstadoViagem | null>(null);
 
+    const viagemConfirmadaRef=useRef<{turmaId:number;viagemId:number}|null>(null);
     const [erroViagem, setErroViagem] =
         useState<string | null>(null);
 
@@ -202,6 +206,7 @@ export default function HomeMotorista() {
 
         setPassageiros([]);
         setAlunosPendentes([]);
+        viagemConfirmadaRef.current=null;
         setEstadoViagem(null);
         setErroViagem(null);
         setErroPassageiros(null);
@@ -212,13 +217,33 @@ export default function HomeMotorista() {
         setGestaoAberta(false);
     }
 
+    function invalidarTurma(id:number,owner:typeof conta.current) {
+        if(conta.current!==owner || owner.terminais.has(id)) return;
+        owner.terminais.add(id); ++listaRequest.current;
+        setTurmas(lista=>lista.filter(t=>t.id!==id));
+        if(turmaSelecionadaRef.current?.id===id){
+            const execucao=viagemConfirmadaRef.current;
+            if(execucao?.turmaId===id){const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa('VIAGEM',String(execucao.viagemId),uid)).catch(()=>{});}
+            turmaSelecionadaRef.current=null;setTurmaSelecionada(null);limparSelecao();
+            void AsyncStorage.removeItem(`@bevans:turma_selecionada:${owner.id}`).catch(()=>{});
+            if(owner.id) void buscarTurmas(owner.id);
+        }
+    }
+
     async function buscarTurmas(
         motoristaId: string | number
     ) {
+        const owner=conta.current,request=++listaRequest.current;
+        const vigente=()=>conta.current===owner && String(owner.id)===String(motoristaId) && request===listaRequest.current;
+        if(!vigente()) return false;
         setErroCarga(null);
 
         try {
-            const data = await fetchTurmasMotorista(motoristaId);
+            const resposta = await fetchTurmasMotorista(motoristaId);
+            if(!vigente()) return false;
+            const anterior=turmaSelecionadaRef.current?.id;
+            if(anterior && !resposta.some(t=>t.id===anterior)) {invalidarTurma(anterior,owner);return false;}
+            const data=resposta.filter(t=>!owner.terminais.has(t.id));
 
             setTurmas(data);
 
@@ -235,6 +260,7 @@ export default function HomeMotorista() {
 
             const salvo = await AsyncStorage.getItem(chave)
                 .catch(() => null);
+            if(!vigente()) return false;
 
             const preferido =
                 turmaSelecionadaRef.current?.id ??
@@ -263,7 +289,7 @@ export default function HomeMotorista() {
 
             return resultados.every(Boolean);
         } catch (error) {
-            setErroCarga(errorMessage(error));
+            if(vigente()) setErroCarga(errorMessage(error));
             return false;
         }
     }
@@ -279,9 +305,10 @@ export default function HomeMotorista() {
 
     async function buscarPassageirosPorTurma(turmaId: number) {
         const request = ++passageirosRequest.current;
+        const owner=conta.current;
 
         const atual = () =>
-            turmaSelecionadaRef.current?.id === turmaId &&
+            conta.current===owner && !owner.terminais.has(turmaId) && turmaSelecionadaRef.current?.id === turmaId &&
             request === passageirosRequest.current;
 
         setCarregandoPassageiros(true);
@@ -297,7 +324,8 @@ export default function HomeMotorista() {
             return true;
         } catch (e) {
             if (atual()) {
-                setErroPassageiros(errorMessage(e));
+                if((e as {status?:number})?.status===404) invalidarTurma(turmaId,owner);
+                else setErroPassageiros(errorMessage(e));
             }
 
             return false;
@@ -310,9 +338,10 @@ export default function HomeMotorista() {
 
     async function buscarAlunosPendentes(turmaId: number) {
         const request = ++pendentesRequest.current;
+        const owner=conta.current;
 
         const atual = () =>
-            turmaSelecionadaRef.current?.id === turmaId &&
+            conta.current===owner && !owner.terminais.has(turmaId) && turmaSelecionadaRef.current?.id === turmaId &&
             request === pendentesRequest.current;
 
         setCarregandoPendentes(true);
@@ -328,7 +357,8 @@ export default function HomeMotorista() {
             return true;
         } catch (e) {
             if (atual()) {
-                setErroPendentes(errorMessage(e));
+                if((e as {status?:number})?.status===404) invalidarTurma(turmaId,owner);
+                else setErroPendentes(errorMessage(e));
             }
 
             return false;
@@ -343,9 +373,10 @@ export default function HomeMotorista() {
         if (!user?.id || !turmaId) return false;
 
         const request = ++viagemRequest.current;
+        const owner=conta.current;
 
         const atual = () =>
-            turmaSelecionadaRef.current?.id === turmaId &&
+            conta.current===owner && !owner.terminais.has(turmaId) && turmaSelecionadaRef.current?.id === turmaId &&
             request === viagemRequest.current;
 
         try {
@@ -353,6 +384,7 @@ export default function HomeMotorista() {
 
             if (!atual()) return false;
 
+            viagemConfirmadaRef.current=data.status==='ATIVA'&&data.viagemId?{turmaId,viagemId:data.viagemId}:null;
             setEstadoViagem(data);
             setErroViagem(null);
 
@@ -367,8 +399,8 @@ export default function HomeMotorista() {
             return true;
         } catch (e) {
             if (atual()) {
-                setEstadoViagem(null);
-                setErroViagem(errorMessage(e));
+                if((e as {status?:number})?.status===404) invalidarTurma(turmaId,owner);
+                else {setEstadoViagem(null);setErroViagem(errorMessage(e));}
             }
 
             return false;
@@ -376,7 +408,7 @@ export default function HomeMotorista() {
     }
 
     async function selecionarTurma(t: Turma) {
-        if (inicioPendente.current) return;
+        if (inicioPendente.current || conta.current.terminais.has(t.id)) return;
 
         setModalTurmas(false);
         setPesquisa('');
@@ -570,7 +602,7 @@ export default function HomeMotorista() {
                                         [
                                             { text: 'Voltar', style: 'cancel' },
                                             { text: 'Ver desembarques', onPress: () => {
-                                                if (vigente()) router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(viagemId), finalidade: 'cancelar' } });
+                                                if (vigente()) router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(viagemId), turmaId: String(turma.id), finalidade: 'cancelar' } });
                                             } },
                                         ]);
                                 } else Alert.alert('Cancelamento não confirmado', mensagem);

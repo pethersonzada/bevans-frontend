@@ -94,3 +94,15 @@ test('controle do motorista observa encerramento sem exibir GPS ou publicar loca
  assert.equal(h.render('RastreamentoViagem',props),null);
  h.unmount();
 });
+
+test('404 na confirmação de embarque revalidado como terminal bloqueia ação antiga e reload',async()=>{
+ let writes=0,reloads=0,probes=0;const record={id:9,estado:'AGUARDANDO',versao:0,autor:null};
+ const error=Object.assign(new Error('Recurso indisponível.'),{status:404});
+ const h=harness('src/app/controle-viagem.tsx',{
+  resources:key=>({data:String(key).startsWith('operacao:')?record:null,error:'',reload(){reloads++;}}),
+  extras:{'../components/RastreamentoViagem':{RastreamentoViagem:'GPS'},'../services/operacoes':{consultarOperacao:async()=>record,alterarEstadoOperacional:async()=>{writes++;throw error;},confirmarIndisponibilidadeOperacao:async e=>{assert.equal(e,error);probes++;return Object.assign(e,{resource:'viagem',resourceId:'76'});},rotulosEstado:{AGUARDANDO:'Aguardando'},mensagemErroOperacao:e=>e.message}},
+ });
+ const props={tipo:'VIAGEM',id:'76',motorista:false,turmaId:'7'};
+ const old=find(h.render('Painel',props),'Embarquei').props.onPress;old();await new Promise(setImmediate);old();await new Promise(setImmediate);
+ assert.equal(writes,1);assert.equal(probes,1);assert.equal(reloads,0);assert.equal(h.paths.filter(p=>p==='/(tabs)/home').length,1);h.unmount();
+});
