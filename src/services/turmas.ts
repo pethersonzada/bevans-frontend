@@ -29,7 +29,7 @@ export function parseTurma(value: unknown): Turma {
 }
 
 export async function listarTurmasMotorista(userId: string | number,signal?:AbortSignal): Promise<Turma[]> {
-    const data = await apiRequest<unknown>(`/turmas/motorista/${identifier(userId)}`,{signal});
+    const data = await apiRequest<unknown>(`/turmas/motorista/${identifier(userId)}`,signal?{signal}:undefined);
     if (data === null) return [];
     if (!Array.isArray(data)) throw new Error('O servidor retornou uma lista inválida. Tente novamente.');
     return data.map(parseTurma);

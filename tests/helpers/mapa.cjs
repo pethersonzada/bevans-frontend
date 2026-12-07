@@ -227,7 +227,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },
-        setStatusTurma: status => { statusTurma = status; }, setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },
+        setGpsError: status => { gpsApiStatus = status; }, setStatusTurma: status => { statusTurma = status; }, setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },
         confirmar: (alunoId, estado) => operacoes.alterarEstadoOperacional('VIAGEM', String(viagemId), official.registros.find(r => r.alunoId === alunoId), true, estado),
         setViagemId: id => { statusViagemId = id; }, setOnline: value => network({ isConnected: value, isInternetReachable: value }),
         advance: avancarRelogio, tempo: () => now, blur: () => focusCleanup?.(), focus: () => { focusCleanup = focusTask(); },

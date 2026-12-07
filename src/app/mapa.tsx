@@ -1211,9 +1211,10 @@ export default function Mapa() {
                             medirNavegacao('publicacao', Date.now() - amostra.instante);
                             setErroRede(null);
                         }
-                    }).catch(error => {
+                    }).catch(async error => {
                         if (!ativo || execucao!==execucaoRef.current || terminalRef.current) return;
-                        if ((error as {status?:number})?.status===404) { invalidarExecucao(execucao,error); return; }
+                        if (await verificar404Execucao(error,execucao)) return;
+                        if (!ativo || execucao!==execucaoRef.current || terminalRef.current) return;
                         if (appAtivoRef.current) setErroRede(`Falha ao compartilhar a localização. ${errorMessage(error)}`);
                     });
             }

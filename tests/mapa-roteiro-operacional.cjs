@@ -189,3 +189,11 @@ test('404 em polling aborta Directions pendente, descarta resposta tardia e pres
     assert.equal(h.paths.filter(p=>p==='/(tabs)/home').length,1);assert.equal(h.storage.get('cache-outra-turma'),'preservado');
     assert.equal(nodes(h.render()).some(n=>n.type==='Controls'),false);const count=h.requests.length;await h.refresh();h.advance(60000);await flush();assert.equal(h.requests.length,count);h.unmount();
 });
+
+test('404 do GPS com turma indisponível encerra navegação e novas publicações',async()=>{
+    const h=harness({gpsApiStatus:200,dados:fixture('FIXA','IDA')});h.render();await flush();h.render();
+    h.setGpsError(404);h.setStatusTurma(404);
+    h.advance(6000);h.tick({latitude:-8.1,longitude:-35.1},{speed:6});await flush();
+    assert.equal(h.paths.filter(p=>p==='/(tabs)/home').length,1);
+    const count=h.gps().enviosGps.length;h.advance(6000);await h.refresh();await flush();assert.equal(h.gps().enviosGps.length,count);h.unmount();
+});
