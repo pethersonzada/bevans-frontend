@@ -41,7 +41,7 @@ O salto falso em 60 e 65 m chega a 67,821 m de erro visual, semente 6, com publi
 
 ### Fronteira operacional da D04
 
-As sementes 17 e 22 da reconexão repetem o mesmo caso nos cinco níveis. Um fix intercalado de 35 m foi observado aos 15.600 ms durante a perda de rede. O callback chegou depois da reconexão aos 15.800 ms, e o app publicou aos 15.836 ou 15.840 ms. São dez ocorrências na matriz e zero replays de fixes já recebidos offline. A publicação corresponde à origem aceita e a leitura tem menos de 250 ms. O carimbo anterior à reconexão precisa de decisão explícita da D04 antes de liberar o PR-12. As métricas visuais são independentes desse achado.
+As sementes 17 e 22 da reconexão repetem o mesmo caso nos cinco níveis. Um fix intercalado de 35 m foi observado aos 15.600 ms durante a perda de rede. O callback chegou depois da reconexão aos 15.800 ms, e o app publicou aos 15.836 ou 15.840 ms. São dez ocorrências na matriz e zero replays de fixes já recebidos offline. A publicação corresponde à origem aceita e a leitura tem menos de 250 ms. A D04 permite publicar esse fix quando o aplicativo o recebe pela primeira vez após reconectar e todos os critérios de idade, precisão, ordem temporal, velocidade, frequência, autorização e estado da viagem forem atendidos. A estratégia latest-wins continua descartando leituras recebidas offline para fins de publicação. A auditoria registra o callback tardio permitido separadamente da tentativa de replay. As dez ocorrências da baseline preservam a classificação usada antes dessa decisão.
 
 ```sh
 node scripts/medir-gps-degradado.cjs --cenario reconexao --precisao 80 --semente 17 --trace
