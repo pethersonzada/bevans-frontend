@@ -385,3 +385,137 @@ export function criarMotorNavegacao() {
         },
     };
 }
+
+type EventoRecalculo = { tipo: Desvio; desde: number };
+
+function medirDesvio(rota: JanelaRota, amostra: AmostraValidada, rumo: number | null) {
+    const segmentos: { distancia: number; angulo: number }[] = [];
+    let distancia = Infinity;
+    let lateral = 0;
+    let bearing = 0;
+    let interior = false;
+    const { coordenadas, acumuladas } = rota.medidas;
+    for (let i = rota.inicio; i < rota.fim; i++) {
+        if (acumuladas[i + 1] - acumuladas[i] < 0.2) continue;
+        const [lngA, latA] = coordenadas[i], [lngB, latB] = coordenadas[i + 1];
+        const p = projetarNoSegmento(amostra.ponto, { longitude: lngA, latitude: latA },
+            { longitude: lngB, latitude: latB });
+        if (p.distancia < distancia) {
+            distancia = p.distancia;
+            bearing = p.bearing;
+            interior = p.t > 0 && p.t < 1;
+            lateral = p.distancia * Math.sin((rumoEntre(p.ponto, amostra.ponto) - bearing) * Math.PI / 180);
+        }
+        segmentos.push({ distancia: p.distancia, angulo: rumo === null ? 0 : diferencaAngular(rumo, p.bearing) });
+    }
+    // Em uma curva, considere os segmentos vizinhos dentro da incerteza do GPS.
+    const faixa = distancia + Math.min(10, amostra.precisao);
+    const angulo = segmentos.reduce((menor, p) => p.distancia <= faixa ? Math.min(menor, p.angulo) : menor, 180);
+    return { distancia, angulo, lateral, bearing, interior };
+}
+
+export function criarDetectorRecalculo() {
+    let janela: JanelaRota | null = null;
+    let ultimoFix = -Infinity;
+    let leituras: ReturnType<typeof medirDesvio>[] = [];
+    let referenciaLateral: { bearing: number; desvios: number[] } | null = null;
+    let fixesNaJanela = 0;
+    let rumosDivergentes = 0;
+    let retornoAoTrajeto = 0;
+    let fixesNaNovaRota = 0;
+    let rumoNaNovaRota: number | null = null;
+    let mudancasDeRumo = 0;
+    let evento: EventoRecalculo | null = null;
+    let rotaDoEvento: JanelaRota | null = null;
+
+    function reiniciarEvidencias() {
+        leituras = [];
+        rumosDivergentes = 0;
+        retornoAoTrajeto = 0;
+        fixesNaNovaRota = 0;
+        mudancasDeRumo = 0;
+    }
+
+    function encerrarEvento() {
+        reiniciarEvidencias();
+        rumoNaNovaRota = null;
+        rotaDoEvento = null;
+        evento = null;
+    }
+
+    return {
+        reiniciar() {
+            encerrarEvento();
+            janela = null;
+            referenciaLateral = null;
+            fixesNaJanela = 0;
+            ultimoFix = -Infinity;
+        },
+        interromperFixes: reiniciarEvidencias,
+        avaliar(amostra: AmostraValidada, rota: JanelaRota | null, movimento: Movimento) {
+            if (janela?.medidas !== rota?.medidas || janela?.inicio !== rota?.inicio || janela?.fim !== rota?.fim) {
+                reiniciarEvidencias();
+                referenciaLateral = null;
+                fixesNaJanela = 0;
+            } else if (amostra.instante - ultimoFix >= GPS_EXPIRA_MS) reiniciarEvidencias();
+            janela = rota;
+            ultimoFix = amostra.instante;
+            const velocidade = amostra.velocidade ?? movimento.velocidade ?? 0;
+            if (!rota || amostra.precisao > PRECISAO_DIRECOES_METROS || velocidade < 1) {
+                reiniciarEvidencias();
+                return { evento, novo: false };
+            }
+            const rumo = amostra.rumoSensor ?? movimento.rumo;
+            const leitura = medirDesvio(rota, amostra, rumo);
+            const { distancia, angulo, bearing, interior } = leitura;
+            if (!Number.isFinite(distancia)) {
+                reiniciarEvidencias();
+                return { evento, novo: false };
+            }
+            const limite = Math.max(12, 1.2 * amostra.precisao);
+            const referencia = referenciaLateral ??= { bearing, desvios: [] };
+            const mesmoSegmento = interior && diferencaAngular(bearing, referencia.bearing) <= 15;
+            // A origem da geometria vem de um fix. Estime o viés inicial com
+            // leituras alinhadas, dentro da precisão, antes de medir a saída.
+            if (++fixesNaJanela <= 5 && mesmoSegmento && rumo !== null && angulo <= 15 &&
+                distancia <= 1.7 * amostra.precisao && referencia.desvios.length < 3)
+                referencia.desvios.push(leitura.lateral);
+            const iniciais = referencia.desvios;
+            let vies = 0;
+            if (iniciais.length >= 2 && iniciais.every(d => Math.sign(d) === Math.sign(iniciais[0]))) {
+                const ordenados = [...iniciais].sort((a, b) => a - b);
+                vies = Math.max(-8, Math.min(8, ordenados[Math.floor(ordenados.length / 2)]));
+            }
+            leituras.push(leitura);
+            if (leituras.length > 3) leituras.shift();
+            const lateral = leituras.length === 3 && leituras.reduce((soma, l) =>
+                soma + (l.interior && diferencaAngular(l.bearing, referencia.bearing) <= 15 &&
+                    Math.sign(l.lateral) === Math.sign(vies)
+                    ? Math.max(0, Math.abs(l.lateral) - Math.abs(vies)) : l.distancia), 0) / 3 > limite;
+            rumosDivergentes = rumo !== null && velocidade > 3 && angulo > 60 ? rumosDivergentes + 1 : 0;
+
+            const tipo = rumosDivergentes >= 2 ? 'contramao' : lateral ? 'fora' : null;
+            if (evento && rotaDoEvento) {
+                const original = rota.medidas === rotaDoEvento.medidas
+                    ? { distancia, angulo } : medirDesvio(rotaDoEvento, amostra, rumo);
+                retornoAoTrajeto = original.distancia <= limite / 2 && original.angulo <= 30 ? retornoAoTrajeto + 1 : 0;
+                if (rota.medidas !== rotaDoEvento.medidas) {
+                    fixesNaNovaRota = distancia <= limite / 2 && angulo <= 30 ? fixesNaNovaRota + 1 : 0;
+                    if (fixesNaNovaRota >= 3) rumoNaNovaRota ??= rumo;
+                }
+                // A geometria nova pode pedir outra conversão enquanto o motorista continua
+                // no mesmo sentido do desvio original. Rearme ao voltar ou mudar de curso.
+                mudancasDeRumo = rumoNaNovaRota !== null && rumo !== null && velocidade > 3 &&
+                    diferencaAngular(rumoNaNovaRota, rumo) > 35 ? mudancasDeRumo + 1 : 0;
+                if (retornoAoTrajeto < 3 && mudancasDeRumo < 2) return { evento, novo: false };
+                const voltou = retornoAoTrajeto >= 3;
+                encerrarEvento();
+                if (voltou) return { evento, novo: false };
+            }
+            if (!tipo) return { evento, novo: false };
+            evento = { tipo, desde: amostra.instante };
+            rotaDoEvento = rota;
+            return { evento, novo: true };
+        },
+    };
+}
