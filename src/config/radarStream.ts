@@ -27,7 +27,8 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
             };
             let response=await send(false);
             if(response.status===401){await response.body?.cancel();response=await send(true);}
-            if(!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+            if(!response.ok) throw await readApiError(response as unknown as Response);
+            if(!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
                 await response.body?.cancel();throw new Error('SSE indisponível.');
             }
             const reader=response.body.getReader();

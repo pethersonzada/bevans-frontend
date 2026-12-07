@@ -14,18 +14,18 @@ export function AtalhosTurma({ turmaId }: { turmaId: number }) {
     const { user } = useAuth();
     const router = useRouter();
 
-    const { data, error } = useRemoteResource(
+    const { data, error, terminal } = useRemoteResource(
         'status-operacao:' + turmaId,
         signal =>
             apiRequest<{ status: string; viagemId: number }>(
                 '/rota/status-atual?turmaId=' + turmaId,
                 { signal }
             ),
-        15000
+        15000,undefined,{terminal:e=>(e as {status?:number})?.status===404}
     );
 
     const { data: coleta } = useRemoteResource(
-        user.tipo === 'PASSAGEIRO'
+        user.tipo === 'PASSAGEIRO' && !terminal
             ? `atalhos-coleta:${turmaId}`
             : false,
         async signal => {
@@ -42,6 +42,7 @@ export function AtalhosTurma({ turmaId }: { turmaId: number }) {
         }
     );
 
+    if(terminal) return null;
     const ativa =
         data?.status === 'ATIVA' &&
         Number.isSafeInteger(data.viagemId) &&
@@ -112,6 +113,7 @@ export function AtalhosTurma({ turmaId }: { turmaId: number }) {
                             params: {
                                 tipo: 'VIAGEM',
                                 id: String(data!.viagemId),
+                                turmaId: String(turmaId),
                             },
                         })
                     }
