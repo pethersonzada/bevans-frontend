@@ -17,6 +17,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
     useEffect(() => {
         if (!ativo || !conta) return;
         let montado = true;
+        let terminal = false;
         let online = false;
         let emPrimeiroPlano = AppState.currentState === 'active' || AppState.currentState == null;
         let sessao = 0;
@@ -29,7 +30,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         let assinatura: Location.LocationSubscription | null = null;
         const motor = criarMotorNavegacao();
         const sender = createPositionSender(conta, () => ({
-            userId: contaAtual.current, viagemId: Number(id), online, active: emPrimeiroPlano, mounted: montado,
+            userId: contaAtual.current, viagemId: Number(id), online, active: emPrimeiroPlano && !terminal, mounted: montado,
         }), async (execucao, latitude, longitude, signal, amostra) => {
             if (!amostra) return;
             await publicarGps(tipo, String(execucao), {
@@ -49,14 +50,15 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
 
         function recuperar() {
             pausar();
-            if (!montado || contaAtual.current !== conta || !emPrimeiroPlano || !online) return;
+            if (!montado || terminal || contaAtual.current !== conta || !emPrimeiroPlano || !online) return;
             const espera = Math.min(30000, 2000 * 2 ** Math.min(falhas++, 4));
             retry = setTimeout(() => { void iniciar(); }, espera);
         }
 
         async function iniciar() {
             const atual = ++sessao;
-            const vigente = () => montado && contaAtual.current === conta && emPrimeiroPlano && online && atual === sessao;
+            const vigente = () => montado && !terminal && contaAtual.current === conta && emPrimeiroPlano && online && atual === sessao;
+            if(!vigente()) return;
             try {
                 const permissao = await Location.getForegroundPermissionsAsync();
                 if (!vigente()) return;
@@ -90,7 +92,14 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     void sender.send({ ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
                         velocidade: velocidade ?? undefined }).then(enviado => {
                         if (vigente() && enviado) informar(avisoNativo);
-                    }).catch(e => { if (vigente()) informar(errorMessage(e)); });
+                    }).catch(e => {
+                        if (!vigente()) return;
+                        if(tipo==='VIAGEM' && (e as {status?:number})?.status===404) {
+                            terminal=true; pausar();
+                            void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id)).catch(()=>{});
+                        }
+                        informar(errorMessage(e));
+                    });
                 }, () => { if (vigente()) { informar('GPS indisponível. Verifique a localização do aparelho.'); recuperar(); } });
                 if (vigente()) {
                     assinatura = observacao;

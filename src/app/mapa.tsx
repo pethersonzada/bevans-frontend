@@ -23,7 +23,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 
 import { AsyncState } from '../components/AsyncState';
-import { apiFetch, apiRequest, errorMessage, readApiJson } from '../config/api';
+import { apiFetch, apiRequest, errorMessage, readApiJson, readApiError } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
@@ -226,6 +226,9 @@ export default function Mapa() {
     const [finalizando, setFinalizando] = useState(false);
     const usuarioAtualRef = useRef(user?.id);
     usuarioAtualRef.current = user?.id;
+    const chaveEscopo = JSON.stringify([user?.id,turmaId,sentido,rotaId,viagemId,modalidade]);
+    const escopoAtualRef=useRef(chaveEscopo); escopoAtualRef.current=chaveEscopo;
+    const terminalRef=useRef(false);
 
     const [online, setOnline] = useState(true);
     const [erroRede, setErroRede] = useState<string | null>(null);
@@ -656,6 +659,46 @@ export default function Mapa() {
         return fix && fix.precisao <= PRECISAO_DIRECOES_METROS && Date.now() - fix.instante < GPS_EXPIRA_MS ? fix : null;
     }
 
+    function invalidarExecucao(execucao: ExecucaoRoteiro, error: unknown) {
+        if (terminalRef.current || !montadoRef.current || execucaoRef.current !== execucao ||
+            usuarioAtualRef.current !== execucao.usuarioId || escopoAtualRef.current !== chaveEscopo) return;
+        terminalRef.current=true;
+        ++leituraOperacaoRef.current;
+        execucaoRef.current=null; viagemAtivaRef.current=false; erroSnapshotRef.current=false;
+        recarregarSnapshotRef.current=null;
+        publisherRef.current?.cancel(); gpsRef.current?.remover();
+        direcoesRef.current?.abort(); direcoesRef.current=null;
+        controladoresAtivosRef.current.forEach(c=>c.abort()); controladoresAtivosRef.current.clear();
+        limparRetentativaPrivada(); motivoPendenteRef.current=null; cancelarAnimacaoVisual();
+        encerrarSessaoDirecoes(execucao); sessaoDirecoesRef.current=null;
+        void pararPublicacaoNativa('VIAGEM',String(execucao.viagemId)).catch(()=>{});
+        void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas',execucao)).catch(()=>{});
+        rotaRef.current=[]; paradasRef.current=[]; visitadosRef.current=new Set();
+        coordenadasRotaRef.current=[]; medidasRotaRef.current=null; progressoLinhaRef.current=null;
+        setViagemAtiva(false); setPainelOperacional(null); setRota([]); setCoordenadasRota([]);
+        setGaragem(null); setDestino(null); setManobraAtual(null); setProximaParada(null);
+        setParadasRestantes(0); setDistanciaRestante(null); setEtaMinutos(null); setRecalculandoRota(false);
+        setErroNavegacao(errorMessage(error)); setLoading(false);
+        router.replace('/(tabs)/home');
+    }
+
+    // Directions e registros individuais podem retornar 404 por outros motivos.
+    async function verificar404Execucao(error:unknown,execucao:ExecucaoRoteiro,signal?:AbortSignal) {
+        const vigente=()=>!signal?.aborted && !terminalRef.current && montadoRef.current &&
+            execucaoRef.current===execucao && usuarioAtualRef.current===execucao.usuarioId && escopoAtualRef.current===chaveEscopo;
+        if ((error as {status?:number})?.status!==404 || !vigente()) return false;
+        try {
+            await conferirExecucaoAtual(execucao,signal);
+            if(!vigente()) return false;
+            await consultarSnapshotOperacional(execucao.viagemId,signal);
+        } catch(probe) {
+            if(vigente() && ((probe as {status?:number})?.status===404 || probe instanceof ExecucaoDesatualizada)) {
+                invalidarExecucao(execucao,probe); return true;
+            }
+        }
+        return false;
+    }
+
     async function conferirExecucaoAtual(execucao: ExecucaoRoteiro, signal?: AbortSignal) {
         const status = await apiRequest<{ status: string; viagemId: number; sentido: string; modalidade?: string; rotaPublicaId?: number }>(
             `/rota/status-atual?turmaId=${execucao.turmaId}`, { signal }
@@ -685,7 +728,7 @@ export default function Mapa() {
 
     function tentarGpsNativo() {
         const execucao = execucaoRef.current;
-        if (!execucao || !viagemAtivaRef.current || !appAtivoRef.current || !focadaRef.current) return;
+        if (terminalRef.current || !execucao || !viagemAtivaRef.current || !appAtivoRef.current || !focadaRef.current) return;
         const id = String(execucao.viagemId);
         if (publicacaoNativaVigente('VIAGEM', id) || tentativaGpsNativoRef.current === id) return;
         tentativaGpsNativoRef.current = id;
@@ -704,7 +747,7 @@ export default function Mapa() {
 
     async function atualizarOperacao(signal: AbortSignal) {
         const execucao = execucaoRef.current;
-        if (!execucao || confirmandoParadaRef.current) return;
+        if (terminalRef.current || !execucao || confirmandoParadaRef.current) return;
         const leitura = ++leituraOperacaoRef.current;
         let reconciliando = false;
         try {
@@ -759,6 +802,7 @@ export default function Mapa() {
         } catch (error) {
             if (!signal.aborted && montadoRef.current && execucao === execucaoRef.current && leitura === leituraOperacaoRef.current) {
                 setPainelOperacional(null);
+                if ((error as {status?:number})?.status===404) { invalidarExecucao(execucao,error); return; }
                 if (error instanceof ExecucaoDesatualizada) {
                     void pararPublicacaoNativa('VIAGEM', String(execucao.viagemId)).catch(() => {});
                     encerrarSessaoDirecoes(execucao);
@@ -796,7 +840,7 @@ export default function Mapa() {
     function abrirConfiguracoesPassageiros() {
         if (!execucaoRef.current || confirmandoParadaRef.current || encerrandoRef.current) return;
         chegadaRef.current = null; setChegada(null);
-        router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(execucaoRef.current.viagemId) } });
+        router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(execucaoRef.current.viagemId), turmaId: String(execucaoRef.current.turmaId) } });
     }
 
     // IDA confirma embarque; VOLTA privada confirma diretamente a entrega.
@@ -819,7 +863,8 @@ export default function Mapa() {
                     embarque ? 'EMBARCADO' : 'DESEMBARCADO');
             }
         } catch (error) {
-            if (montadoRef.current) setErroRede(mensagemErroOperacao(error));
+            if (await verificar404Execucao(error,execucao)) return;
+            if (montadoRef.current && execucao===execucaoRef.current) setErroRede(mensagemErroOperacao(error));
         } finally {
             confirmandoParadaRef.current = false;
             if (montadoRef.current) setConfirmandoParada(false);
@@ -888,6 +933,7 @@ export default function Mapa() {
             atualizarTrajetoPendente(rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)), Date.now());
             setFeedbackParada(`Parada concluída: ${ponto.nome}.`);
         } catch (error) {
+            if (await verificar404Execucao(error,execucao)) return;
             if (montadoRef.current && execucao === execucaoRef.current) setFeedbackParada(mensagemErroOperacao(error,'consulta'));
         } finally {
             confirmandoParadaRef.current = false;
@@ -897,6 +943,7 @@ export default function Mapa() {
 
     useEffect(() => {
         montadoRef.current = true;
+        terminalRef.current=false;
         let ativo = true;
         let timerSinal: ReturnType<typeof setTimeout> | undefined;
         let timerVisual: ReturnType<typeof setTimeout> | undefined;
@@ -922,12 +969,12 @@ export default function Mapa() {
 
         let consultandoSnapshot = false;
         function consultarSnapshot() {
-            if (!ativo || consultandoSnapshot) return;
+            if (!ativo || terminalRef.current || consultandoSnapshot || escopoAtualRef.current!==chaveEscopo) return;
             consultandoSnapshot = true;
             erroSnapshotRef.current = false;
             setLoading(true);
             setErroNavegacao(null);
-            void carregarGaragemERota(sentidoSolicitado, () => ativo).finally(() => {
+            void carregarGaragemERota(sentidoSolicitado, () => ativo && !terminalRef.current && escopoAtualRef.current===chaveEscopo).finally(() => {
                 consultandoSnapshot = false;
             });
         }
@@ -1021,6 +1068,7 @@ export default function Mapa() {
         }
 
         function receber(loc: LocationObject, fonte: FonteGps, permissao: PermissaoGps) {
+            if(!ativo || terminalRef.current || escopoAtualRef.current!==chaveEscopo) return 'rejeitada' as const;
             const agora = Date.now();
             const idade = agora - loc.timestamp;
             const visual = avaliarAmostraVisual(loc, agora);
@@ -1145,16 +1193,19 @@ export default function Mapa() {
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
+                const execucao=execucaoRef.current;
                 void publisher.send({ ...amostra.ponto, precisao: amostra.precisao,
                     observadoEm: new Date(amostra.instante).toISOString(), velocidade: amostra.velocidade ?? undefined })
                     .then(enviado => {
-                        if (ativo && enviado) {
+                        if (ativo && !terminalRef.current && execucao===execucaoRef.current && enviado) {
                             ultimaEnviada = amostra.instante;
                             medirNavegacao('publicacao', Date.now() - amostra.instante);
                             setErroRede(null);
                         }
                     }).catch(error => {
-                        if (ativo && appAtivoRef.current) setErroRede(`Falha ao compartilhar a localização. ${errorMessage(error)}`);
+                        if (!ativo || execucao!==execucaoRef.current || terminalRef.current) return;
+                        if ((error as {status?:number})?.status===404) { invalidarExecucao(execucao,error); return; }
+                        if (appAtivoRef.current) setErroRede(`Falha ao compartilhar a localização. ${errorMessage(error)}`);
                     });
             }
             return amostra.precisao <= PRECISAO_DIRECOES_METROS ? 'navegacao' : 'visual';
@@ -1223,6 +1274,8 @@ export default function Mapa() {
 
         let rotaCarregada: PontoNavegacao[] = [];
         let painelCarregado: PainelParadas | null = null;
+        let alvo: ExecucaoRoteiro | null = null;
+        let consultaDeTurma=false;
 
 
         try {
@@ -1232,11 +1285,7 @@ export default function Mapa() {
 
             const resTurmas = await consultarOperacao(`/turmas/motorista/${user.id}`);
 
-            if (!resTurmas.ok) {
-                throw new Error(
-                    'Erro ao buscar turmas do motorista'
-                );
-            }
+            if (!resTurmas.ok) throw await readApiError(resTurmas);
 
             const turmas = await readApiJson<any>(resTurmas);
 
@@ -1254,9 +1303,17 @@ export default function Mapa() {
             const idSolicitado = turmaId ? Number(turmaId) : null;
             if (idSolicitado !== null && (!Number.isSafeInteger(idSolicitado) || idSolicitado <= 0)) throw new Error('Turma invalida.');
             const candidatas = idSolicitado !== null ? turmas.filter((item: { id: number }) => Number(item.id) === idSolicitado) : turmas;
+            if(idSolicitado!==null && candidatas.length===0 && vigente()) {
+                terminalRef.current=true; recarregarSnapshotRef.current=null;
+                viagemAtivaRef.current=false; setViagemAtiva(false); gpsRef.current?.remover();
+                publisherRef.current?.cancel(); setLoading(false); router.replace('/(tabs)/home'); return;
+            }
             for (const turma of candidatas) {
                 const resStatus = await consultarOperacao(`/rota/status-atual?turmaId=${turma.id}`, 6000);
+                if(resStatus.status===404 && idSolicitado===null) continue;
+                consultaDeTurma=idSolicitado!==null;
                 const status = await readApiJson<any>(resStatus);
+                consultaDeTurma=false;
                 if (status?.status === 'ATIVA') {
                     if (!Number.isSafeInteger(status.viagemId) || status.viagemId <= 0) throw new Error('Viagem ativa sem identificador válido.');
                     viagemIdAtiva = status.viagemId;
@@ -1296,6 +1353,10 @@ export default function Mapa() {
             turmaIdRef.current = turmaAtual.id;
             viagemIdRef.current = viagemIdAtiva;
 
+            alvo = {
+                usuarioId:user.id,turmaId:Number(turmaAtual.id),viagemId:viagemIdAtiva,
+                sentido:direcaoUsada.toUpperCase() as 'IDA'|'VOLTA',rotaPublicaId:publicacaoAtiva,privadaConfirmada,
+            };
             const controller = new AbortController();
             controladoresAtivosRef.current.add(controller);
             try {
@@ -1311,11 +1372,7 @@ export default function Mapa() {
             // Os extremos já representam o sentido desta execução, inclusive na VOLTA.
             garagemCarregada = rotaCarregada[0];
             destinoCarregado = rotaCarregada[rotaCarregada.length - 1];
-            const execucao: ExecucaoRoteiro = {
-                usuarioId: user.id, turmaId: Number(turmaAtual.id), viagemId: viagemIdAtiva,
-                sentido: direcaoUsada.toUpperCase() as 'IDA' | 'VOLTA',
-                rotaPublicaId: publicacaoAtiva, privadaConfirmada,
-            };
+            const execucao = alvo;
             const assinatura = assinaturaRoteiro(execucao, rotaCarregada);
             const visitasSalvas = await lerCache(chaveCacheRoteiro('visitadas', execucao));
             if (!vigente()) return;
@@ -1338,6 +1395,16 @@ export default function Mapa() {
 
         } catch (e) {
             if (!vigente()) return;
+            if ((e as {status?:number})?.status===404 && (alvo || consultaDeTurma)) {
+                if(alvo){execucaoRef.current=alvo;invalidarExecucao(alvo,e);}
+                else {
+                    terminalRef.current=true; recarregarSnapshotRef.current=null;
+                    viagemAtivaRef.current=false; setViagemAtiva(false); gpsRef.current?.remover();
+                    publisherRef.current?.cancel(); direcoesRef.current?.abort(); limparRetentativaPrivada();
+                    setLoading(false); router.replace('/(tabs)/home');
+                }
+                return;
+            }
 
             erroSnapshotRef.current = !onlineRef.current;
             // Nunca navegar com lista de passageiros ou destinos em cache de outra execução.
@@ -1412,7 +1479,7 @@ export default function Mapa() {
         if (motivo === 'parada-confirmada' ||
             (motivoPendenteRef.current !== 'parada-confirmada' && (motivo === 'manual' || motivo === 'reconexao')))
             motivoPendenteRef.current = motivo;
-        if (!execucaoRef.current || encerrandoRef.current) return;
+        if (terminalRef.current || !execucaoRef.current || encerrandoRef.current) return;
         const retentativa = retentativaPrivadaRef.current;
         if (medidasRotaRef.current && !motivo && !motivoPendenteRef.current && !retentativa) return;
         const agora = Date.now();
@@ -1530,6 +1597,7 @@ export default function Mapa() {
             setErroNavegacao(null);
             medirNavegacao('directions', Date.now() - inicio);
         } catch (error) {
+            if (vigente() && await verificar404Execucao(error,execucao,controller.signal)) return;
             if (error instanceof ErroDirecoes && error.tentarAposMs > 0 &&
                 (error.codigo === 'Limite' || error.codigo === 'OrcamentoGlobal' || error.codigo === 'Servidor' || error.codigo === 'SemAcesso')) {
                 esperaProvedorRef.current = Math.max(esperaProvedorRef.current, Date.now() + error.tentarAposMs);
@@ -1624,7 +1692,8 @@ export default function Mapa() {
             await AsyncStorage.multiRemove(['@bevans:viagem_ativa', '@bevans:viagem_ativa_' + motoristaIdParam]).catch(() => {});
             if (montadoRef.current && focadaRef.current) router.replace('/(tabs)/home');
         } catch (error) {
-            if (montadoRef.current && focadaRef.current) {
+            if (await verificar404Execucao(error,execucao)) return;
+            if (montadoRef.current && focadaRef.current && execucao===execucaoRef.current) {
                 Alert.alert('Encerramento não confirmado', errorMessage(error, 'Atualize e tente novamente.'));
             }
         } finally {

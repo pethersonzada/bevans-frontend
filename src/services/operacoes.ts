@@ -36,13 +36,17 @@ export async function confirmarIndisponibilidadeOperacao(error: unknown, tipo: s
     if(tipo!=='VIAGEM' || (error as {status?:number})?.status!==404 || signal?.aborted) return error;
     if((error as {resource?:string;resourceId?:string})?.resource==='viagem' &&
         (error as {resourceId?:string}).resourceId===id) return error;
-    const path = turmaId && /^[1-9]\d*$/.test(turmaId)
-        ? `/rota/status-atual?turmaId=${turmaId}`
-        : motorista ? prefixoOperacao(tipo,id) : `/viagens/${recursoId(id)}/localizacao`;
-    try { await apiRequest<unknown>(path,{signal}); }
-    catch (probe) {
-        if (!signal?.aborted && (probe as {status?:number})?.status===404)
-            return new ResourceUnavailableError('viagem',id,error as ApiError);
+    const paths = [
+        ...(turmaId && /^[1-9]\d*$/.test(turmaId) ? [`/rota/status-atual?turmaId=${turmaId}`] : []),
+        motorista ? prefixoOperacao(tipo,id) : `/viagens/${recursoId(id)}/localizacao`,
+    ];
+    for(const path of paths) {
+        if(signal?.aborted) return error;
+        try { await apiRequest<unknown>(path,{signal}); }
+        catch (probe) {
+            if (!signal?.aborted && (probe as {status?:number})?.status===404)
+                return new ResourceUnavailableError('viagem',id,error as ApiError);
+        }
     }
     return error;
 }
