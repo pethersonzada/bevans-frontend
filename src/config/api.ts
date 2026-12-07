@@ -10,6 +10,16 @@ export class ApiError extends Error {
     }
 }
 
+// Um 404 só é terminal quando o chamador conhece o recurso consultado.
+export class ResourceUnavailableError extends ApiError {
+    constructor(public readonly resource: 'turma' | 'viagem', public readonly resourceId: string,
+        public readonly original?: ApiError) {
+        super(original?.message ?? 'A turma não está mais disponível para sua conta.',
+            'http', original?.status, original?.code);
+        this.name = 'ResourceUnavailableError';
+    }
+}
+
 const expiredListeners = new Set<() => void>();
 let dataRevision = 0;
 export function getApiDataRevision() { return dataRevision; }

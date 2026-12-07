@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useRemoteResource } from '../hooks/useRemoteResource';
-import { consultarOperacao, alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado, type RegistroOperacional, type EstadoOperacional } from '../services/operacoes';
+import { consultarOperacao, alterarEstadoOperacional, confirmarIndisponibilidadeOperacao, mensagemErroOperacao, rotulosEstado, type RegistroOperacional, type EstadoOperacional } from '../services/operacoes';
 import { AsyncState } from '../components/AsyncState';
 import { RastreamentoViagem } from '../components/RastreamentoViagem';
 import { theme } from '../styles/theme';
@@ -17,25 +17,41 @@ import { RoteiroExecucaoExcursao } from '../components/excursoes/RoteiroExecucao
 
 export default function ControleViagem() {
     useThemeRevision();
-    const { tipo, id, excursaoId, finalidade } = useLocalSearchParams<{ tipo: string; id: string; excursaoId?:string; finalidade?:string }>();
+    const { tipo, id, excursaoId, finalidade, turmaId } = useLocalSearchParams<{ tipo: string; id: string; excursaoId?:string; finalidade?:string; turmaId?:string }>();
     const { user } = useAuth();
-    return <Painel key={`${user.id}:${tipo}:${id}`} tipo={tipo} id={id} excursaoId={excursaoId} finalidade={finalidade} motorista={user.tipo === 'MOTORISTA'} />;
+    return <Painel key={`${user.id}:${tipo}:${id}`} tipo={tipo} id={id} turmaId={turmaId} excursaoId={excursaoId} finalidade={finalidade} motorista={user.tipo === 'MOTORISTA'} />;
 }
 type Acao = { registro: RegistroOperacional; estado: EstadoOperacional; correcao: boolean };
-export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: string; id: string; motorista: boolean; excursaoId?:string; finalidade?:string }) {
+export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }: { tipo: string; id: string; motorista: boolean; excursaoId?:string; finalidade?:string; turmaId?:string }) {
     useThemeRevision();
     const router = useRouter();
-    const { data, error, reload } = useRemoteResource(`operacao:${tipo}:${id}:${motorista}`, async signal => {
-        try { return await consultarOperacao(tipo, id, motorista, signal); }
-        catch (e) { throw new Error(mensagemErroOperacao(e,'consulta')); }
-    }, 10000);
+    const [indisponivel, setIndisponivel] = useState(false);
+    const terminalRef = useRef(false);
+    const escritaRef = useRef<AbortController|null>(null);
+    const terminal = (e:unknown) => tipo==='VIAGEM' && (e as {resource?:string;resourceId?:string})?.resource==='viagem' &&
+        (e as {resourceId?:string})?.resourceId===id;
+    const invalidar = () => {
+        if(terminalRef.current) return;
+        terminalRef.current=true;
+        escritaRef.current?.abort();
+        setIndisponivel(true);
+        if(motorista) void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id)).catch(()=>{});
+        router.replace('/(tabs)/home');
+    };
+    const { data, error, reload } = useRemoteResource(indisponivel?false:`operacao:${tipo}:${id}:${motorista}`, async signal => {
+        try { return await consultarOperacao(tipo, id, motorista, signal, turmaId); }
+        catch (e) {
+            // Preserva status, código e escopo mesmo ao contextualizar a mensagem.
+            throw Object.assign(new Error(mensagemErroOperacao(e,'consulta')), e);
+        }
+    }, 10000, undefined, {terminal,onTerminal:invalidar});
     const execucao=useRemoteResource(tipo==='EXCURSAO'&&motorista&&excursaoId?`snapshot-excursao:${excursaoId}:${id}`:false,signal=>buscarExecucaoExcursao(Number(excursaoId),Number(id),signal),10000);
     const [editandoOrdem, setEditandoOrdem] = useState(finalidade === 'editar-ordem');
     const [arrastando, setArrastando] = useState(false);
     const scrollControle = useRef<ScrollView>(null);
     const scrollY = useRef(0);
     const [finalizada,setFinalizada]=useState(false);
-    const operacaoBloqueada=finalizada||(tipo==='EXCURSAO'&&motorista&&(!execucao.data||execucao.data.estado!=='EM_ANDAMENTO'));
+    const operacaoBloqueada=indisponivel||finalizada||(tipo==='EXCURSAO'&&motorista&&(!execucao.data||execucao.data.estado!=='EM_ANDAMENTO'));
     const [busy, setBusy] = useState(false), [feedback, setFeedback] = useState('');
     const [motivo, setMotivo] = useState(''), [confirmacao, setConfirmacao] = useState<Acao | null>(null);
     const [correcaoAberta, setCorrecaoAberta] = useState<number | null>(null);
@@ -43,18 +59,28 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade }: { tipo: 
     const pending = useRef(false), mounted = useRef(true);
     const bloqueada=useRef(operacaoBloqueada);bloqueada.current=operacaoBloqueada;
     const aoFinalizar=useCallback(()=>{bloqueada.current=true;setFinalizada(true);setConfirmacao(null);},[]);
-    useEffect(() => () => { mounted.current = false; }, []);
+    useEffect(() => { mounted.current=true; return () => { mounted.current = false; escritaRef.current?.abort(); }; }, []);
     const alterar = async (acao: Acao) => {
-        if (pending.current||bloqueada.current||editandoOrdem) return;
+        if (pending.current||bloqueada.current||terminalRef.current||editandoOrdem) return;
         pending.current = true; setBusy(true); setFeedback('');
+        const controller=new AbortController(); escritaRef.current=controller;
+        const vigente=()=>mounted.current && !terminalRef.current && escritaRef.current===controller && !controller.signal.aborted;
         try {
-            await alterarEstadoOperacional(tipo, id, acao.registro, motorista, acao.estado, acao.correcao ? motivo.trim() : undefined);
-            if (mounted.current) { setFeedback('Confirmação recebida. Consultando o estado oficial…'); setMotivo(''); setCorrecaoAberta(null); }
-        } catch (e) { if (mounted.current) setFeedback(mensagemErroOperacao(e)); }
-        finally { pending.current = false; if (mounted.current) { setConfirmacao(null); reload(); setBusy(false); } }
+            await alterarEstadoOperacional(tipo, id, acao.registro, motorista, acao.estado, acao.correcao ? motivo.trim() : undefined,controller.signal);
+            if (vigente()) { setFeedback('Confirmação recebida. Consultando o estado oficial…'); setMotivo(''); setCorrecaoAberta(null); }
+        } catch (e) {
+            if(vigente()){
+                const erro=(e as {status?:number})?.status===404
+                    ? await confirmarIndisponibilidadeOperacao(e,tipo,id,motorista,controller.signal,turmaId) : e;
+                if(vigente()) {if(terminal(erro)) invalidar(); else setFeedback(mensagemErroOperacao(erro));}
+            }
+        } finally {
+            if(vigente()) { setConfirmacao(null); reload(); setBusy(false); }
+            if(escritaRef.current===controller) {escritaRef.current=null;pending.current=false;}
+        }
     };
     const solicitar = (registro: RegistroOperacional, estado: EstadoOperacional, correcao = false) => {
-        if(bloqueada.current || pending.current || editandoOrdem)return;
+        if(bloqueada.current || terminalRef.current || pending.current || editandoOrdem)return;
         const acao = { registro, estado, correcao };
         if (estado === 'EMBARCADO') void alterar(acao); else setConfirmacao(acao);
     };

@@ -1,4 +1,4 @@
-import { apiFetch, apiRequest, readApiError } from '../config/api';
+import { apiFetch, apiRequest, readApiError, ResourceUnavailableError } from '../config/api';
 import type { Turma, VagasTurma } from '../types/turma';
 
 function identifier(value: string | number): number {
@@ -38,7 +38,7 @@ export async function listarTurmasMotorista(userId: string | number): Promise<Tu
 export async function buscarTurmaMotorista(userId: string | number, turmaId: string | number): Promise<Turma> {
     const id = identifier(turmaId);
     const turma = (await listarTurmasMotorista(userId)).find(item => item.id === id);
-    if (!turma) throw new Error('Turma não encontrada na sua conta.');
+    if (!turma) throw new ResourceUnavailableError('turma', String(id));
     return turma;
 }
 
