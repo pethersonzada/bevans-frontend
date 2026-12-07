@@ -40,7 +40,7 @@ import {
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarRecuperacaoOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
+import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
 import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
@@ -298,8 +298,10 @@ export default function Mapa() {
     const chaveDesvioRef = useRef<number | null>(null);
     const detectorRecalculoRef = useRef<ReturnType<typeof criarDetectorRecalculo> | null>(null);
     const detectorRecalculo = detectorRecalculoRef.current ??= criarDetectorRecalculo();
-    const recuperacaoRef = useRef<ReturnType<typeof criarRecuperacaoOrientacao> | null>(null);
-    const recuperacao = recuperacaoRef.current ??= criarRecuperacaoOrientacao();
+    const recuperacaoRef = useRef<ReturnType<typeof criarWatchdogOrientacao> | null>(null);
+    const recuperacao = recuperacaoRef.current ??= criarWatchdogOrientacao();
+    const confirmacaoGeometriaRef = useRef<ReturnType<typeof criarConfirmacaoGeometria> | null>(null);
+    const confirmacaoGeometria = confirmacaoGeometriaRef.current ??= criarConfirmacaoGeometria();
     const eventoRecalculoRef = useRef<number | undefined>(undefined);
     const eventoSolicitadoRef = useRef<number | undefined>(undefined);
     const retentativaPrivadaRef = useRef<RetentativaPrivada | null>(null);
@@ -561,7 +563,9 @@ export default function Mapa() {
     }
 
     function aplicarGeometria({ coordenadas, manobras, paradas, duracoes }: GeometriaAtiva) {
-        recuperacao.interromper();
+        // Receber uma polilinha não encerra um episódio sem orientação.
+        confirmacaoGeometria.receber(Date.now());
+        medirNavegacao('geometria-candidata', 0);
         setTrajetoIncompativel(false);
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
         setCoordenadasRota(coordenadas);
@@ -1264,6 +1268,9 @@ export default function Mapa() {
                 setManobraAtual(null);
             }
 
+            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante, !!orientacao && !desvio && estado !== 'fora' && estado !== 'contramao', agora);
+            if (tempoConfirmacao !== null) medirNavegacao('orientacao-restaurada', tempoConfirmacao);
+
             if (!execucaoRef.current?.privadaConfirmada && desvio) setTrajetoIncompativel(true);
             else if (orientacao && medidas) setTrajetoIncompativel(false);
             if (!execucaoRef.current?.privadaConfirmada && desvio && evidenciasDesde !== null && chaveDesvioRef.current !== evidenciasDesde) {
@@ -1297,7 +1304,8 @@ export default function Mapa() {
                 if (amostra.precisao <= PRECISAO_DIRECOES_METROS)
                     solicitarRotaSeNecessaria(causa);
             } else {
-                solicitarRotaSeNecessaria(desvio, !movimento.emMovimento, desvioEvidente);
+                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora);
+                solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
@@ -1594,6 +1602,7 @@ export default function Mapa() {
     function reiniciarRecalculoPrivado() {
         detectorRecalculo.reiniciar();
         recuperacao.reiniciar();
+        confirmacaoGeometria.reiniciar();
         eventoRecalculoRef.current = eventoSolicitadoRef.current = undefined;
         limparRetentativaPrivada();
     }
@@ -1635,8 +1644,8 @@ export default function Mapa() {
                 motivo ?? motivoPendenteRef.current ?? 'inicial');
         const evento = execucaoRef.current.privadaConfirmada && (causa === 'fora' || causa === 'contramao')
             ? eventoRecalculoRef.current : undefined;
-        if (evento !== undefined && evento === eventoSolicitadoRef.current && !retentativa) return;
-        if (retentativa?.evento !== undefined && retentativa.evento !== evento) return;
+        if (evento !== undefined && evento === eventoSolicitadoRef.current && !retentativa) return bloqueio('evento-ja-enviado');
+        if (retentativa?.evento !== undefined && retentativa.evento !== evento) return bloqueio('evento-retentativa-obsoleto');
         const mudouOficial = causa === 'parada-confirmada';
         if (!podeConsultar(sessao, agora, urgente, mudouOficial)) return bloqueio('cooldown-viagem');
         if (causa === 'fora' && parado) {
@@ -1725,6 +1734,7 @@ export default function Mapa() {
             }));
             aplicarGeometria({ coordenadas, manobras, paradas, duracoes });
             guardarTrajetoEmMemoria();
+            // Cooldown de transporte, não confirmação de orientação (registrada por fix).
             sessao.ultimoSucesso = Date.now();
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;

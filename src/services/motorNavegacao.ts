@@ -569,3 +569,103 @@ export function criarRecuperacaoOrientacao() {
         },
     };
 }
+
+
+/**
+ * Watchdog de disponibilidade, independente do detector de desvio. Autoriza
+ * somente uma tentativa de Directions; não promove a confiança de orientação,
+ * encaixe visual, chegada ou publicação. Mantém o intervalo entre envios
+ * mesmo quando uma geometria candidata é recebida.
+ */
+export function criarWatchdogOrientacao() {
+    const convencional = criarRecuperacaoOrientacao();
+    let primeira: AmostraValidada | null = null;
+    let ultima: AmostraValidada | null = null;
+    let piorPrecisao = 0;
+    let distanciaSensor = 0;
+    let leituras = 0;
+    let elegivel = false;
+    let ultimoEnvio: AmostraValidada | null = null;
+    let enviadoEm = -Infinity;
+
+    function interromper() {
+        convencional.interromper();
+        limparEvidenciaModerada();
+    }
+    function limparEvidenciaModerada() {
+        primeira = ultima = null;
+        piorPrecisao = distanciaSensor = leituras = 0;
+        elegivel = false;
+    }
+    return {
+        interromper,
+        reiniciar() {
+            convencional.reiniciar();
+            limparEvidenciaModerada();
+            ultimoEnvio = null;
+            enviadoEm = -Infinity;
+        },
+        ativa() { return elegivel || convencional.ativa(); },
+        registrarEnvio(amostra: AmostraValidada, agora: number) {
+            convencional.registrarEnvio(amostra, agora);
+            ultimoEnvio = amostra;
+            enviadoEm = agora;
+        },
+        avaliar(amostra: AmostraValidada, movimento: Movimento, semOrientacao: boolean, agora: number) {
+            const base = convencional.avaliar(amostra, movimento, semOrientacao, agora);
+            if (!semOrientacao || amostra.precisao <= 35 || amostra.precisao > PRECISAO_DIRECOES_METROS ||
+                agora - amostra.instante >= GPS_EXPIRA_MS || amostra.instante > agora + 1000 ||
+                amostra.velocidade === null || amostra.velocidade < 1.2 || amostra.velocidade > VELOCIDADE_FISICA_MAXIMA ||
+                amostra.rumoSensor === null) {
+                limparEvidenciaModerada();
+                return base;
+            }
+            if (ultima && amostra.instante <= ultima.instante) return false;
+            if (ultima && (amostra.instante - ultima.instante >= GPS_EXPIRA_MS ||
+                diferencaAngular(amostra.rumoSensor, ultima.rumoSensor!) > 45)) limparEvidenciaModerada();
+            if (ultima) distanciaSensor += amostra.velocidade * (amostra.instante - ultima.instante) / 1000;
+            primeira ??= amostra;
+            ultima = amostra;
+            piorPrecisao = Math.max(piorPrecisao, amostra.precisao);
+            leituras++;
+            const tempo = amostra.instante - primeira.instante;
+            const deslocamento = distanciaMetros(primeira.ponto, amostra.ponto);
+            // GPS moderado pode ser insuficiente para dizer em qual rua se está.
+            // Para autorizar uma consulta (não uma manobra), exigir deslocamento
+            // consistente com velocidade e rumo reportados por 30 s no trânsito
+            // lento, ou deslocamento de duas incertezas em pelo menos 20 s.
+            const coerente = distanciaSensor > 0 &&
+                deslocamento >= distanciaSensor * 0.65 && deslocamento <= distanciaSensor * 1.5 &&
+                diferencaAngular(rumoEntre(primeira.ponto, amostra.ponto), amostra.rumoSensor) <= 35 &&
+                diferencaAngular(primeira.rumoSensor!, amostra.rumoSensor) <= 35;
+            elegivel = leituras >= 8 && coerente &&
+                ((tempo >= 20000 && deslocamento >= 2 * piorPrecisao) ||
+                 (tempo >= 30000 && deslocamento >= Math.max(25, piorPrecisao * 0.8)));
+            const intervalo = !ultimoEnvio || (agora - enviadoEm >= 30000 &&
+                distanciaMetros(ultimoEnvio.ponto, amostra.ponto) >= Math.max(12, piorPrecisao * 0.5));
+            return base || (elegivel && intervalo);
+        },
+    };
+}
+
+/** Confirmação de uma geometria candidata por dois fixes distintos com orientação. */
+export function criarConfirmacaoGeometria() {
+    let candidataEm: number | null = null;
+    let ultimoFix = -Infinity;
+    let orientados = 0;
+    return {
+        reiniciar() { candidataEm = null; ultimoFix = -Infinity; orientados = 0; },
+        receber(agora: number) { candidataEm = agora; ultimoFix = -Infinity; orientados = 0; },
+        avaliar(instante: number, orientacao: boolean, agora: number): number | null {
+            if (candidataEm === null || instante < candidataEm || instante <= ultimoFix ||
+                agora - instante >= GPS_EXPIRA_MS || instante > agora + 1000) return null;
+            if (instante - ultimoFix >= GPS_EXPIRA_MS) orientados = 0;
+            ultimoFix = instante;
+            orientados = orientacao ? orientados + 1 : 0;
+            if (orientados < 2) return null;
+            const demora = Math.max(0, agora - candidataEm);
+            candidataEm = null;
+            return demora;
+        },
+    };
+}
