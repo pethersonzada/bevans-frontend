@@ -97,9 +97,13 @@ function medirOperacao(trilha, canais) {
             evento.latitude === fix.coordenada.latitude && evento.longitude === fix.coordenada.longitude;
         if (!corresponde || precisao > limite || !online || tempo - observadoEm >= 5000)
             violacoes.push({ tipo, tempo, observadoEm, precisao, motivo: 'origem-nao-operacional' });
-        if (tipo === 'publicacao' && reconectouEm != null && tempo >= reconectouEm && observadoEm < reconectouEm)
-            violacoes.push({ tipo, tempo, observadoEm, precisao, motivo: 'replay-apos-reconexao' });
-        return { tempo, observadoEm, precisao, online, corresponde: Boolean(corresponde),
+        if (tipo === 'publicacao' && reconectouEm != null && tempo >= reconectouEm && observadoEm < reconectouEm) {
+            const recebidoEm = fix?.recebidoEm ?? null;
+            const motivo = recebidoEm !== null && recebidoEm < reconectouEm
+                ? 'replay-de-fix-recebido-offline' : 'fix-observado-antes-da-reconexao';
+            violacoes.push({ tipo, tempo, observadoEm, recebidoEm, precisao, motivo });
+        }
+        return { tempo, observadoEm, recebidoEm: fix?.recebidoEm ?? null, precisao, online, corresponde: Boolean(corresponde),
             velocidadeMs: evento.velocidade ?? evento.speed ?? null };
     });
     const publicacoes = saidas(canais.publicacoes, 'publicacao', 35);
@@ -154,6 +158,8 @@ function medirOperacao(trilha, canais) {
         recuperacaoOperacionalMs: primeiroFix ? primeiroFix.recebidoEm - fimPerda : null,
         primeiraPublicacaoAposReconexaoMs: reconectouEm == null ? null :
             (publicacoes.find(p => p.tempo >= reconectouEm)?.tempo ?? Infinity) - reconectouEm,
+        replaysAposReconexao: violacoes.filter(v => v.motivo === 'replay-de-fix-recebido-offline').length,
+        entreguesAposReconexao: violacoes.filter(v => v.motivo === 'fix-observado-antes-da-reconexao').length,
         violacoes,
         evidencias: { publicacoes, pedidos, confirmacoes: canais.confirmacoes, confiancas: canais.confiancas,
             estadoViagem: canais.estadoViagem },
@@ -189,7 +195,7 @@ const METRICAS_OPERACIONAIS = [
     'fixesRecebidos', 'fixesAceitos', 'fixesRejeitados', 'fixesSemDiagnostico', 'sinaisOrientacaoDegradada',
     'publicacoes', 'publicacoesJanela', 'directions', 'directionsJanela',
     'confirmacoes', 'falsosPositivos', 'falsosNegativos', 'confirmacaoMs', 'pedidoMs', 'chamadasPorEvento',
-    'recuperacaoOperacionalMs', 'primeiraPublicacaoAposReconexaoMs',
+    'recuperacaoOperacionalMs', 'primeiraPublicacaoAposReconexaoMs', 'replaysAposReconexao', 'entreguesAposReconexao',
 ];
 
 function consolidar(resultados) {

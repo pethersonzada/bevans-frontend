@@ -1,0 +1,2377 @@
+{
+  "versao": 1,
+  "commitAvaliado": "e73fbcad3764272deac0460dd3fbde5e8fb63ae0",
+  "node": "24.22.3",
+  "manifesto": {
+    "sementes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      37,
+      83
+    ],
+    "configuracoes": [
+      {
+        "cenario": "reta",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "curva",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "curva",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "curva",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "curva",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "curva",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "cruzamento",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "cruzamento",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "cruzamento",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "cruzamento",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "cruzamento",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno-rota",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno-rota",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno-rota",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno-rota",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno-rota",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "semaforo",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "semaforo",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "semaforo",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "semaforo",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "semaforo",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "lento",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "lento",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "lento",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "lento",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "lento",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "salto",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "salto",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "salto",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "salto",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "salto",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "oscilacao-precisao",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "oscilacao-precisao",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "oscilacao-precisao",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "oscilacao-precisao",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "oscilacao-precisao",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "tunel",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "tunel",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "tunel",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "tunel",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "tunel",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reconexao",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reconexao",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reconexao",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reconexao",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reconexao",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "fora-de-ordem",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "fora-de-ordem",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "fora-de-ordem",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "fora-de-ordem",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "fora-de-ordem",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "rumo-brusco",
+        "precisao": 60,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "rumo-brusco",
+        "precisao": 65,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "rumo-brusco",
+        "precisao": 66,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "rumo-brusco",
+        "precisao": 80,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "rumo-brusco",
+        "precisao": 100,
+        "modo": "degradado",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 34.99,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 35,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 35.01,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 49.99,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 50,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 50.01,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 54.99,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 55,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": 55.01,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 64.99,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "reta",
+        "precisao": 65.01,
+        "modo": "fronteira",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "exata"
+      },
+      {
+        "cenario": "paralela",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "imperfeita"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "exata"
+      },
+      {
+        "cenario": "perpendicular",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "imperfeita"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "exata"
+      },
+      {
+        "cenario": "retorno",
+        "precisao": null,
+        "modo": "controle",
+        "variante": "imperfeita"
+      }
+    ],
+    "niveisM": [
+      60,
+      65,
+      66,
+      80,
+      100
+    ],
+    "fronteirasM": [
+      34.99,
+      35,
+      35.01,
+      49.99,
+      50,
+      50.01,
+      54.99,
+      55,
+      55.01,
+      64.99,
+      65.01
+    ],
+    "gps": {
+      "fixMs": 650,
+      "perdaProbabilidade": 0.06,
+      "atrasoMs": [
+        45,
+        254
+      ],
+      "janelaDegradadaMs": [
+        8000,
+        24000
+      ]
+    },
+    "visual": {
+      "quadrosMedidosPorSegundo": 30,
+      "janelaRumoMs": 300,
+      "recuperacaoErroM": 15,
+      "excedenteSaltoM": 1.5
+    },
+    "operacional": {
+      "publicacaoAteM": 35,
+      "orientacaoAteM": 50,
+      "directionsAteM": 55,
+      "motorAteM": 65,
+      "intervaloPublicacaoMs": 5000,
+      "controleConfirmacaoMs": {
+        "paralela": 6000,
+        "perpendicular": 3500,
+        "retorno": 3500
+      }
+    }
+  },
+  "sha256Resultados": "416dbb569124ebbfc4749ac29fa4356b55a3119c36b5cc1496966e7ae48e32a0",
+  "execucoes": 2760,
+  "repeticoesIdenticas": 2,
+  "piores": {
+    "60": {
+      "erroPosicaoM": {
+        "cenario": "salto",
+        "semente": 6,
+        "valor": 67.821
+      },
+      "saltoM": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 1.53
+      },
+      "oscilacoesHz": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 0
+      }
+    },
+    "65": {
+      "erroPosicaoM": {
+        "cenario": "salto",
+        "semente": 6,
+        "valor": 67.821
+      },
+      "saltoM": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 1.53
+      },
+      "oscilacoesHz": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 0
+      }
+    },
+    "66": {
+      "erroPosicaoM": {
+        "cenario": "retorno",
+        "semente": 3,
+        "valor": 169.426
+      },
+      "saltoM": {
+        "cenario": "oscilacao-precisao",
+        "semente": 1,
+        "valor": 1.53
+      },
+      "oscilacoesHz": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 0
+      }
+    },
+    "80": {
+      "erroPosicaoM": {
+        "cenario": "retorno",
+        "semente": 3,
+        "valor": 169.426
+      },
+      "saltoM": {
+        "cenario": "oscilacao-precisao",
+        "semente": 1,
+        "valor": 1.53
+      },
+      "oscilacoesHz": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 0
+      }
+    },
+    "100": {
+      "erroPosicaoM": {
+        "cenario": "retorno",
+        "semente": 3,
+        "valor": 169.426
+      },
+      "saltoM": {
+        "cenario": "oscilacao-precisao",
+        "semente": 1,
+        "valor": 1.53
+      },
+      "oscilacoesHz": {
+        "cenario": "reta",
+        "semente": 1,
+        "valor": 0
+      }
+    }
+  },
+  "resumo": {
+    "porPrecisao": {
+      "60": {
+        "execucoes": 450,
+        "contagens": {
+          "fixesRecebidos": 9756,
+          "fixesAceitos": 9622,
+          "fixesRejeitados": 134,
+          "fixesSemDiagnostico": 0,
+          "publicacoesJanela": 149,
+          "directionsJanela": 0,
+          "falsosPositivos": 0,
+          "falsosNegativos": 30
+        },
+        "porPrecisaoDeclarada": {
+          "35": {
+            "aceitos": 668,
+            "rejeitados": 0,
+            "semDiagnostico": 0
+          },
+          "60": {
+            "aceitos": 8954,
+            "rejeitados": 134,
+            "semDiagnostico": 0
+          }
+        },
+        "visual": {
+          "erroPosicaoM": {
+            "n": 450,
+            "minimo": 1.448,
+            "mediana": 13.548,
+            "p95": 28.704,
+            "maximo": 49.553
+          },
+          "erroPerpendicularM": {
+            "n": 450,
+            "minimo": 0.134,
+            "mediana": 5.9,
+            "p95": 134.27,
+            "maximo": 145.433
+          },
+          "distanciaRotaAplicadaM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 6.944,
+            "p95": 133.761,
+            "maximo": 147.638
+          },
+          "erroRumoGraus": {
+            "n": 420,
+            "minimo": 0.004,
+            "mediana": 1.332,
+            "p95": 180,
+            "maximo": 180
+          },
+          "saltosM": {
+            "n": 450,
+            "minimo": 0.213,
+            "mediana": 1.53,
+            "p95": 1.53,
+            "maximo": 1.53
+          },
+          "velocidadeVisualMs": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 40.466,
+            "p95": 45,
+            "maximo": 45
+          },
+          "maxRumo300msGrausS": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 8.366,
+            "maximo": 37.308
+          },
+          "inversoesLentas": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "oscilacoesHz": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "paresComSalto": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "recuperacaoVisualMs": {
+            "n": 30,
+            "minimo": 833,
+            "mediana": 1033,
+            "p95": 1367,
+            "maximo": 1767
+          },
+          "quadrosSemPosicao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          }
+        },
+        "operacional": {
+          "fixesRecebidos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesAceitos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesRejeitados": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 4,
+            "maximo": 5
+          },
+          "fixesSemDiagnostico": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "sinaisOrientacaoDegradada": {
+            "n": 450,
+            "minimo": 2,
+            "mediana": 3,
+            "p95": 12,
+            "maximo": 12
+          },
+          "publicacoes": {
+            "n": 450,
+            "minimo": 3,
+            "mediana": 4,
+            "p95": 7,
+            "maximo": 7
+          },
+          "publicacoesJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 3,
+            "maximo": 3
+          },
+          "directions": {
+            "n": 450,
+            "minimo": 1,
+            "mediana": 1,
+            "p95": 2,
+            "maximo": 2
+          },
+          "directionsJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "confirmacoes": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "falsosPositivos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "falsosNegativos": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "confirmacaoMs": {
+            "n": 90,
+            "minimo": 16747,
+            "mediana": 16920,
+            "p95": 18116,
+            "maximo": 18776
+          },
+          "pedidoMs": {
+            "n": 90,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "chamadasPorEvento": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 1,
+            "p95": 1,
+            "maximo": 1
+          },
+          "recuperacaoOperacionalMs": {
+            "n": 30,
+            "minimo": 310,
+            "mediana": 411,
+            "p95": 493,
+            "maximo": 1009
+          },
+          "primeiraPublicacaoAposReconexaoMs": {
+            "n": 30,
+            "minimo": 36,
+            "mediana": 666,
+            "p95": 1919,
+            "maximo": 2546
+          },
+          "replaysAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "entreguesAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 1
+          },
+          "velocidadeAceitaMs": {
+            "n": 450,
+            "minimo": 0.618,
+            "mediana": 10.566,
+            "p95": 10.838,
+            "maximo": 11.329
+          }
+        },
+        "violacoes": [
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 17,
+            "tipo": "publicacao",
+            "tempo": 15836,
+            "observadoEm": 15600,
+            "recebidoEm": 15836,
+            "motivo": "fix-observado-antes-da-reconexao"
+          },
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 22,
+            "tipo": "publicacao",
+            "tempo": 15840,
+            "observadoEm": 15600,
+            "recebidoEm": 15840,
+            "motivo": "fix-observado-antes-da-reconexao"
+          }
+        ]
+      },
+      "65": {
+        "execucoes": 450,
+        "contagens": {
+          "fixesRecebidos": 9756,
+          "fixesAceitos": 9622,
+          "fixesRejeitados": 134,
+          "fixesSemDiagnostico": 0,
+          "publicacoesJanela": 149,
+          "directionsJanela": 0,
+          "falsosPositivos": 0,
+          "falsosNegativos": 30
+        },
+        "porPrecisaoDeclarada": {
+          "35": {
+            "aceitos": 668,
+            "rejeitados": 0,
+            "semDiagnostico": 0
+          },
+          "65": {
+            "aceitos": 8954,
+            "rejeitados": 134,
+            "semDiagnostico": 0
+          }
+        },
+        "visual": {
+          "erroPosicaoM": {
+            "n": 450,
+            "minimo": 1.448,
+            "mediana": 13.548,
+            "p95": 28.704,
+            "maximo": 49.553
+          },
+          "erroPerpendicularM": {
+            "n": 450,
+            "minimo": 0.134,
+            "mediana": 5.9,
+            "p95": 134.27,
+            "maximo": 145.433
+          },
+          "distanciaRotaAplicadaM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 6.944,
+            "p95": 133.761,
+            "maximo": 147.638
+          },
+          "erroRumoGraus": {
+            "n": 420,
+            "minimo": 0.004,
+            "mediana": 1.332,
+            "p95": 180,
+            "maximo": 180
+          },
+          "saltosM": {
+            "n": 450,
+            "minimo": 0.213,
+            "mediana": 1.53,
+            "p95": 1.53,
+            "maximo": 1.53
+          },
+          "velocidadeVisualMs": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 40.466,
+            "p95": 45,
+            "maximo": 45
+          },
+          "maxRumo300msGrausS": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 8.366,
+            "maximo": 37.308
+          },
+          "inversoesLentas": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "oscilacoesHz": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "paresComSalto": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "recuperacaoVisualMs": {
+            "n": 30,
+            "minimo": 833,
+            "mediana": 1033,
+            "p95": 1367,
+            "maximo": 1767
+          },
+          "quadrosSemPosicao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          }
+        },
+        "operacional": {
+          "fixesRecebidos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesAceitos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesRejeitados": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 4,
+            "maximo": 5
+          },
+          "fixesSemDiagnostico": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "sinaisOrientacaoDegradada": {
+            "n": 450,
+            "minimo": 2,
+            "mediana": 3,
+            "p95": 12,
+            "maximo": 12
+          },
+          "publicacoes": {
+            "n": 450,
+            "minimo": 3,
+            "mediana": 4,
+            "p95": 7,
+            "maximo": 7
+          },
+          "publicacoesJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 3,
+            "maximo": 3
+          },
+          "directions": {
+            "n": 450,
+            "minimo": 1,
+            "mediana": 1,
+            "p95": 2,
+            "maximo": 2
+          },
+          "directionsJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "confirmacoes": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "falsosPositivos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "falsosNegativos": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "confirmacaoMs": {
+            "n": 90,
+            "minimo": 16747,
+            "mediana": 16920,
+            "p95": 18116,
+            "maximo": 18776
+          },
+          "pedidoMs": {
+            "n": 90,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "chamadasPorEvento": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 1,
+            "p95": 1,
+            "maximo": 1
+          },
+          "recuperacaoOperacionalMs": {
+            "n": 30,
+            "minimo": 310,
+            "mediana": 411,
+            "p95": 493,
+            "maximo": 1009
+          },
+          "primeiraPublicacaoAposReconexaoMs": {
+            "n": 30,
+            "minimo": 36,
+            "mediana": 666,
+            "p95": 1919,
+            "maximo": 2546
+          },
+          "replaysAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "entreguesAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 1
+          },
+          "velocidadeAceitaMs": {
+            "n": 450,
+            "minimo": 0.618,
+            "mediana": 10.566,
+            "p95": 10.838,
+            "maximo": 11.329
+          }
+        },
+        "violacoes": [
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 17,
+            "tipo": "publicacao",
+            "tempo": 15836,
+            "observadoEm": 15600,
+            "recebidoEm": 15836,
+            "motivo": "fix-observado-antes-da-reconexao"
+          },
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 22,
+            "tipo": "publicacao",
+            "tempo": 15840,
+            "observadoEm": 15600,
+            "recebidoEm": 15840,
+            "motivo": "fix-observado-antes-da-reconexao"
+          }
+        ]
+      },
+      "66": {
+        "execucoes": 450,
+        "contagens": {
+          "fixesRecebidos": 9756,
+          "fixesAceitos": 668,
+          "fixesRejeitados": 9088,
+          "fixesSemDiagnostico": 0,
+          "publicacoesJanela": 149,
+          "directionsJanela": 0,
+          "falsosPositivos": 0,
+          "falsosNegativos": 30
+        },
+        "porPrecisaoDeclarada": {
+          "35": {
+            "aceitos": 668,
+            "rejeitados": 0,
+            "semDiagnostico": 0
+          },
+          "66": {
+            "aceitos": 0,
+            "rejeitados": 9088,
+            "semDiagnostico": 0
+          }
+        },
+        "visual": {
+          "erroPosicaoM": {
+            "n": 450,
+            "minimo": 11.276,
+            "mediana": 101.044,
+            "p95": 154.633,
+            "maximo": 161.679
+          },
+          "erroPerpendicularM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 2.875,
+            "p95": 12.179,
+            "maximo": 41.053
+          },
+          "distanciaRotaAplicadaM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.128,
+            "p95": 15.317,
+            "maximo": 41.053
+          },
+          "erroRumoGraus": {
+            "n": 420,
+            "minimo": 0.004,
+            "mediana": 1.332,
+            "p95": 180,
+            "maximo": 180
+          },
+          "saltosM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.353,
+            "p95": 1.53,
+            "maximo": 1.53
+          },
+          "velocidadeVisualMs": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 10.231,
+            "p95": 45,
+            "maximo": 45
+          },
+          "maxRumo300msGrausS": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 8.366,
+            "maximo": 37.308
+          },
+          "inversoesLentas": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "oscilacoesHz": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "paresComSalto": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "recuperacaoVisualMs": {
+            "n": 26,
+            "minimo": 12100,
+            "mediana": 12416.5,
+            "p95": 12800,
+            "maximo": 12833
+          },
+          "quadrosSemPosicao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          }
+        },
+        "operacional": {
+          "fixesRecebidos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesAceitos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 11,
+            "maximo": 12
+          },
+          "fixesRejeitados": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesSemDiagnostico": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "sinaisOrientacaoDegradada": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "publicacoes": {
+            "n": 450,
+            "minimo": 3,
+            "mediana": 4,
+            "p95": 7,
+            "maximo": 7
+          },
+          "publicacoesJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 3,
+            "maximo": 3
+          },
+          "directions": {
+            "n": 450,
+            "minimo": 1,
+            "mediana": 1,
+            "p95": 2,
+            "maximo": 2
+          },
+          "directionsJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "confirmacoes": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "falsosPositivos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "falsosNegativos": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "confirmacaoMs": {
+            "n": 90,
+            "minimo": 16747,
+            "mediana": 16920,
+            "p95": 18116,
+            "maximo": 18776
+          },
+          "pedidoMs": {
+            "n": 90,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "chamadasPorEvento": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 1,
+            "p95": 1,
+            "maximo": 1
+          },
+          "recuperacaoOperacionalMs": {
+            "n": 30,
+            "minimo": 8098,
+            "mediana": 8197.5,
+            "p95": 9401,
+            "maximo": 9482
+          },
+          "primeiraPublicacaoAposReconexaoMs": {
+            "n": 30,
+            "minimo": 36,
+            "mediana": 666,
+            "p95": 1919,
+            "maximo": 2546
+          },
+          "replaysAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "entreguesAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 1
+          },
+          "velocidadeAceitaMs": {
+            "n": 60,
+            "minimo": 10.148,
+            "mediana": 10.641,
+            "p95": 10.946,
+            "maximo": 11.083
+          }
+        },
+        "violacoes": [
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 17,
+            "tipo": "publicacao",
+            "tempo": 15836,
+            "observadoEm": 15600,
+            "recebidoEm": 15836,
+            "motivo": "fix-observado-antes-da-reconexao"
+          },
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 22,
+            "tipo": "publicacao",
+            "tempo": 15840,
+            "observadoEm": 15600,
+            "recebidoEm": 15840,
+            "motivo": "fix-observado-antes-da-reconexao"
+          }
+        ]
+      },
+      "80": {
+        "execucoes": 450,
+        "contagens": {
+          "fixesRecebidos": 9756,
+          "fixesAceitos": 668,
+          "fixesRejeitados": 9088,
+          "fixesSemDiagnostico": 0,
+          "publicacoesJanela": 149,
+          "directionsJanela": 0,
+          "falsosPositivos": 0,
+          "falsosNegativos": 30
+        },
+        "porPrecisaoDeclarada": {
+          "35": {
+            "aceitos": 668,
+            "rejeitados": 0,
+            "semDiagnostico": 0
+          },
+          "80": {
+            "aceitos": 0,
+            "rejeitados": 9088,
+            "semDiagnostico": 0
+          }
+        },
+        "visual": {
+          "erroPosicaoM": {
+            "n": 450,
+            "minimo": 11.276,
+            "mediana": 101.044,
+            "p95": 154.633,
+            "maximo": 161.679
+          },
+          "erroPerpendicularM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 2.875,
+            "p95": 12.179,
+            "maximo": 41.053
+          },
+          "distanciaRotaAplicadaM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.128,
+            "p95": 15.317,
+            "maximo": 41.053
+          },
+          "erroRumoGraus": {
+            "n": 420,
+            "minimo": 0.004,
+            "mediana": 1.332,
+            "p95": 180,
+            "maximo": 180
+          },
+          "saltosM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.353,
+            "p95": 1.53,
+            "maximo": 1.53
+          },
+          "velocidadeVisualMs": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 10.231,
+            "p95": 45,
+            "maximo": 45
+          },
+          "maxRumo300msGrausS": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 8.366,
+            "maximo": 37.308
+          },
+          "inversoesLentas": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "oscilacoesHz": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "paresComSalto": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "recuperacaoVisualMs": {
+            "n": 26,
+            "minimo": 12100,
+            "mediana": 12416.5,
+            "p95": 12800,
+            "maximo": 12833
+          },
+          "quadrosSemPosicao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          }
+        },
+        "operacional": {
+          "fixesRecebidos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesAceitos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 11,
+            "maximo": 12
+          },
+          "fixesRejeitados": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesSemDiagnostico": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "sinaisOrientacaoDegradada": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "publicacoes": {
+            "n": 450,
+            "minimo": 3,
+            "mediana": 4,
+            "p95": 7,
+            "maximo": 7
+          },
+          "publicacoesJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 3,
+            "maximo": 3
+          },
+          "directions": {
+            "n": 450,
+            "minimo": 1,
+            "mediana": 1,
+            "p95": 2,
+            "maximo": 2
+          },
+          "directionsJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "confirmacoes": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "falsosPositivos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "falsosNegativos": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "confirmacaoMs": {
+            "n": 90,
+            "minimo": 16747,
+            "mediana": 16920,
+            "p95": 18116,
+            "maximo": 18776
+          },
+          "pedidoMs": {
+            "n": 90,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "chamadasPorEvento": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 1,
+            "p95": 1,
+            "maximo": 1
+          },
+          "recuperacaoOperacionalMs": {
+            "n": 30,
+            "minimo": 8098,
+            "mediana": 8197.5,
+            "p95": 9401,
+            "maximo": 9482
+          },
+          "primeiraPublicacaoAposReconexaoMs": {
+            "n": 30,
+            "minimo": 36,
+            "mediana": 666,
+            "p95": 1919,
+            "maximo": 2546
+          },
+          "replaysAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "entreguesAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 1
+          },
+          "velocidadeAceitaMs": {
+            "n": 60,
+            "minimo": 10.148,
+            "mediana": 10.641,
+            "p95": 10.946,
+            "maximo": 11.083
+          }
+        },
+        "violacoes": [
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 17,
+            "tipo": "publicacao",
+            "tempo": 15836,
+            "observadoEm": 15600,
+            "recebidoEm": 15836,
+            "motivo": "fix-observado-antes-da-reconexao"
+          },
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 22,
+            "tipo": "publicacao",
+            "tempo": 15840,
+            "observadoEm": 15600,
+            "recebidoEm": 15840,
+            "motivo": "fix-observado-antes-da-reconexao"
+          }
+        ]
+      },
+      "100": {
+        "execucoes": 450,
+        "contagens": {
+          "fixesRecebidos": 9756,
+          "fixesAceitos": 668,
+          "fixesRejeitados": 9088,
+          "fixesSemDiagnostico": 0,
+          "publicacoesJanela": 149,
+          "directionsJanela": 0,
+          "falsosPositivos": 0,
+          "falsosNegativos": 30
+        },
+        "porPrecisaoDeclarada": {
+          "35": {
+            "aceitos": 668,
+            "rejeitados": 0,
+            "semDiagnostico": 0
+          },
+          "100": {
+            "aceitos": 0,
+            "rejeitados": 9088,
+            "semDiagnostico": 0
+          }
+        },
+        "visual": {
+          "erroPosicaoM": {
+            "n": 450,
+            "minimo": 11.276,
+            "mediana": 101.044,
+            "p95": 154.633,
+            "maximo": 161.679
+          },
+          "erroPerpendicularM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 2.875,
+            "p95": 12.179,
+            "maximo": 41.053
+          },
+          "distanciaRotaAplicadaM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.128,
+            "p95": 15.317,
+            "maximo": 41.053
+          },
+          "erroRumoGraus": {
+            "n": 420,
+            "minimo": 0.004,
+            "mediana": 1.332,
+            "p95": 180,
+            "maximo": 180
+          },
+          "saltosM": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0.353,
+            "p95": 1.53,
+            "maximo": 1.53
+          },
+          "velocidadeVisualMs": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 10.231,
+            "p95": 45,
+            "maximo": 45
+          },
+          "maxRumo300msGrausS": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 8.366,
+            "maximo": 37.308
+          },
+          "inversoesLentas": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "oscilacoesHz": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "paresComSalto": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "recuperacaoVisualMs": {
+            "n": 26,
+            "minimo": 12100,
+            "mediana": 12416.5,
+            "p95": 12800,
+            "maximo": 12833
+          },
+          "quadrosSemPosicao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          }
+        },
+        "operacional": {
+          "fixesRecebidos": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesAceitos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 11,
+            "maximo": 12
+          },
+          "fixesRejeitados": {
+            "n": 450,
+            "minimo": 10,
+            "mediana": 22,
+            "p95": 24,
+            "maximo": 24
+          },
+          "fixesSemDiagnostico": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "sinaisOrientacaoDegradada": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "publicacoes": {
+            "n": 450,
+            "minimo": 3,
+            "mediana": 4,
+            "p95": 7,
+            "maximo": 7
+          },
+          "publicacoesJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 3,
+            "maximo": 3
+          },
+          "directions": {
+            "n": 450,
+            "minimo": 1,
+            "mediana": 1,
+            "p95": 2,
+            "maximo": 2
+          },
+          "directionsJanela": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "confirmacoes": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "falsosPositivos": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "falsosNegativos": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 1,
+            "maximo": 1
+          },
+          "confirmacaoMs": {
+            "n": 90,
+            "minimo": 16747,
+            "mediana": 16920,
+            "p95": 18116,
+            "maximo": 18776
+          },
+          "pedidoMs": {
+            "n": 90,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "chamadasPorEvento": {
+            "n": 120,
+            "minimo": 0,
+            "mediana": 1,
+            "p95": 1,
+            "maximo": 1
+          },
+          "recuperacaoOperacionalMs": {
+            "n": 30,
+            "minimo": 8098,
+            "mediana": 8197.5,
+            "p95": 9401,
+            "maximo": 9482
+          },
+          "primeiraPublicacaoAposReconexaoMs": {
+            "n": 30,
+            "minimo": 36,
+            "mediana": 666,
+            "p95": 1919,
+            "maximo": 2546
+          },
+          "replaysAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 0
+          },
+          "entreguesAposReconexao": {
+            "n": 450,
+            "minimo": 0,
+            "mediana": 0,
+            "p95": 0,
+            "maximo": 1
+          },
+          "velocidadeAceitaMs": {
+            "n": 60,
+            "minimo": 10.148,
+            "mediana": 10.641,
+            "p95": 10.946,
+            "maximo": 11.083
+          }
+        },
+        "violacoes": [
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 17,
+            "tipo": "publicacao",
+            "tempo": 15836,
+            "observadoEm": 15600,
+            "recebidoEm": 15836,
+            "motivo": "fix-observado-antes-da-reconexao"
+          },
+          {
+            "cenario": "reconexao",
+            "precisao": 35,
+            "variante": "exata",
+            "semente": 22,
+            "tipo": "publicacao",
+            "tempo": 15840,
+            "observadoEm": 15600,
+            "recebidoEm": 15840,
+            "motivo": "fix-observado-antes-da-reconexao"
+          }
+        ]
+      }
+    },
+    "controles": [
+      {
+        "chave": "controle/paralela//exata",
+        "limiteMs": 6000,
+        "execucoes": 30,
+        "aprovou": true
+      },
+      {
+        "chave": "controle/paralela//imperfeita",
+        "limiteMs": 6000,
+        "execucoes": 30,
+        "aprovou": true
+      },
+      {
+        "chave": "controle/perpendicular//exata",
+        "limiteMs": 3500,
+        "execucoes": 30,
+        "aprovou": true
+      },
+      {
+        "chave": "controle/perpendicular//imperfeita",
+        "limiteMs": 3500,
+        "execucoes": 30,
+        "aprovou": true
+      },
+      {
+        "chave": "controle/retorno//exata",
+        "limiteMs": 3500,
+        "execucoes": 30,
+        "aprovou": true
+      },
+      {
+        "chave": "controle/retorno//imperfeita",
+        "limiteMs": 3500,
+        "execucoes": 30,
+        "aprovou": true
+      }
+    ],
+    "totalViolacoes": 10,
+    "ocorrenciasOperacionais": [
+      {
+        "grupo": "degradado/reconexao/60/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 17,
+        "tipo": "publicacao",
+        "tempo": 15836,
+        "observadoEm": 15600,
+        "recebidoEm": 15836,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/60/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 22,
+        "tipo": "publicacao",
+        "tempo": 15840,
+        "observadoEm": 15600,
+        "recebidoEm": 15840,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/65/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 17,
+        "tipo": "publicacao",
+        "tempo": 15836,
+        "observadoEm": 15600,
+        "recebidoEm": 15836,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/65/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 22,
+        "tipo": "publicacao",
+        "tempo": 15840,
+        "observadoEm": 15600,
+        "recebidoEm": 15840,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/66/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 17,
+        "tipo": "publicacao",
+        "tempo": 15836,
+        "observadoEm": 15600,
+        "recebidoEm": 15836,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/66/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 22,
+        "tipo": "publicacao",
+        "tempo": 15840,
+        "observadoEm": 15600,
+        "recebidoEm": 15840,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/80/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 17,
+        "tipo": "publicacao",
+        "tempo": 15836,
+        "observadoEm": 15600,
+        "recebidoEm": 15836,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/80/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 22,
+        "tipo": "publicacao",
+        "tempo": 15840,
+        "observadoEm": 15600,
+        "recebidoEm": 15840,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/100/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 17,
+        "tipo": "publicacao",
+        "tempo": 15836,
+        "observadoEm": 15600,
+        "recebidoEm": 15836,
+        "motivo": "fix-observado-antes-da-reconexao"
+      },
+      {
+        "grupo": "degradado/reconexao/100/exata",
+        "cenario": "reconexao",
+        "precisao": 35,
+        "variante": "exata",
+        "semente": 22,
+        "tipo": "publicacao",
+        "tempo": 15840,
+        "observadoEm": 15600,
+        "recebidoEm": 15840,
+        "motivo": "fix-observado-antes-da-reconexao"
+      }
+    ],
+    "porConfiguracao": {
+    "degradado/reta/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reta/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reta/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reta/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reta/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/curva/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.056},"erroPerpendicularM":{"n":30,"p95":6.971},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/curva/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.056},"erroPerpendicularM":{"n":30,"p95":6.971},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/curva/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":149.808},"erroPerpendicularM":{"n":30,"p95":38.427},"saltosM":{"n":30,"p95":0.554},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/curva/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":149.808},"erroPerpendicularM":{"n":30,"p95":38.427},"saltosM":{"n":30,"p95":0.554},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/curva/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":149.808},"erroPerpendicularM":{"n":30,"p95":38.427},"saltosM":{"n":30,"p95":0.554},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/paralela/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.593},"erroPerpendicularM":{"n":30,"p95":29.819},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":18226},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/paralela/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.593},"erroPerpendicularM":{"n":30,"p95":29.819},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":18226},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/paralela/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":106.392},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":18226},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/paralela/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":106.392},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":18226},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/paralela/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":106.392},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":18226},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/cruzamento/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.369},"erroPerpendicularM":{"n":30,"p95":7.408},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/cruzamento/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.369},"erroPerpendicularM":{"n":30,"p95":7.408},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/cruzamento/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":81.73},"erroPerpendicularM":{"n":30,"p95":13.894},"saltosM":{"n":30,"p95":0.448},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/cruzamento/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":81.73},"erroPerpendicularM":{"n":30,"p95":13.894},"saltosM":{"n":30,"p95":0.448},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/cruzamento/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":81.73},"erroPerpendicularM":{"n":30,"p95":13.894},"saltosM":{"n":30,"p95":0.448},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/perpendicular/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.982},"erroPerpendicularM":{"n":30,"p95":144.952},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/perpendicular/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.982},"erroPerpendicularM":{"n":30,"p95":144.952},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/perpendicular/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":154.788},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/perpendicular/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":154.788},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/perpendicular/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":154.788},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.69},"erroPerpendicularM":{"n":30,"p95":41.23},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.69},"erroPerpendicularM":{"n":30,"p95":41.23},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":161.454},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":161.454},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":161.454},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno-rota/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.672},"erroPerpendicularM":{"n":30,"p95":25.821},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":30,"p95":0},"falsosNegativos":{"n":30,"p95":1},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno-rota/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.672},"erroPerpendicularM":{"n":30,"p95":25.821},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":30,"p95":0},"falsosNegativos":{"n":30,"p95":1},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno-rota/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":97.84},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":30,"p95":0},"falsosNegativos":{"n":30,"p95":1},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno-rota/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":97.84},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":30,"p95":0},"falsosNegativos":{"n":30,"p95":1},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/retorno-rota/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":97.84},"erroPerpendicularM":{"n":30,"p95":7.796},"saltosM":{"n":30,"p95":0.449},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":30,"p95":0},"falsosNegativos":{"n":30,"p95":1},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/semaforo/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":12.214},"erroPerpendicularM":{"n":30,"p95":4.922},"saltosM":{"n":30,"p95":0.476},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/semaforo/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":12.214},"erroPerpendicularM":{"n":30,"p95":4.922},"saltosM":{"n":30,"p95":0.476},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/semaforo/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":53.892},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/semaforo/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":53.892},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/semaforo/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":53.892},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/lento/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":10.68},"erroPerpendicularM":{"n":30,"p95":9.819},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/lento/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":10.68},"erroPerpendicularM":{"n":30,"p95":9.819},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/lento/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":28.37},"erroPerpendicularM":{"n":30,"p95":6.223},"saltosM":{"n":30,"p95":0.202},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/lento/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":28.37},"erroPerpendicularM":{"n":30,"p95":6.223},"saltosM":{"n":30,"p95":0.202},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/lento/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":28.37},"erroPerpendicularM":{"n":30,"p95":6.223},"saltosM":{"n":30,"p95":0.202},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/salto/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":39.28},"erroPerpendicularM":{"n":30,"p95":37.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/salto/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":39.28},"erroPerpendicularM":{"n":30,"p95":37.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/salto/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/salto/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/salto/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/oscilacao-precisao/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/oscilacao-precisao/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/oscilacao-precisao/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/oscilacao-precisao/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/oscilacao-precisao/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/tunel/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":37.498},"erroPerpendicularM":{"n":30,"p95":11.516},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":30,"p95":1367}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/tunel/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":37.498},"erroPerpendicularM":{"n":30,"p95":11.516},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":30,"p95":1367}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/tunel/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":111.023},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":26,"p95":12800}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/tunel/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":111.023},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":26,"p95":12800}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/tunel/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":111.023},"erroPerpendicularM":{"n":30,"p95":8.018},"saltosM":{"n":30,"p95":0.477},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":26,"p95":12800}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reconexao/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":2},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reconexao/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":2},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reconexao/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":2},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reconexao/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":2},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/reconexao/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":24.734},"erroPerpendicularM":{"n":30,"p95":7.661},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":12},"publicacoesJanela":{"n":30,"p95":2},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/fora-de-ordem/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":20.484},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":20},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/fora-de-ordem/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":20.484},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":20},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/fora-de-ordem/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/fora-de-ordem/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/fora-de-ordem/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/rumo-brusco/60/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/rumo-brusco/65/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/rumo-brusco/66/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/rumo-brusco/80/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "degradado/rumo-brusco/100/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/34.99/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/35/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":3},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/35.01/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/49.99/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/50/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":15.891},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/50.01/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/perpendicular/54.99/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.982},"erroPerpendicularM":{"n":30,"p95":144.952},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":1},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/perpendicular/55/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.982},"erroPerpendicularM":{"n":30,"p95":144.952},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":1},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/perpendicular/55.01/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":17.982},"erroPerpendicularM":{"n":30,"p95":144.952},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":30,"p95":17433},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/64.99/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":16.261},"erroPerpendicularM":{"n":30,"p95":8.416},"saltosM":{"n":30,"p95":1.53},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":24},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "fronteira/reta/65.01/exata": {"visual":{"erroPosicaoM":{"n":30,"p95":107.813},"erroPerpendicularM":{"n":30,"p95":5.226},"saltosM":{"n":30,"p95":0.422},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":0},"publicacoesJanela":{"n":30,"p95":0},"directionsJanela":{"n":30,"p95":0},"confirmacaoMs":{"n":0,"p95":null},"pedidoMs":{"n":0,"p95":null},"chamadasPorEvento":{"n":0,"p95":null},"falsosNegativos":{"n":0,"p95":null},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/paralela//exata": {"visual":{"erroPosicaoM":{"n":30,"p95":9.083},"erroPerpendicularM":{"n":30,"p95":24.675},"saltosM":{"n":30,"p95":0.575},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":50},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":5232},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/paralela//imperfeita": {"visual":{"erroPosicaoM":{"n":30,"p95":9.675},"erroPerpendicularM":{"n":30,"p95":26.2},"saltosM":{"n":30,"p95":0.579},"oscilacoesHz":{"n":30,"p95":0},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":50},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":5232},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/perpendicular//exata": {"visual":{"erroPosicaoM":{"n":30,"p95":10.556},"erroPerpendicularM":{"n":30,"p95":219.764},"saltosM":{"n":30,"p95":0.604},"oscilacoesHz":{"n":30,"p95":0.063},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":49},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/perpendicular//imperfeita": {"visual":{"erroPosicaoM":{"n":30,"p95":10.556},"erroPerpendicularM":{"n":30,"p95":219.764},"saltosM":{"n":30,"p95":0.604},"oscilacoesHz":{"n":30,"p95":0.063},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":49},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/retorno//exata": {"visual":{"erroPosicaoM":{"n":30,"p95":11.261},"erroPerpendicularM":{"n":30,"p95":104.97},"saltosM":{"n":30,"p95":0.598},"oscilacoesHz":{"n":30,"p95":0.094},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":49},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}},
+    "controle/retorno//imperfeita": {"visual":{"erroPosicaoM":{"n":30,"p95":11.261},"erroPerpendicularM":{"n":30,"p95":104.971},"saltosM":{"n":30,"p95":0.603},"oscilacoesHz":{"n":30,"p95":0.094},"recuperacaoVisualMs":{"n":0,"p95":null}},"operacional":{"fixesAceitos":{"n":30,"p95":49},"publicacoesJanela":{"n":30,"p95":7},"directionsJanela":{"n":30,"p95":2},"confirmacaoMs":{"n":30,"p95":3281},"pedidoMs":{"n":30,"p95":0},"chamadasPorEvento":{"n":30,"p95":1},"falsosNegativos":{"n":30,"p95":0},"falsosPositivos":{"n":30,"p95":0}}}
+    }
+  }
+}

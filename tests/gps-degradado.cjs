@@ -89,5 +89,22 @@ test('a auditoria acusa origem visual incorreta e replay mesmo com precisão vá
         pedidos: [{ tempo: fix.recebidoEm, observadoEm, latitude: latitude + 0.0001, longitude, accuracy: 35, online: true }],
     });
     assert.ok(o.violacoes.some(v => v.tipo === 'directions' && v.motivo === 'origem-nao-operacional'));
-    assert.ok(o.violacoes.some(v => v.tipo === 'publicacao' && v.motivo === 'replay-apos-reconexao'));
+    assert.ok(o.violacoes.some(v => v.tipo === 'publicacao' && v.motivo === 'replay-de-fix-recebido-offline'));
+});
+
+test('a auditoria distingue a entrega tardia do sistema de um replay', () => {
+    const trilha = degradarTrilha('reconexao', 80, 17);
+    const reconexao = trilha.rede.find(e => e.online).tempo;
+    const entregueDepois = trilha.amostras.find(f => f.precisao === 35 && f.observadoEm < reconexao && f.recebidoEm >= reconexao);
+    assert.ok(entregueDepois);
+    const fix = { ...entregueDepois, motivo: 'ok' };
+    const inicio = 100000;
+    const o = medirOperacao(trilha, { inicio, fixes: [fix], pedidos: [], confirmacoes: [], estadoViagem: { alterado: false },
+        publicacoes: [{ ...fix.coordenada, precisao: fix.precisao, tempo: fix.recebidoEm, online: true,
+            observadoEm: new Date(inicio + fix.observadoEm).toISOString() }],
+    });
+    assert.equal(o.entreguesAposReconexao, 1);
+    assert.equal(o.replaysAposReconexao, 0);
+    assert.deepEqual(o.violacoes, [{ tipo: 'publicacao', tempo: fix.recebidoEm, observadoEm: fix.observadoEm,
+        recebidoEm: fix.recebidoEm, precisao: 35, motivo: 'fix-observado-antes-da-reconexao' }]);
 });
