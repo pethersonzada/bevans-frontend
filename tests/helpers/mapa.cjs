@@ -42,13 +42,13 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             const coords=[ [ultimoPonto.longitude,ultimoPonto.latitude], ...dados.slice(pedido.inicio,pedido.fim+1).map(p=>[p.longitude,p.latitude]) ];
             direcoes.push(coords);
             let resposta;
-            if(mapboxHandler)resposta=await mapboxHandler(coords,direcoes.length,url);
+            if(mapboxHandler)resposta=await mapboxHandler(coords,direcoes.length,url,pedido);
             else if(mapboxStatus!==200)resposta=Response.json({message:'indisponível'},{status:mapboxStatus});
             else resposta=Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({steps:[]}))}],
                 waypoints:(incomplete?coords.slice(1):coords).map(location=>({location}))});
             if(!resposta.ok)return resposta;
             const body=await resposta.json();
-            if(body.estado)return Response.json(body);
+            if(body.estado)return Response.json(body,{headers:resposta.headers});
             return Response.json({estado:body.code==='Ok'?'VIARIA':'LOCAL',codigo:body.code,revisao:pedido.revisao,
                 retryAfterSegundos:15,consultasDirections:direcoes.length,dados:body.code==='Ok'?body:null});
         }
