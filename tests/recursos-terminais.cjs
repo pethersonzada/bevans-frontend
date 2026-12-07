@@ -46,3 +46,13 @@ test('SSE mantém 404 tipado para revalidação, sem confundir fallback válido'
     await radar.consumirRadar(42,new AbortController().signal,async()=>{throw error;},async()=>({viagemId:42,estado:'ATIVA'}),v=>events.push(v));
     assert.equal(events.at(-1).estado,'ATIVA');
 });
+
+test('evento terminal nativo não atravessa identidade Firebase ou recurso observado',()=>{
+    const {api,auth}=apiHarness(async()=>Response.json({}));const owner=auth.currentUser;let a=0,b=0;
+    const offA=api.onResourceUnavailable(e=>{if(e.resourceId==='7')a++;});
+    auth.currentUser={uid:'b',getIdToken:async()=> 'b'};const offB=api.onResourceUnavailable(e=>{if(e.resourceId==='8')b++;});
+    const e=new api.ResourceUnavailableError('viagem','7',new api.ApiError('indisponível','http',404));
+    api.notifyResourceUnavailable(owner,e);assert.equal(a,0);assert.equal(b,0);
+    api.notifyResourceUnavailable(auth.currentUser,e);assert.equal(b,0);
+    api.notifyResourceUnavailable(auth.currentUser,new api.ResourceUnavailableError('viagem','8'));assert.equal(b,1);offA();offB();
+});

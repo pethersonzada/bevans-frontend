@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { errorMessage } from '../config/api';
+import { errorMessage, apiAccountUid } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { criarMotorNavegacao } from '../services/motorNavegacao';
 import { publicarGps } from '../services/rastreamento';
@@ -96,7 +96,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                         if (!vigente()) return;
                         if(tipo==='VIAGEM' && (e as {status?:number})?.status===404) {
                             terminal=true; pausar();
-                            void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id)).catch(()=>{});
+                            const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id,uid)).catch(()=>{});
                         }
                         informar(errorMessage(e));
                     });

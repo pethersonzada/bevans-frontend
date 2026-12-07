@@ -20,6 +20,23 @@ export class ResourceUnavailableError extends ApiError {
     }
 }
 
+type ResourceListener = (error: ResourceUnavailableError) => void;
+const resourceListeners = new Set<{owner: typeof auth.currentUser; listener: ResourceListener}>();
+export function apiAccountUid(){return auth.currentUser?.uid;}
+export function onResourceUnavailable(listener: ResourceListener){
+    const entry={owner:auth.currentUser,listener};
+    resourceListeners.add(entry);
+    return ()=>{resourceListeners.delete(entry);};
+}
+// Eventos são efêmeros e vinculados à identidade Firebase que iniciou a operação.
+export function notifyResourceUnavailable(owner:typeof auth.currentUser,error:ResourceUnavailableError){
+    if(!owner || auth.currentUser!==owner) return;
+    for(const entry of resourceListeners) {
+        if(auth.currentUser!==owner) return;
+        if(entry.owner===owner) entry.listener(error);
+    }
+}
+
 const expiredListeners = new Set<() => void>();
 let dataRevision = 0;
 export function getApiDataRevision() { return dataRevision; }

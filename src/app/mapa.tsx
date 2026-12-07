@@ -23,7 +23,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 
 import { AsyncState } from '../components/AsyncState';
-import { apiFetch, apiRequest, errorMessage, readApiJson, readApiError } from '../config/api';
+import { apiFetch, apiRequest, errorMessage, readApiJson, readApiError, onResourceUnavailable, apiAccountUid } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
@@ -671,7 +671,7 @@ export default function Mapa() {
         controladoresAtivosRef.current.forEach(c=>c.abort()); controladoresAtivosRef.current.clear();
         limparRetentativaPrivada(); motivoPendenteRef.current=null; cancelarAnimacaoVisual();
         encerrarSessaoDirecoes(execucao); sessaoDirecoesRef.current=null;
-        void pararPublicacaoNativa('VIAGEM',String(execucao.viagemId)).catch(()=>{});
+        void pararPublicacaoNativa('VIAGEM',String(execucao.viagemId),apiAccountUid?.()).catch(()=>{});
         void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas',execucao)).catch(()=>{});
         rotaRef.current=[]; paradasRef.current=[]; visitadosRef.current=new Set();
         coordenadasRotaRef.current=[]; medidasRotaRef.current=null; progressoLinhaRef.current=null;
@@ -1213,9 +1213,8 @@ export default function Mapa() {
                         }
                     }).catch(async error => {
                         if (!ativo || execucao!==execucaoRef.current || terminalRef.current) return;
-                        if (await verificar404Execucao(error,execucao)) return;
-                        if (!ativo || execucao!==execucaoRef.current || terminalRef.current) return;
                         if (appAtivoRef.current) setErroRede(`Falha ao compartilhar a localização. ${errorMessage(error)}`);
+                        await verificar404Execucao(error,execucao);
                     });
             }
             return amostra.precisao <= PRECISAO_DIRECOES_METROS ? 'navegacao' : 'visual';
@@ -1256,8 +1255,13 @@ export default function Mapa() {
             },
         });
         gpsRef.current = gps;
+        const removerTerminal=onResourceUnavailable?.(error=>{
+            const execucao=execucaoRef.current;
+            if(ativo && execucao && error.resource==='viagem' && error.resourceId===String(execucao.viagemId)) invalidarExecucao(execucao,error);
+        });
 
         return () => {
+            removerTerminal?.();
             ativo = false;
             montadoRef.current = false;
             appAtivoRef.current = false;
