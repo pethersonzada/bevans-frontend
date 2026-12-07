@@ -1,4 +1,4 @@
-import { apiFetch, apiRequest, readApiError } from '../config/api';
+import { apiFetch, apiRequest, readApiError, ResourceUnavailableError } from '../config/api';
 import type { Turma, VagasTurma } from '../types/turma';
 
 function identifier(value: string | number): number {
@@ -28,17 +28,17 @@ export function parseTurma(value: unknown): Turma {
     };
 }
 
-export async function listarTurmasMotorista(userId: string | number): Promise<Turma[]> {
-    const data = await apiRequest<unknown>(`/turmas/motorista/${identifier(userId)}`);
+export async function listarTurmasMotorista(userId: string | number,signal?:AbortSignal): Promise<Turma[]> {
+    const data = await apiRequest<unknown>(`/turmas/motorista/${identifier(userId)}`,signal?{signal}:undefined);
     if (data === null) return [];
     if (!Array.isArray(data)) throw new Error('O servidor retornou uma lista inválida. Tente novamente.');
     return data.map(parseTurma);
 }
 
-export async function buscarTurmaMotorista(userId: string | number, turmaId: string | number): Promise<Turma> {
+export async function buscarTurmaMotorista(userId: string | number, turmaId: string | number,signal?:AbortSignal): Promise<Turma> {
     const id = identifier(turmaId);
-    const turma = (await listarTurmasMotorista(userId)).find(item => item.id === id);
-    if (!turma) throw new Error('Turma não encontrada na sua conta.');
+    const turma = (await listarTurmasMotorista(userId,signal)).find(item => item.id === id);
+    if (!turma) throw new ResourceUnavailableError('turma', String(id));
     return turma;
 }
 

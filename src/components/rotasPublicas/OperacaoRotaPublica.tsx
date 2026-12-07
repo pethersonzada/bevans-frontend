@@ -26,7 +26,7 @@ export function OperacaoRotaPublica({ rota, bloqueada, offline }: { rota: RotaPu
     const navegar=async(controle:boolean)=>{
         const confirmada=await confirmarExecucaoPublica(rota);
         if(!mounted.current)return;
-        router.push(controle?{pathname:'/controle-viagem',params:{tipo:'VIAGEM',id:String(confirmada.viagemId)}}:{pathname:'/mapa',params:{modalidade:'PUBLICA',rotaId:String(rota.id),turmaId:String(rota.turmaId),viagemId:String(confirmada.viagemId),sentido:confirmada.sentido!.toLowerCase()}});
+        router.push(controle?{pathname:'/controle-viagem',params:{tipo:'VIAGEM',id:String(confirmada.viagemId),turmaId:String(rota.turmaId)}}:{pathname:'/mapa',params:{modalidade:'PUBLICA',rotaId:String(rota.id),turmaId:String(rota.turmaId),viagemId:String(confirmada.viagemId),sentido:confirmada.sentido!.toLowerCase()}});
     };
     return <View style={{gap:16}}>
         <Text style={ui.body}>Data para revisão: {dataLocal().split('-').reverse().join('/')} (relógio do aparelho). O servidor confirma a operação ao iniciar.</Text>

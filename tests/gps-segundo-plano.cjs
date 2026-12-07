@@ -64,3 +64,10 @@ test('409 por ordem de amostra não encerra a task, mas viagem oficialmente ence
     assert.equal(h.started(),true);h.setEstado('FINALIZADA');h.advance(6000);await h.event(h.sample());
     assert.equal(h.started(),false);assert.equal(h.storage.size,0);
 });
+
+test('404 na publicação encerra GPS, limpa somente a execução e mantém Firebase',async()=>{
+    let h;h=harness({post:async()=>{throw new h.ApiError(404);}});
+    const owner=h.auth.currentUser;await h.mod.iniciarGpsSegundoPlano('VIAGEM','42');
+    h.advance(6000);await h.event(h.sample());assert.equal(h.started(),false);assert.equal(h.storage.size,0);
+    h.advance(6000);await h.event(h.sample());assert.equal(h.envios.length,1);assert.equal(h.auth.currentUser,owner);
+});

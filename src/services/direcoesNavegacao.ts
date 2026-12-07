@@ -24,7 +24,7 @@ export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; 
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
 export class ErroDirecoes extends Error {
-    constructor(public readonly codigo: Exclude<CodigoDirecoes, 'Ok' | 'Cancelada'>, public readonly tentarAposMs = 0) {
+    constructor(public readonly codigo: Exclude<CodigoDirecoes, 'Ok' | 'Cancelada'>, public readonly tentarAposMs = 0, public readonly status?: number) {
         const mensagens = {
             NoRoute: 'O Mapbox não encontrou um caminho viário entre os pontos do roteiro.',
             NoSegment: 'O Mapbox não encontrou via roteável para um ou mais pontos do roteiro.',
@@ -128,7 +128,7 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     const h=/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
     const espera=Number.isFinite(h)?Math.max(0,h):0;
     const falha=http===429?'Limite':http===401||http===403?'SemAcesso':http===409?'Revisao':http===404?'Desativado':http>=500?'Servidor':null;
-    if(falha){reportar(falha);throw new ErroDirecoes(falha,Math.max(15000,espera));}
+    if(falha){reportar(falha);throw new ErroDirecoes(falha,Math.max(15000,espera),http);}
     const envelope=await resposta.json().catch(()=>null);
     if(signal.aborted)throw new Error('Consulta cancelada.');
     if(!resposta.ok||!envelope||!Number.isSafeInteger(envelope.revisao)){reportar('RespostaInvalida');throw new ErroDirecoes('RespostaInvalida',15000);}

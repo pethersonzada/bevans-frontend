@@ -16,7 +16,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
     const diagnosticosGps = [], enviosGps = [], watchers = [];
     let ultimoPonto = { latitude: -8.6, longitude: -35.6 }, inscricoesGps = 0, remocoesGps = 0;
-    let painelStatus = 200, confirmacaoStatus = 200, statusViagemId = viagemId;
+    let painelStatus = 200, confirmacaoStatus = 200, statusViagemId = viagemId, statusTurma = 200;
     const timers = new Map(); let nextTimer = 0;
     const avancarRelogio = ms => { now += ms; for (const [id, timer] of [...timers]) { if (timers.has(id) && timer.at <= now) { timers.delete(id); timer.fn(); } } };
     const official = painel(dados, viagemId, sentido), paths = [], conclusoes = [];
@@ -60,7 +60,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         }
         if (url.endsWith('/rotas-publicas/minhas')) return Response.json([{id:999,turmaId:7}]);
         if (url.endsWith('/turmas/motorista/driver')) return Response.json([{ id: 7, origemLatitude: 0, origemLongitude: 0, destinoLatitude: 0, destinoLongitude: 0 }]);
-        if (url.endsWith('/rota/status-atual?turmaId=7')) return Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos });
+        if (url.endsWith('/rota/status-atual?turmaId=7')) return statusTurma === 200 ? Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos }) : Response.json({erro:'Recurso indisponível.'},{status:statusTurma});
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/snapshot`)) {
             if(roteiroStatus!==200)return Response.json({erro:'Snapshot indisponível'},{status:roteiroStatus});
             const res=panelHandler?await panelHandler(official):Response.json(painelStatus===200?official:{erro:'Confirmação indisponível'},{status:painelStatus});
@@ -178,7 +178,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '@rnmapbox/maps': { __esModule: true, default: { setAccessToken() {}, StyleURL: { Dark: 'dark' }, MapView: 'Map', Camera: 'Camera', ShapeSource: 'Shape', CircleLayer: 'Circle', SymbolLayer: 'Symbol', PointAnnotation: 'Annotation', LineLayer: 'Line', Images: 'Images' } },
         '../../assets/images/seta-navegacao.png': 1,
         '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
-        'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace() {}, push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
+        'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace: p => paths.push(p), push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../contexts/AppAlertContext': { useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'driver' } }) },
@@ -227,7 +227,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },
-        setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },
+        setGpsError: status => { gpsApiStatus = status; }, setStatusTurma: status => { statusTurma = status; }, setPainelError: status => { painelStatus = status; }, setConfirmationError: status => { confirmacaoStatus = status; },
         confirmar: (alunoId, estado) => operacoes.alterarEstadoOperacional('VIAGEM', String(viagemId), official.registros.find(r => r.alunoId === alunoId), true, estado),
         setViagemId: id => { statusViagemId = id; }, setOnline: value => network({ isConnected: value, isInternetReachable: value }),
         advance: avancarRelogio, tempo: () => now, blur: () => focusCleanup?.(), focus: () => { focusCleanup = focusTask(); },

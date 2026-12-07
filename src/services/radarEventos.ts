@@ -68,11 +68,12 @@ export async function consumirRadar(viagemId:number, signal:AbortSignal,
         terminal=['FINALIZADA','SEM_AUTORIZACAO'].includes(snap.estado);
         receive(snap);
     };
-    try { await stream(apply,signal); } catch { /* REST revalida autorização e estado. */ }
+    let streamError:unknown;
+    try { await stream(apply,signal); } catch(error) { streamError=error; /* REST revalida autorização e estado. */ }
     if(signal.aborted || terminal) return;
     receive({estado:'DESCONECTADA',position:null});
     try { apply(await rest(signal)); } catch(error) {
         if(!signal.aborted) receive({estado:'INDISPONIVEL',position:null});
-        throw error;
+        throw (streamError as {status?:number})?.status===404 && (error as {status?:number})?.status!==404 ? streamError : error;
     }
 }

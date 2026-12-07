@@ -202,7 +202,7 @@ export function ColetaEditor({ data, motorista, guard, bloqueado, ativa, erroCon
                 {!!erroConsulta && <View style={styles.notice}><Text style={styles.body} accessibilityRole="alert">{erroConsulta}</Text><Pressable onPress={recarregar} accessibilityRole="button"><Text style={styles.link}>Tentar novamente</Text></Pressable></View>}
                 {ativa && <Text style={styles.body}>Configuração bloqueada durante a viagem.</Text>}
                 {mudouVersao && motorista && <Text style={styles.body} accessibilityRole="alert">A configuração foi alterada em outro dispositivo. Atualize antes de salvar. Seu rascunho foi preservado.</Text>}
-                {!!data.viagemId && <MainButton icon="navigate-outline" title={motorista ? 'Controle da viagem' : 'Acompanhar e confirmar embarque'} onPress={() => router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(data.viagemId) } })} />}
+                {!!data.viagemId && <MainButton icon="navigate-outline" title={motorista ? 'Controle da viagem' : 'Acompanhar e confirmar embarque'} onPress={() => router.push({ pathname: '/controle-viagem', params: { tipo: 'VIAGEM', id: String(data.viagemId), turmaId: String(data.turmaId) } })} />}
             </View>
 
             {modoVisivel === 'PORTA_A_PORTA' ? <View style={styles.section}>

@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { auth } from '../config/firebase';
-import { ApiError } from '../config/api';
+import { ApiError, ResourceUnavailableError, notifyResourceUnavailable } from '../config/api';
 import { criarMotorNavegacao } from './motorNavegacao';
 import { consultarGps, publicarGps } from './rastreamento';
 
@@ -55,10 +55,10 @@ async function limparInterno() {
             await Location.stopLocationUpdatesAsync(TAREFA_GPS);
     }
 }
-export function pararGpsSegundoPlano(tipo?: string, id?: string): Promise<void> {
+export function pararGpsSegundoPlano(tipo?: string, id?: string, uid?:string): Promise<void> {
     if (Platform.OS !== 'android') return Promise.resolve();
-    const correspondente = (s: { tipo: string; id: string } | null | undefined) =>
-        !tipo || (!!s && s.tipo === tipo && s.id === id);
+    const correspondente = (s: { tipo: string; id: string;uid:string } | null | undefined) =>
+        !tipo || (!!s && s.tipo === tipo && s.id === id && (uid===undefined || s.uid===uid));
     if (!tipo || correspondente(sessao) || correspondente(pedido)) ++geracao;
     if (!tipo || correspondente(sessao)) {
         suspenso = true; nativoAtivo = false;
@@ -159,9 +159,10 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
         const atual = await lerSessao();
         if (!atual) { if (!pedido) await pararGpsSegundoPlano(); return; }
         await auth.authStateReady();
-        const vigente = () => !suspenso && versao === geracao && sessao === atual && auth.currentUser?.uid === atual.uid;
+        const owner=auth.currentUser;
+        const vigente = () => !suspenso && versao === geracao && sessao === atual && auth.currentUser===owner && owner?.uid === atual.uid;
         if (!vigente()) {
-            if (versao === geracao && auth.currentUser?.uid !== atual.uid) await pararGpsSegundoPlano(atual.tipo, atual.id);
+            if (versao === geracao && auth.currentUser?.uid !== atual.uid) await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);
             return;
         }
         const agora = Date.now();
@@ -181,11 +182,18 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
         } catch (e) {
             if (!vigente() || controller.signal.aborted) return;
             if (e instanceof ApiError && (e.kind === 'session' || e.status === 403 || e.status === 404)) {
-                await pararGpsSegundoPlano(atual.tipo, atual.id);
+                if(e.status===404 && atual.tipo==='VIAGEM' && notifyResourceUnavailable && ResourceUnavailableError){
+                    try { await consultarGps(atual.tipo,atual.id,controller.signal); }
+                    catch(probe) {
+                        if(vigente() && (probe as {status?:number})?.status===404)
+                            notifyResourceUnavailable(owner,new ResourceUnavailableError('viagem',atual.id,e));
+                    }
+                }
+                if(vigente()) await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);
             } else if (e instanceof ApiError && e.status === 409) {
                 // 409 também representa amostras fora de ordem; verificar estado antes de parar.
                 const estado = await consultarGps(atual.tipo, atual.id, controller.signal);
-                if (vigente() && estado.estado === 'FINALIZADA') await pararGpsSegundoPlano(atual.tipo, atual.id);
+                if (vigente() && estado.estado === 'FINALIZADA') await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);
             }
         }
     } catch { /* Sem rede, sem fila de coordenadas e sem log de dados pessoais. */ }
