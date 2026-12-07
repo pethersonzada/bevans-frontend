@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { createPolling } from '../services/polling';
+import { getApiSession, isApiSessionActive } from '../config/api';
 
 export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, intervalMs: number, enabled: string | false, immediate = true, onOffline?: () => void) {
     const latest = useRef(task);
@@ -12,10 +13,15 @@ export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, 
     offlineCallback.current = onOffline;
     useFocusEffect(useCallback(() => {
         if (!enabled) return;
-        const polling = createPolling(signal => key.current===enabled?latest.current(signal):Promise.resolve(), intervalMs, immediate);
+        const session=getApiSession();
+        if(!session)return;
+        const active=()=>isApiSessionActive(session);
+        const polling = createPolling(signal => key.current===enabled&&active()?latest.current(signal):Promise.resolve(), intervalMs, immediate);
+        const stop=()=>polling.stop();
+        session.signal.addEventListener('abort',stop,{once:true});
         let foreground = !AppState.currentState || AppState.currentState === 'active';
         let online = true;
-        const synchronize = () => { if (foreground && online) polling.start(); else polling.stop(); };
+        const synchronize = () => { if (foreground && online && active()) polling.start(); else polling.stop(); };
         synchronize();
         const subscription = AppState.addEventListener('change', state => {
             foreground = state === 'active';
@@ -25,8 +31,8 @@ export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, 
             const wasOnline = online;
             online = state.isConnected !== false && state.isInternetReachable !== false;
             synchronize();
-            if (wasOnline && !online && key.current===enabled) offlineCallback.current?.();
+            if (wasOnline && !online && key.current===enabled && active()) offlineCallback.current?.();
         });
-        return () => { polling.stop(); subscription.remove(); unsubscribeNetwork(); };
+        return () => { session.signal.removeEventListener('abort',stop);polling.stop(); subscription.remove(); unsubscribeNetwork(); };
     }, [enabled, intervalMs, immediate]));
 }

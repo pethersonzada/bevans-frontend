@@ -387,8 +387,10 @@ export function mensagemErroNotificacao(error: unknown) {
         status?: number;
         kind?: string;
         message?: string;
+        code?: string;
     };
 
+    if(e?.code==='auth/retry-required')return e.message||'Autenticação renovada. Tente novamente após conferir o estado.';
     if (e?.status === 401 || e?.kind === 'session') return 'Sua sessão expirou. Entre novamente para consultar seus avisos.';
     if (e?.status === 403) return 'Você não tem permissão para consultar este recurso.';
     if (e?.status === 404) {

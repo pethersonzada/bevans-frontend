@@ -291,7 +291,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
     const slots = [], deps = [];
     let cursor = 0, effects = [], observer, expired;
     const storage = new Map(Object.entries(initialStorage));
-    const auth = { currentUser: null };
+    const auth = { currentUser: null, authStateReady:async()=>{} };
     let signOutCalls = 0, profileCalls = 0;
     const react = {
         createContext: () => ({ Provider: 'Provider' }),
@@ -316,7 +316,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
             deps[i] = next;
         },
     };
-    const api = apiHarness();
+    const api = load('src/config/api.ts',{'./config':{API_URL:'https://api.example.invalid'},'./firebase':{auth}});
     const realSession = load('src/services/session.ts', { '../config/api': api });
     const sessionUser = { id: '25', nome: 'Ana', tipo: 'PASSAGEIRO', endereco: 'Casa' };
     const { AuthProvider } = load('src/contexts/AuthContext.tsx', {
@@ -332,7 +332,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
             signOut: async () => { signOutCalls++; auth.currentUser = null; await observer(null); },
         },
         '../config/firebase': { auth },
-        '../config/api': { errorMessage: api.errorMessage, onSessionExpired: fn => { expired = fn; return () => {}; } },
+        '../config/api': { ...api, onSessionExpired: fn => { expired = fn; return () => {}; } },
         '../services/push': { definirSessaoPush() {}, prepararSessaoPush: async () => {}, encerrarSessaoPush: async owner => { if(pushImplementation)await pushImplementation(owner); } },
         '../services/convitesCompartilhamento': { definirSessaoConvites() {} },
         '../services/navigationLocation': { pararPublicacaoNativa: async () => { if(gpsImplementation)await gpsImplementation(); }, limparPublicacaoDeOutraConta: async () => {} },
@@ -349,7 +349,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
     };
     render();
     return {
-        render, storage, sessionUser,
+        render, storage, sessionUser, getSession:api.getApiSession,
         get profileCalls() { return profileCalls; },
         get signOutCalls() { return signOutCalls; },
         expire: () => expired(),
@@ -444,7 +444,7 @@ test('a new Firebase registration does not activate a protected profile automati
     assert.equal(h.render().user.id, null);
     assert.equal(h.render().isLoading, false);
     assert.equal(h.profileCalls, 0);
-    await h.render().signIn(h.sessionUser);
+    await h.render().signIn(h.sessionUser,h.getSession());
     assert.equal(h.render().user.id, '25');
     assert.equal(h.storage.get('firebaseUid'), 'firebase-ana');
 });
@@ -532,6 +532,7 @@ test('focused polling stops on background and blur and resumes once on foregroun
     const fake = fakePollingTimers();
     const polling = load('src/services/polling.ts', {}, fake);
     let focus, appStateChange, networkChange, calls = 0, removed = false, networkRemoved = false, signal;
+    const sessionController=new AbortController();const session={signal:sessionController.signal};
     const { useFocusedPolling } = load('src/hooks/useFocusedPolling.ts', {
         react: { useRef: current => ({ current }), useCallback: fn => fn },
         'expo-router': { useFocusEffect: fn => { focus = fn; } },
@@ -539,6 +540,7 @@ test('focused polling stops on background and blur and resumes once on foregroun
             appStateChange = fn; return { remove: () => { removed = true; } };
         } } },
         '../services/polling': polling,
+        '../config/api':{getApiSession:()=>session,isApiSessionActive:s=>s===session&&!session.signal.aborted},
         '@react-native-community/netinfo': { __esModule: true, default: { addEventListener: fn => {
             networkChange = fn; return () => { networkRemoved = true; };
         } } },
@@ -565,6 +567,9 @@ test('focused polling stops on background and blur and resumes once on foregroun
     networkChange({ isConnected: true, isInternetReachable: true });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 3);
+    sessionController.abort();assert.equal(fake.timers.size,0);assert.equal(signal.aborted,true);
+    appStateChange('background');appStateChange('active');networkChange({isConnected:true,isInternetReachable:true});
+    await new Promise(setImmediate);assert.equal(calls,3);
     blur(); assert.equal(fake.timers.size, 0); assert.equal(removed, true); assert.equal(networkRemoved, true);
 });
 
@@ -1556,3 +1561,32 @@ test('presença em viagem ativa mantém resumo, fecha rascunho e bloqueia confir
  assert.equal(buttons(resumo).length,2);
  assert.equal(buttons(h.render(saved,'Viagem ativa')).length,0);
  });
+
+test('definitive auth invalidation stops GPS immediately and clears the authenticated profile',async()=>{
+    let stopped=0;const gps=()=>{stopped++;return Promise.resolve();};
+    const h=sessionHarness({userId:'25',firebaseUid:'firebase-ana'},null,null,gps);
+    await h.emit({uid:'firebase-ana'});
+    const generation=h.render().sessionGeneration;
+    h.expire();assert.equal(stopped,1);assert.equal(h.render().user.id,null);
+    assert.ok(h.render().sessionGeneration>generation);
+    await new Promise(setImmediate);assert.equal(h.signOutCalls,1);assert.equal(h.storage.has('userId'),false);
+});
+
+test('signIn não vincula perfil antigo à conta nova entre a consulta e a confirmação',async()=>{
+    const h=sessionHarness();
+    await h.emit(null);await h.emit({uid:'firebase-ana'});
+    const old=h.getSession();
+    await h.emit({uid:'firebase-b'});
+    await assert.rejects(h.render().signIn(h.sessionUser,old),e=>e.kind==='session');
+    assert.equal(h.render().user.id,null);assert.equal(h.storage.has('userId'),false);
+});
+test('perfil de login exige UID e geração correspondentes antes de acessar a API',async()=>{
+    const auth={currentUser:{uid:'firebase-a',getIdToken:async()=> 'synthetic-a'},authStateReady:async()=>{}};
+    let calls=0;const api=load('src/config/api.ts',{'./config':{API_URL:'https://api.example.invalid'},'./firebase':{auth}},{fetch:async()=>{calls++;return Response.json({id:25,tipo:'PASSAGEIRO'});}});
+    const service=load('src/services/session.ts',{'../config/api':api});
+    const owner=api.getApiSession();
+    await assert.rejects(service.fetchSessionUser('firebase-b',owner),e=>e.kind==='session');assert.equal(calls,0);
+    assert.equal((await service.fetchSessionUser('firebase-a',owner)).id,'25');assert.equal(calls,1);
+    auth.currentUser={uid:'firebase-b',getIdToken:async()=> 'synthetic-b'};
+    await assert.rejects(service.fetchSessionUser('firebase-a',owner),e=>e.kind==='session');assert.equal(calls,1);
+});

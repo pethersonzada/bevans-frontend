@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { auth } from '../config/firebase';
-import { ApiError, ResourceUnavailableError, notifyResourceUnavailable } from '../config/api';
+import { ApiError, ResourceUnavailableError, notifyResourceUnavailable, getApiSession, isApiSessionActive } from '../config/api';
 import { criarMotorNavegacao } from './motorNavegacao';
 import { consultarGps, publicarGps } from './rastreamento';
 
@@ -81,12 +81,12 @@ export async function limparGpsDeOutraConta(uid: string | null) {
         await pararGpsSegundoPlano();
 }
 export function gpsSegundoPlanoVigente(tipo: string, id: string) {
-    return !suspenso && nativoAtivo && !!sessao && sessao.uid === auth.currentUser?.uid && sessao.tipo === tipo && sessao.id === id;
+    return !!getApiSession() && !suspenso && nativoAtivo && !!sessao && sessao.uid === auth.currentUser?.uid && sessao.tipo === tipo && sessao.id === id;
 }
 export async function gpsSegundoPlanoAtivo(tipo: string, id: string) {
     if (Platform.OS !== 'android') return false;
     const atual = await lerSessao();
-    const ativo = !suspenso && !!atual && atual.uid === auth.currentUser?.uid && atual.tipo === tipo && atual.id === id &&
+    const ativo = !!getApiSession() && !suspenso && !!atual && atual.uid === auth.currentUser?.uid && atual.tipo === tipo && atual.id === id &&
         await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS);
     if (ativo) nativoAtivo = true;
     return ativo;
@@ -94,11 +94,12 @@ export async function gpsSegundoPlanoAtivo(tipo: string, id: string) {
 export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolean> {
     if (Platform.OS !== 'android') return Promise.resolve(false);
     if (!tipoValido(tipo) || !idValido(id)) return Promise.reject(new Error('Execução inválida.'));
-    const uid = auth.currentUser?.uid;
-    if (!uid) return Promise.reject(new Error('Sessão indisponível.'));
+    const authSession=getApiSession();
+    const uid = authSession?.owner.uid;
+    if (!uid || !authSession) return Promise.reject(new Error('Sessão indisponível.'));
     if (pedido?.uid === uid && pedido.tipo === tipo && pedido.id === id) return pedido.promise;
     const versao = ++geracao;
-    const vigente = () => versao === geracao && auth.currentUser?.uid === uid;
+    const vigente = () => versao === geracao && isApiSessionActive(authSession);
     const promise = (async () => {
         if (!await TaskManager.isAvailableAsync()) throw new Error('GPS em segundo plano exige uma compilação nativa do BeVans.');
         if (await gpsSegundoPlanoAtivo(tipo, id)) return vigente();
@@ -159,10 +160,11 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
         const atual = await lerSessao();
         if (!atual) { if (!pedido) await pararGpsSegundoPlano(); return; }
         await auth.authStateReady();
-        const owner=auth.currentUser;
-        const vigente = () => !suspenso && versao === geracao && sessao === atual && auth.currentUser===owner && owner?.uid === atual.uid;
+        const authSession=getApiSession();
+        const owner=authSession?.owner;
+        const vigente = () => !suspenso && versao === geracao && sessao === atual && isApiSessionActive(authSession) && owner?.uid === atual.uid;
         if (!vigente()) {
-            if (versao === geracao && auth.currentUser?.uid !== atual.uid) await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);
+            if (versao === geracao && (!authSession || owner?.uid !== atual.uid)) await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);
             return;
         }
         const agora = Date.now();
@@ -180,13 +182,18 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
             await publicarGps(atual.tipo, atual.id, { ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
                 velocidade: velocidade ?? undefined, amostraId: `bg-${instante}-${atual.nonce}` }, controller.signal);
         } catch (e) {
+            // Headless tasks also stop on definitive session invalidation, even
+            // when no AuthProvider is mounted. Never stop another execution.
+            if(e instanceof ApiError && e.kind==='session' && versao===geracao && sessao===atual){
+                await pararGpsSegundoPlano(atual.tipo,atual.id,atual.uid);return;
+            }
             if (!vigente() || controller.signal.aborted) return;
             if (e instanceof ApiError && (e.kind === 'session' || e.status === 403 || e.status === 404)) {
                 if(e.status===404 && atual.tipo==='VIAGEM' && notifyResourceUnavailable && ResourceUnavailableError){
                     try { await consultarGps(atual.tipo,atual.id,controller.signal); }
                     catch(probe) {
                         if(vigente() && (probe as {status?:number})?.status===404)
-                            notifyResourceUnavailable(owner,new ResourceUnavailableError('viagem',atual.id,e));
+                            notifyResourceUnavailable(owner??null,new ResourceUnavailableError('viagem',atual.id,e),authSession??undefined);
                     }
                 }
                 if(vigente()) await pararGpsSegundoPlano(atual.tipo, atual.id,atual.uid);

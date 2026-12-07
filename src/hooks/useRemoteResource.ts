@@ -10,16 +10,16 @@ type ResourceOptions = {
 
 // A geração distingue inclusive A -> B -> A e invalida callbacks de recargas antigas.
 export function useRemoteResource<T>(resourceKey: string | false, load: (signal: AbortSignal) => Promise<T>, interval = 30000, retentionKey?: string, options?: ResourceOptions) {
-    const { user } = useAuth();
+    const { user, sessionGeneration } = useAuth();
     const [revision, setRevision] = useState(0);
     const account = useRef({ id: user.id, generation: 0 });
     if (account.current.id !== user.id) account.current = { id: user.id, generation: account.current.generation + 1 };
-    const base = resourceKey && user.id ? JSON.stringify([user.id, account.current.generation, resourceKey]) : false;
+    const base = resourceKey && user.id ? JSON.stringify([user.id, sessionGeneration, account.current.generation, resourceKey]) : false;
     const generation = useRef({ base, revision: 0 });
     if (generation.current.base !== base) generation.current = { base, revision: generation.current.revision + 1 };
     const identity = base && JSON.stringify([base, generation.current.revision]);
     const key = identity && JSON.stringify([identity, revision]);
-    const scope = resourceKey && user.id ? JSON.stringify([user.id, account.current.generation, retentionKey ?? resourceKey]) : false;
+    const scope = resourceKey && user.id ? JSON.stringify([user.id, sessionGeneration, account.current.generation, retentionKey ?? resourceKey]) : false;
     const current = useRef(key); current.current = key;
     const terminal = useRef<string | false>(false);
     const [result,setResult]=useState<{key:string;scope:string|false;data:T} | null>(null);

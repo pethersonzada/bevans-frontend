@@ -4,6 +4,9 @@ function harness({granted=true,post,estado='ATUALIZADA'}={}){
     let agora=100000,tarefa,started=false,options,stops=0,bgPedidos=0;
     const storage=new Map(),envios=[];
     const auth={currentUser:{uid:'motorista-a'},authStateReady:async()=>{}};
+    let authSession=null;
+    const getApiSession=()=>{if(!auth.currentUser)return null;if(authSession?.owner!==auth.currentUser)authSession={owner:auth.currentUser};return authSession;};
+    const isApiSessionActive=s=>!!s&&getApiSession()===s;
     const app={currentState:'active'};
     class ApiError extends Error{constructor(status,kind='http'){super('falha');this.status=status;this.kind=kind;}}
     const mod=load('src/services/gpsSegundoPlano.ts',{
@@ -16,7 +19,7 @@ function harness({granted=true,post,estado='ATUALIZADA'}={}){
             stopLocationUpdatesAsync:async()=>{started=false;stops++;},
         },
         'expo-task-manager':{isAvailableAsync:async()=>true,defineTask:(name,fn)=>{tarefa=fn;}},
-        'react-native':{Platform:{OS:'android'},AppState:app},'../config/firebase':{auth},'../config/api':{ApiError},
+        'react-native':{Platform:{OS:'android'},AppState:app},'../config/firebase':{auth},'../config/api':{ApiError,getApiSession,isApiSessionActive},
         './motorNavegacao':{criarMotorNavegacao:()=>({processar:l=>({amostra:{ponto:{latitude:l.coords.latitude,longitude:l.coords.longitude},precisao:l.coords.accuracy,instante:l.timestamp,velocidade:l.coords.speed}})})},
         './rastreamento':{consultarGps:async()=>({estado}),publicarGps:async(tipo,id,dados,signal)=>{envios.push({tipo,id,dados,signal});if(post)await post(signal);}},
     },{Date:class extends Date{static now(){return agora;}}});

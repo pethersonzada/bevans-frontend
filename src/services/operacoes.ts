@@ -4,7 +4,8 @@ export type TipoOperacao='VIAGEM'|'EXCURSAO';
 export type EstadoOperacional='AGUARDANDO'|'EMBARCADO'|'DESEMBARCADO'|'NAO_EMBARCOU';
 export const rotulosEstado: Record<EstadoOperacional,string> = {AGUARDANDO:'Aguardando',EMBARCADO:'Embarcado',NAO_EMBARCOU:'Não embarcou',DESEMBARCADO:'Desembarcado'};
 export function mensagemErroOperacao(error:unknown,contexto:'consulta'|'confirmacao'='confirmacao'):string {
-    const e=error as {status?:number;kind?:string;message?:string};
+    const e=error as {status?:number;kind?:string;message?:string;code?:string};
+    if(e?.code==='auth/retry-required')return e.message||'Autenticação renovada. Confira o estado antes de tentar novamente.';
     if(e?.status===401||e?.kind==='session')return 'Sua sessão expirou. Entre novamente antes de confirmar.';
     if(e?.status===403)return 'Você não tem permissão para operar esta viagem.';
     if(e?.status===409)return `${e.message||'O estado mudou ou a viagem foi encerrada.'} Consulte a atualização oficial antes de repetir a ação.`;
