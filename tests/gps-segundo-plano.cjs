@@ -20,7 +20,7 @@ function harness({granted=true,post,estado='ATUALIZADA'}={}){
         },
         'expo-task-manager':{isAvailableAsync:async()=>true,defineTask:(name,fn)=>{tarefa=fn;}},
         'react-native':{Platform:{OS:'android'},AppState:app},'../config/firebase':{auth},'../config/api':{ApiError,getApiSession,isApiSessionActive},
-        './motorNavegacao':{criarMotorNavegacao:()=>({processar:l=>({amostra:{ponto:{latitude:l.coords.latitude,longitude:l.coords.longitude},precisao:l.coords.accuracy,instante:l.timestamp,velocidade:l.coords.speed}})})},
+        './motorNavegacao':load('src/services/motorNavegacao.ts',{'./geometriaNavegacao':load('src/services/geometriaNavegacao.ts')}),
         './rastreamento':{consultarGps:async()=>({estado}),publicarGps:async(tipo,id,dados,signal)=>{envios.push({tipo,id,dados,signal});if(post)await post(signal);}},
     },{Date:class extends Date{static now(){return agora;}}});
     const sample=(timestamp=agora,accuracy=5)=>({timestamp,coords:{latitude:-8,longitude:-35,accuracy,speed:0}});
