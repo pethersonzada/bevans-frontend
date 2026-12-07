@@ -98,7 +98,7 @@ test('ao consumir a primeira janela, calcula novo trecho a partir do GPS sem sal
 for(const quantidade of [25,49,60])test('janela parcial '+quantidade+' destinos informa apenas distância e ETA da próxima parada',async()=>{
  const {ponto}=require('./helpers/roteiro.cjs');
  const dados=[ponto('ORIGEM','Origem',-8.6,-35.6), ...Array.from({length:quantidade-1},(_,i)=>ponto('PARADA','P'+i,-8.599+i*.0001,-35.6,100+i)),ponto('DESTINO','Destino',-8.58,-35.6)];
- const h=harness({dados,mapboxHandler:coords=>Response.json({estado:'VIARIA',codigo:'Ok',revisao:0,rota:{geometry:{coordinates:coords},legs:coords.slice(1).map(()=>({duration:60,steps:[]}))},waypoints:coords.map(location=>({location}))})});
+ const h=harness({dados,mapboxHandler:coords=>Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({duration:60,steps:[]}))}],waypoints:coords.map(location=>({location}))})});
  try{h.render();await flush();h.render();h.tick({latitude:-8.5999,longitude:-35.6},{advance:1000,speed:10});h.tick({latitude:-8.5998,longitude:-35.6},{advance:1000,speed:10});await flush();const p=nodes(h.render()).find(x=>x.type==='Controls').props;
  assert.equal(p.distanciaRestante,null);assert.equal(p.etaMinutos,null);assert.ok(p.distanciaProximaParada>0);assert.equal(p.etaProximaParadaMinutos,1);assert.equal(h.direcoes.length,1);assert.equal(h.direcoes[0].length,25);assert.equal(h.gps().mutacoesOperacionais.length,0);
  }finally{h.unmount();}
