@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { errorMessage, apiAccountUid } from '../config/api';
+import { errorMessage, apiAccountUid, getApiSession, isApiSessionActive } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { criarMotorNavegacao } from '../services/motorNavegacao';
 import { publicarGps, consultarGps } from '../services/rastreamento';
@@ -10,13 +10,17 @@ import { createPositionSender } from '../services/telemetria';
 import { iniciarPublicacaoNativa, publicacaoNativaVigente } from '../services/navigationLocation';
 
 export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean, informar: (mensagem: string) => void, onTerminal?:()=>void) {
-    const conta = useAuth().user?.id;
+    const {user,sessionGeneration}=useAuth();
+    const conta = user?.id;
     const contaAtual = useRef(conta);
     contaAtual.current = conta;
     const callbackTerminal=useRef(onTerminal);callbackTerminal.current=onTerminal;
 
     useEffect(() => {
         if (!ativo || !conta) return;
+        const authSession=getApiSession();
+        if(!authSession)return;
+        const autenticado=()=>isApiSessionActive(authSession);
         let montado = true;
         let terminal = false;
         let verificacao:AbortController|undefined;
@@ -32,7 +36,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         let assinatura: Location.LocationSubscription | null = null;
         const motor = criarMotorNavegacao();
         const sender = createPositionSender(conta, () => ({
-            userId: contaAtual.current, viagemId: Number(id), online, active: emPrimeiroPlano && !terminal, mounted: montado,
+            userId: contaAtual.current, viagemId: Number(id), online, active: emPrimeiroPlano && !terminal && autenticado(), mounted: montado,
         }), async (execucao, latitude, longitude, signal, amostra) => {
             if (!amostra) return;
             await publicarGps(tipo, String(execucao), {
@@ -52,14 +56,14 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
 
         function recuperar() {
             pausar();
-            if (!montado || terminal || contaAtual.current !== conta || !emPrimeiroPlano || !online) return;
+            if (!montado || terminal || !autenticado() || contaAtual.current !== conta || !emPrimeiroPlano || !online) return;
             const espera = Math.min(30000, 2000 * 2 ** Math.min(falhas++, 4));
             retry = setTimeout(() => { void iniciar(); }, espera);
         }
 
         async function iniciar() {
             const atual = ++sessao;
-            const vigente = () => montado && !terminal && contaAtual.current === conta && emPrimeiroPlano && online && atual === sessao;
+            const vigente = () => montado && !terminal && autenticado() && contaAtual.current === conta && emPrimeiroPlano && online && atual === sessao;
             if(!vigente()) return;
             try {
                 const permissao = await Location.getForegroundPermissionsAsync();
@@ -75,9 +79,9 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     tentouNativo = true;
                     try {
                         const iniciou = await iniciarPublicacaoNativa(tipo, id);
-                        if (iniciou) { sender.cancel(); if (montado) informar(''); return; }
+                        if (iniciou) { sender.cancel(); if (vigente()) informar(''); return; }
                         tentouNativo = false;
-                    } catch (e) { avisoNativo = errorMessage(e); if (montado) informar(avisoNativo); }
+                    } catch (e) { avisoNativo = errorMessage(e); if (vigente()) informar(avisoNativo); }
                     if (!vigente()) return;
                 }
                 const observacao = await Location.watchPositionAsync({
@@ -101,9 +105,9 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                             const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id,uid)).catch(()=>{});
                             const controller=new AbortController();verificacao=controller;
                             try{await consultarGps(tipo,id,controller.signal);}catch(probe){
-                                if(montado && contaAtual.current===conta && !controller.signal.aborted && (probe as {status?:number})?.status===404) callbackTerminal.current?.();
+                                if(montado && autenticado() && contaAtual.current===conta && !controller.signal.aborted && (probe as {status?:number})?.status===404) callbackTerminal.current?.();
                             }
-                            if(!montado || contaAtual.current!==conta || controller.signal.aborted)return;
+                            if(!montado || !autenticado() || contaAtual.current!==conta || controller.signal.aborted)return;
                         }
                         informar(errorMessage(e));
                     });
@@ -123,6 +127,9 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
             }
         }
 
+        const encerrar=()=>{terminal=true;verificacao?.abort();pausar();};
+        authSession.signal.addEventListener('abort',encerrar,{once:true});
+        if(authSession.signal.aborted)encerrar();
         const rede = NetInfo.addEventListener(estado => {
             const conectada = estado.isConnected !== false && estado.isInternetReachable !== false;
             if (conectada === online) return;
@@ -140,10 +147,11 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         });
         return () => {
             montado = false;
+            authSession.signal.removeEventListener('abort',encerrar);
             verificacao?.abort();
             pausar();
             rede();
             app.remove();
         };
-    }, [ativo, conta, id, informar, tipo]);
+    }, [ativo, conta, sessionGeneration, id, informar, tipo]);
 }

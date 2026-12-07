@@ -2,7 +2,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { errorMessage, onSessionExpired } from '../config/api';
+import { ApiError, errorMessage, onSessionExpired, beginApiLogout, getApiSession, isApiSessionActive, assertApiSession, type ApiSession } from '../config/api';
 import { auth } from '../config/firebase';
 import { EMPTY_USER, SESSION_KEYS, fetchSessionUser, type SessionUser } from '../services/session';
 import { definirSessaoPush, prepararSessaoPush, encerrarSessaoPush } from '../services/push';
@@ -13,8 +13,9 @@ type AuthContextData = {
     user: SessionUser;
     isLoading: boolean;
     sessionError: string | null;
+    sessionGeneration: number;
     retrySession: () => void;
-    signIn: (userData: SessionUser) => Promise<void>;
+    signIn: (userData: SessionUser, session: ApiSession) => Promise<void>;
     signOut: () => Promise<void>;
     updateAddress: (address: string) => Promise<void>;
 };
@@ -27,6 +28,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [isLoading, setIsLoading] = useState(true);
     const [sessionError, setSessionError] = useState<string | null>(null);
     const [retry, setRetry] = useState(0);
+    const [sessionGeneration,setSessionGeneration]=useState(0);
+    const firebaseOwnerRef=useRef<typeof auth.currentUser>(null);
     const revision = useRef(0);
     const storageQueue = useRef(Promise.resolve());
     const logoutTask = useRef<Promise<void> | null>(null);
@@ -40,6 +43,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (logoutTask.current) return logoutTask.current;
         const owner=currentUserRef.current.id;
         const firebaseOwner=auth.currentUser;
+        const revokePush=beginApiLogout(firebaseOwner);
+        firebaseOwnerRef.current=null;
+        setSessionGeneration(value=>value+1);
         const gpsCleanup=pararPublicacaoNativa().catch(()=>{});
         definirSessaoPush(null);
         definirSessaoConvites(null);
@@ -50,8 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
         const task=(async()=>{
             await gpsCleanup;
-            if(owner&&firebaseOwner){
-                try { await encerrarSessaoPush(owner); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
+            if(owner&&firebaseOwner&&auth.currentUser===firebaseOwner){
+                try { await encerrarSessaoPush(owner,revokePush); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
             }
             // Never sign out a new Firebase identity that appeared during cleanup.
             if(auth.currentUser!==firebaseOwner)return;
@@ -75,13 +81,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await AsyncStorage.setItem(marca, '1');
         })().catch(() => { /* Repetir no próximo início somente se falhou. */ });
         const unsubscribeExpired = onSessionExpired(() => {
-            void signOut().catch(error => console.error('Erro ao encerrar sessao', error));
+            void signOut().catch(() => console.error('Erro ao encerrar sessao'));
         });
         const unsubscribeAuth = onAuthStateChanged(auth, async firebaseUser => {
+            if(auth.currentUser!==firebaseUser)return;
+            if(firebaseOwnerRef.current!==firebaseUser){firebaseOwnerRef.current=firebaseUser;setSessionGeneration(value=>value+1);}
             definirSessaoConvites(firebaseUser?.uid||null);
             void limparPublicacaoDeOutraConta(firebaseUser?.uid||null).catch(()=>{});
+            const firebaseSession=getApiSession();
             const currentRevision = ++revision.current;
-            const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser;
+            const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser && (!firebaseUser || isApiSessionActive(firebaseSession));
+            currentUserRef.current=EMPTY_USER;
             setUser(EMPTY_USER);
             definirSessaoPush(null);
             const restaurandoSessao = initializing;
@@ -102,11 +112,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (entries.firebaseUid &&
                     entries.firebaseUid !== firebaseUser.uid) return;
 
-                if (!restaurandoSessao) return;
+                if (!restaurandoSessao || !firebaseSession) return;
 
-                const restored = await fetchSessionUser(
-                    firebaseUser.uid
-                );
+                const restored = await fetchSessionUser(firebaseUser.uid,firebaseSession);
 
                 if (!active()) return;
 
@@ -118,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     if (!active()) return;
 
                     await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
+                    if (!active()) return;
                     await AsyncStorage.multiSet([
                         ['userId', restored.id!],
                         ['firebaseUid', firebaseUser.uid],
@@ -125,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 });
 
                 if (active()) {
+                    currentUserRef.current=restored;
                     setUser(restored);
                 }
             } catch (error) {
@@ -140,20 +150,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
     }, [persist, retry, signOut]);
 
-    const signIn = useCallback(async (userData: SessionUser) => {
+    const signIn = useCallback(async (userData: SessionUser, session: ApiSession) => {
+        assertApiSession(session);
         if(logoutTask.current)await logoutTask.current;
-        const firebaseUser = auth.currentUser;
+        assertApiSession(session);
+        const firebaseUser = session.owner;
         if (!firebaseUser || !userData.id || !/^[1-9]\d*$/.test(userData.id)) {
             throw new Error('Sessão inválida. Entre novamente.');
         }
         const currentRevision = ++revision.current;
+        if(firebaseOwnerRef.current!==firebaseUser){firebaseOwnerRef.current=firebaseUser;setSessionGeneration(value=>value+1);}
         definirSessaoConvites(firebaseUser.uid);
         await prepararSessaoPush(userData.id);
+        const active=()=>revision.current===currentRevision && isApiSessionActive(session);
+        const ensureActive=()=>{if(!active())throw new ApiError('Sua sessão mudou. Entre novamente.','session');};
+        ensureActive();
         await persist(async () => {
+            if(!active())return;
             await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
+            if(!active())return;
             await AsyncStorage.multiSet([['userId', userData.id!], ['firebaseUid', firebaseUser.uid]]);
         });
-        if (revision.current !== currentRevision || auth.currentUser !== firebaseUser) return;
+        ensureActive();
+        currentUserRef.current=userData;
         setUser(userData);
         setSessionError(null);
         setIsLoading(false);
@@ -167,7 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [persist, user.id]);
 
     return (
-        <AuthContext.Provider value={{ user, isLoading, sessionError, retrySession: () => setRetry(value => value + 1), signIn, signOut, updateAddress }}>
+        <AuthContext.Provider value={{ user, isLoading, sessionError, sessionGeneration, retrySession: () => setRetry(value => value + 1), signIn, signOut, updateAddress }}>
             {children}
         </AuthContext.Provider>
     );
