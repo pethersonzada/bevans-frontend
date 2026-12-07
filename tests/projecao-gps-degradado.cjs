@@ -33,8 +33,12 @@ async function fix(h, x, y, opcoes = {}) {
     h.frame(0);
 }
 
-function quadros(h, ms) {
-    for (let t = 0; t < ms; t += 20) { h.advance(Math.min(20, ms - t)); h.frame(0); }
+function quadros(h, ms, observar) {
+    for (let t = 0; t < ms; t += 20) {
+        h.advance(Math.min(20, ms - t));
+        h.frame(0);
+        observar?.();
+    }
 }
 
 test('a faixa visual é maior que 65 m e inclui exatamente 100 m', async t => {
@@ -57,13 +61,19 @@ test('a estimativa avança o marcador na rota mantendo câmera, linha e envio na
     const h = await mapa(t);
     await fix(h, 0, 0);
     await fix(h, 6, 0);
-    await fix(h, 13, 4, { accuracy: 80 });
-    await fix(h, 19, 4, { accuracy: 80 });
-    quadros(h, 600);
+    // A previsão da última leitura válida também avança a linha de navegação.
+    // Congele essa referência antes de medir o deslocamento exclusivo do marcador.
+    for (const x of [13, 19, 26, 32, 39, 45, 52, 58, 65, 71, 78, 84, 91, 97, 104, 110, 117]) {
+        quadros(h, 650);
+        await fix(h, x, 4, { accuracy: 80, advance: 0 });
+    }
     const inicio = xy(marcador(h));
     const linha = features(h).filter(f => f.geometry.type === 'LineString');
     const camera = h.cameras.at(-1).centerCoordinate;
-    for (const x of [26, 32, 39, 45, 52, 58, 65, 71]) await fix(h, x, 4, { accuracy: 80 });
+    for (const x of [123, 130, 136, 143, 149, 156, 162, 169]) {
+        quadros(h, 650);
+        await fix(h, x, 4, { accuracy: 80, advance: 0 });
+    }
     quadros(h, 600);
     const marca = marcador(h), posicao = xy(marca);
     assert.equal(marca.properties.estimada, true);
@@ -112,4 +122,110 @@ test('latest-wins descarta dados recebidos offline, reentregas e um salto após 
     await fix(h, 25, 0);
     assert.equal(h.gps().enviosGps.length, 2);
     assert.equal(h.gps().enviosGps.at(-1).longitude, ponto(25, 0).longitude);
+});
+
+test('um fix isolado, antigo, repetido ou com salto não altera a estimativa', async t => {
+    const h = await mapa(t);
+    await fix(h, 0, 0);
+    await fix(h, 6, 0);
+    await fix(h, 13, 3, { accuracy: 80 });
+    assert.notEqual(marcador(h).properties.estimada, true);
+
+    await fix(h, 250, 0, { accuracy: 80 });
+    assert.notEqual(marcador(h).properties.estimada, true);
+    await fix(h, 26, 3, { accuracy: 80 });
+    const ultimo = h.tempo();
+    quadros(h, 1200);
+    const antes = marcador(h);
+    assert.equal(antes.properties.estimada, true);
+    await fix(h, 40, 3, { accuracy: 80, timestamp: ultimo });
+    await fix(h, 45, 3, { accuracy: 80, timestamp: h.tempo() - 5100 });
+    quadros(h, 900);
+    assert.deepEqual(marcador(h).geometry, antes.geometry);
+    assert.equal(h.gps().enviosGps.length, 1);
+});
+
+test('a precisão recuperada retoma o marcador sem salto e sem publicar a estimativa', async t => {
+    const h = await mapa(t);
+    await fix(h, 0, 0);
+    await fix(h, 6, 0);
+    for (const x of [13, 19, 26, 32, 39, 45, 52, 58, 65, 71]) {
+        quadros(h, 650); await fix(h, x, 2, { accuracy: 80, advance: 0 });
+    }
+    assert.equal(marcador(h).properties.estimada, true);
+    const antes = xy(marcador(h));
+    let anterior = antes;
+    const observar = () => {
+        const atual = xy(marcador(h));
+        assert.ok(Math.hypot(atual.x - anterior.x, atual.y - anterior.y) <= 1.6, 'A retomada saltou entre quadros');
+        anterior = atual;
+    };
+    await fix(h, 78, 0);
+    observar();
+    for (let i = 0; i < 8; i++) {
+        quadros(h, 650, observar);
+        await fix(h, 84 + 6 * i, 0, { advance: 0 });
+        observar();
+    }
+    quadros(h, 600, observar);
+    assert.notEqual(marcador(h).properties.estimada, true);
+    assert.ok(xy(marcador(h)).x > antes.x);
+    assert.equal(h.gps().enviosGps[1].longitude, ponto(78, 0).longitude);
+    assert.equal(h.direcoes.length, 1);
+});
+
+test('a estimativa vence sem novas leituras e é descartada ao perder o foco', async t => {
+    const h = await mapa(t);
+    await fix(h, 0, 0);
+    await fix(h, 6, 0);
+    await fix(h, 13, 3, { accuracy: 80 });
+    await fix(h, 19, 3, { accuracy: 80 });
+    quadros(h, 5000);
+    const vencido = marcador(h);
+    const textos = nodes(h.render()).flatMap(n => n.type === 'Text' ? [n.props.children] : []);
+    assert.ok(textos.some(t => String(t).includes('última posição estimada')));
+    quadros(h, 1000);
+    assert.deepEqual(marcador(h).geometry, vencido.geometry);
+    h.blur();
+    assert.notEqual(marcador(h).properties.estimada, true);
+    h.focus();
+    await fix(h, 26, 0, { accuracy: 80 });
+    await fix(h, 33, 0, { accuracy: 80 });
+    quadros(h, 600);
+    assert.notEqual(marcador(h).properties.estimada, true);
+});
+
+test('a estimativa no sentido oposto não encaixa no caminho original', async t => {
+    const h = await mapa(t);
+    await fix(h, 20, 0);
+    await fix(h, 27, 0);
+    await fix(h, 23, 8, { accuracy: 80, heading: 270 });
+    await fix(h, 17, 8, { accuracy: 80, heading: 270 });
+    quadros(h, 750);
+    const antes = marcador(h);
+    assert.equal(antes.properties.estimada, true);
+    assert.ok(xy(antes).y > 7, 'Rumo oposto deve preservar o afastamento do caminho original');
+    await fix(h, 12, 15, { accuracy: 100.01, heading: 270 });
+    quadros(h, 650);
+    assert.deepEqual(marcador(h).geometry, antes.geometry);
+    assert.equal(h.gps().enviosGps.length, 1);
+    assert.equal(h.direcoes.length, 1);
+});
+
+test('o marcador degradado exige âncora válida e respeita a visibilidade do app', async t => {
+    const h = await mapa(t);
+    await fix(h, 0, 0, { accuracy: 80 });
+    await fix(h, 6, 0, { accuracy: 80 });
+    assert.equal(h.direcoes.length, 0);
+    assert.equal(h.gps().enviosGps.length, 0);
+    assert.notEqual(marcador(h)?.properties.estimada, true);
+    await fix(h, 13, 0);
+    await fix(h, 20, 0, { accuracy: 80 });
+    await fix(h, 26, 0, { accuracy: 80 });
+    quadros(h, 600);
+    assert.equal(marcador(h).properties.estimada, true);
+    h.appState('background');
+    quadros(h, 100);
+    assert.notEqual(marcador(h).properties.estimada, true);
+    assert.equal(h.gps().enviosGps.length, 1);
 });

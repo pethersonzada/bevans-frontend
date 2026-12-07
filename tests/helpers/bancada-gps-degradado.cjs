@@ -1,5 +1,6 @@
 const { CENARIOS_DEGRADADOS, degradarTrilha, gerarTrilha, metros, ponto } = require('./trilhas-gps.cjs');
 const { SEMENTES, medirTrilha, medirRumo, distanciaDaRota, graus } = require('./medir-trilhas-gps.cjs');
+const { assinarOperacao } = require('./assinatura-operacao-gps.cjs');
 
 const NIVEIS = Object.freeze([60, 65, 66, 80, 100]);
 const FRONTEIRAS = Object.freeze([34.99, 35, 35.01, 49.99, 50, 50.01, 54.99, 55, 55.01, 64.99, 65.01]);
@@ -87,7 +88,7 @@ function medirOperacao(trilha, canais) {
     const aceitos = canais.fixes.filter(f => f.motivo === 'ok');
     const porInstante = new Map(aceitos.map(f => [f.observadoEm, f]));
     const reconectouEm = trilha.rede?.find(e => e.online)?.tempo;
-    const violacoes = [];
+    const violacoes = [], observacoesD04 = [];
     const saidas = (eventos, tipo, limite) => eventos.map(evento => {
         const observadoEm = Date.parse(evento.observadoEm) - canais.inicio;
         const precisao = evento.precisao ?? evento.accuracy;
@@ -95,13 +96,12 @@ function medirOperacao(trilha, canais) {
         const fix = porInstante.get(observadoEm);
         const corresponde = fix && fix.recebidoEm <= tempo && precisao === fix.precisao &&
             evento.latitude === fix.coordenada.latitude && evento.longitude === fix.coordenada.longitude;
-        if (!corresponde || precisao > limite || !online || tempo - observadoEm >= 5000)
-            violacoes.push({ tipo, tempo, observadoEm, precisao, motivo: 'origem-nao-operacional' });
-        if (tipo === 'publicacao' && reconectouEm != null && tempo >= reconectouEm && observadoEm < reconectouEm) {
-            const recebidoEm = fix?.recebidoEm ?? null;
-            const motivo = recebidoEm !== null && recebidoEm < reconectouEm
-                ? 'replay-de-fix-recebido-offline' : 'fix-observado-antes-da-reconexao';
-            violacoes.push({ tipo, tempo, observadoEm, recebidoEm, precisao, motivo });
+        const valida = corresponde && precisao <= limite && online && tempo - observadoEm < 5000;
+        if (!valida) violacoes.push({ tipo, tempo, observadoEm, precisao, motivo: 'origem-nao-operacional' });
+        if (tipo === 'publicacao' && reconectouEm != null && tempo >= reconectouEm && observadoEm < reconectouEm && fix) {
+            const ocorrido = { tipo, tempo, observadoEm, recebidoEm: fix.recebidoEm, precisao };
+            if (fix.recebidoEm < reconectouEm) violacoes.push({ ...ocorrido, motivo: 'replay-de-fix-recebido-offline' });
+            else if (valida) observacoesD04.push({ ...ocorrido, motivo: 'fix-observado-antes-da-reconexao' });
         }
         return { tempo, observadoEm, recebidoEm: fix?.recebidoEm ?? null, precisao, online, corresponde: Boolean(corresponde),
             velocidadeMs: evento.velocidade ?? evento.speed ?? null };
@@ -159,8 +159,8 @@ function medirOperacao(trilha, canais) {
         primeiraPublicacaoAposReconexaoMs: reconectouEm == null ? null :
             (publicacoes.find(p => p.tempo >= reconectouEm)?.tempo ?? Infinity) - reconectouEm,
         replaysAposReconexao: violacoes.filter(v => v.motivo === 'replay-de-fix-recebido-offline').length,
-        entreguesAposReconexao: violacoes.filter(v => v.motivo === 'fix-observado-antes-da-reconexao').length,
-        violacoes,
+        entreguesAposReconexao: observacoesD04.length,
+        observacoesD04, violacoes,
         evidencias: { publicacoes, pedidos, confirmacoes: canais.confirmacoes, confiancas: canais.confiancas,
             estadoViagem: canais.estadoViagem },
     };
@@ -173,7 +173,8 @@ async function executar(config, semente, trace = false) {
     const operacional = medirOperacao(trilha, canais);
     operacional.primeiraPublicacaoAposReconexaoMs = arredondar(operacional.primeiraPublicacaoAposReconexaoMs);
     const { evidencias, ...medidas } = operacional;
-    const resultado = { ...config, semente, janelaMs: trilha.janelaMs ?? null, visual: medirVisual(trilha, canais), operacional: medidas };
+    const resultado = { ...config, semente, janelaMs: trilha.janelaMs ?? null,
+        visual: medirVisual(trilha, canais), operacional: medidas, assinaturaOperacional: assinarOperacao(canais) };
     if (trace) {
         resultado.trace = {
             rede: trilha.rede ?? [],

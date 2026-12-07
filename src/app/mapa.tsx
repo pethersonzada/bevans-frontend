@@ -42,6 +42,7 @@ import {
 } from '../services/geometriaNavegacao';
 import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
+import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
 import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarSnapshotOperacional, registrarConclusaoOficial } from '../services/roteiroOperacional';
@@ -203,6 +204,8 @@ export default function Mapa() {
     );
 
     const [quadroVisual, setQuadroVisual] = useState<QuadroNavegacao | null>(null);
+    const [marcadorEstimado, setMarcadorEstimado] = useState<{ ponto: LatLng; expirado: boolean } | null>(null);
+    const limparEstimativaRef = useRef<(() => void) | null>(null);
 
     const [rota, setRota] = useState<PontoNavegacao[]>([]);
 
@@ -343,6 +346,7 @@ export default function Mapa() {
         focadaRef.current = true;
         return () => {
             focadaRef.current = false;
+            limparEstimativaRef.current?.();
             direcoesRef.current?.abort();
             publisherRef.current?.cancel();
             ++leituraOperacaoRef.current;
@@ -663,6 +667,7 @@ export default function Mapa() {
         if (terminalRef.current || !montadoRef.current || execucaoRef.current !== execucao ||
             usuarioAtualRef.current !== execucao.usuarioId || escopoAtualRef.current !== chaveEscopo) return;
         terminalRef.current=true;
+        limparEstimativaRef.current?.();
         ++leituraOperacaoRef.current;
         execucaoRef.current=null; viagemAtivaRef.current=false; erroSnapshotRef.current=false;
         recarregarSnapshotRef.current=null;
@@ -960,6 +965,81 @@ export default function Mapa() {
         let ultimaEnviada = 0;
         let ultimoDiagnostico: { motivo: MotivoOrientacao; instante: number } | null = null;
         const motor = criarMotorNavegacao();
+        const projecaoDegradada = criarProjecaoGpsDegradado();
+        let posicaoEstimada: LatLng | null = null;
+        let quadroEstimadoId: number | null = null;
+        let validadeEstimada: ReturnType<typeof setTimeout> | undefined;
+        let retomandoMarcador = false;
+
+        function pararQuadrosEstimados() {
+            if (quadroEstimadoId !== null) cancelAnimationFrame(quadroEstimadoId);
+            quadroEstimadoId = null;
+        }
+
+        function limparMarcadorEstimado() {
+            clearTimeout(validadeEstimada);
+            pararQuadrosEstimados();
+            posicaoEstimada = null;
+            retomandoMarcador = false;
+            if (ativo) setMarcadorEstimado(null);
+        }
+
+        function limparEstimativa() {
+            limparMarcadorEstimado();
+            projecaoDegradada.limpar();
+        }
+        limparEstimativaRef.current = limparEstimativa;
+
+        function podeEstimar() {
+            return ativo && appAtivoRef.current && focadaRef.current && viagemAtivaRef.current &&
+                !!execucaoRef.current && !terminalRef.current && escopoAtualRef.current === chaveEscopo;
+        }
+
+        function moverMarcadorEstimado(destino: LatLng | null) {
+            pararQuadrosEstimados();
+            retomandoMarcador = destino === null;
+            let ultimoQuadro = Date.now();
+            const passo = () => {
+                quadroEstimadoId = null;
+                const alvo = destino ?? quadroVisualRef.current?.posicao;
+                if (!podeEstimar() || !posicaoEstimada || !alvo) { limparMarcadorEstimado(); return; }
+                const agora = Date.now();
+                const segundos = Math.min(0.05, Math.max(0, (agora - ultimoQuadro) / 1000));
+                ultimoQuadro = agora;
+                const distancia = distanciaMetros(posicaoEstimada, alvo);
+                const limite = (retomandoMarcador ? 35 : 25) * segundos;
+                if (retomandoMarcador && distancia <= 0.5) { limparMarcadorEstimado(); return; }
+                const proporcao = distancia > 0 ? Math.min(1, limite / distancia) : 1;
+                posicaoEstimada = interpolarPosicaoVisual(posicaoEstimada, alvo, proporcao);
+                setMarcadorEstimado({ ponto: posicaoEstimada, expirado: false });
+                if (retomandoMarcador || proporcao < 1) quadroEstimadoId = requestAnimationFrame(passo);
+            };
+            quadroEstimadoId = requestAnimationFrame(passo);
+        }
+
+        function estimarMarcador(loc: LocationObject, ponto: LatLng, agora: number) {
+            if (!podeEstimar()) return;
+            const medidas = medidasRotaRef.current;
+            const fim = paradasRef.current[0]?.indiceRota ?? -1;
+            const inicio = indiceMinimoRef.current;
+            const rumo = loc.coords.heading;
+            const estimativa = projecaoDegradada.estimar({
+                ponto, instante: loc.timestamp, precisao: loc.coords.accuracy ?? Infinity,
+                velocidade: loc.coords.speed, rumo: rumo !== null && Number.isFinite(rumo) && rumo >= 0 && rumo < 360 ? rumo : null,
+            }, agora, medidas && fim > inicio ? { medidas, inicio, fim } : null);
+            if (!estimativa) return;
+            posicaoEstimada ??= quadroVisualRef.current?.posicao ?? null;
+            if (!posicaoEstimada) return;
+            moverMarcadorEstimado(estimativa);
+            clearTimeout(validadeEstimada);
+            const idade = agora - loc.timestamp;
+            validadeEstimada = setTimeout(() => {
+                pararQuadrosEstimados();
+                if (posicaoEstimada) setMarcadorEstimado({ ponto: posicaoEstimada, expirado: true });
+                validadeEstimada = setTimeout(limparMarcadorEstimado, GPS_VISUAL_EXPIRA_MS - GPS_EXPIRA_MS);
+            }, GPS_EXPIRA_MS - idade);
+        }
+
         const sentidoSolicitado = (sentido as Sentido) || 'ida';
         const publisher = createPositionSender(user?.id || '', () => ({
             userId: usuarioAtualRef.current, viagemId: execucaoRef.current?.viagemId ?? null, online: onlineRef.current,
@@ -992,6 +1072,7 @@ export default function Mapa() {
 
         function reiniciarExecucao() {
             rumoVisual.reset();
+            limparEstimativa();
             erroSnapshotRef.current = false;
             tentativaGpsNativoRef.current = null;
             setAvisoGpsSegundoPlano(null);
@@ -1096,6 +1177,8 @@ export default function Mapa() {
                     return 'rejeitada';
                 }
                 medirNavegacao('amostra', idade, restricao, fonte);
+                if (restricao === 'precisao-baixa' && fonte === 'assinatura' && permissao === 'precisa')
+                    estimarMarcador(loc, visual.ponto, agora);
                 if (fixAtual && agora - fixAtual.instante < GPS_EXPIRA_MS) return 'visual';
                 setQualidadeVisual(visual.limite === 'futura' ? 'horario' :
                     fonte === 'cache' || idade >= GPS_EXPIRA_MS ? 'ultima' : 'imprecisa');
@@ -1131,6 +1214,7 @@ export default function Mapa() {
             setQualidadeVisual(estado === 'degradado' || orientacao?.aproximada ? 'imprecisa' : 'atual');
             const leituraIsolada = fonte === 'leitura-atual' && !ultimaValidadaRef.current;
             ultimaValidadaRef.current = amostra;
+            projecaoDegradada.ancorar(amostra.ponto, amostra.instante);
             registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
             clearTimeout(timerSinal);
@@ -1152,6 +1236,10 @@ export default function Mapa() {
             animarParaNovaPosicao(naTrajetoria ? pontoFiltrado : amostra.ponto,
                 histereseVisualRef.current.avaliar(!!projecao, naTrajetoria) ? projecao : null,
                 movimento.rumo, { ...amostra, velocidade: movimento.velocidade }, leituraIsolada);
+            if (posicaoEstimada && !retomandoMarcador) {
+                clearTimeout(validadeEstimada);
+                moverMarcadorEstimado(null);
+            }
 
             if (medidas && orientacao && parada) {
                 const metros = orientacao.metros;
@@ -1224,6 +1312,7 @@ export default function Mapa() {
             aoReceber: receber,
             aoMudarAquisicao: estado => {
                 setAquisicaoGps(estado);
+                if (estado === 'denied' || estado === 'blocked' || estado === 'services') limparEstimativa();
                 if (estado === 'denied' || estado === 'blocked') {
                     clearTimeout(timerSinal);
                     clearTimeout(timerVisual);
@@ -1238,7 +1327,10 @@ export default function Mapa() {
                     direcoesRef.current?.abort();
                 }
             },
-            aoMudarPermissao: setPermissaoGps,
+            aoMudarPermissao: permissao => {
+                if (permissao !== 'precisa') limparEstimativa();
+                setPermissaoGps(permissao);
+            },
             aoFalharProvedor: fonte => medirNavegacao('amostra', NaN, 'erro', fonte),
             aoMudarVisibilidade: visivel => {
                 appAtivoRef.current = visivel;
@@ -1247,6 +1339,7 @@ export default function Mapa() {
                     tentarGpsNativo();
                     return;
                 }
+                limparEstimativa();
                 movimentoVisual.suspender();
                 clearTimeout(timerSinal);
                 perderSinal();
@@ -1270,6 +1363,8 @@ export default function Mapa() {
             recarregarSnapshotRef.current = null;
             clearTimeout(timerSinal);
             clearTimeout(timerVisual);
+            limparEstimativa();
+            limparEstimativaRef.current = null;
             limparRetentativaPrivada();
             cancelarAnimacaoVisual();
             publisher.cancel();
@@ -1778,7 +1873,8 @@ export default function Mapa() {
         [rota, paradasRestantes, proximaParada]
     );
 
-    const temPosicao = quadroVisual !== null;
+    const estimativaVisivel = viagemAtiva && permissaoGps === 'precisa' ? marcadorEstimado : null;
+    const temPosicao = quadroVisual !== null || estimativaVisivel !== null;
     const temAncoraCamera = ultimoGpsCameraRef.current !== null;
     // Configuração inicial sem coordenadas da turma; o GPS posiciona a câmera.
     // Sem defaultSettings dinâmicas: somente comandos completos após um fix físico.
@@ -1808,13 +1904,15 @@ export default function Mapa() {
         coordenadasRestantesDoTrecho(coordenadasRota, progressoVisual, limiteVisual), 'rota-atual'
     ), [coordenadasRota, progressoVisual, limiteVisual]);
     const navegacaoGeoJSON = useMemo(() => {
-        const posicao = quadroVisual?.posicao;
+        const posicao = estimativaVisivel?.ponto ?? quadroVisual?.posicao;
+        const heading = estimativaVisivel ? null : quadroVisual?.heading;
         const van = posicao ? [{
-            type: 'Feature' as const, properties: { tipo: quadroVisual?.heading == null ? 'van-sem-rumo' : 'van', heading: quadroVisual?.heading ?? 0, incerta: qualidadeVisual !== 'atual' },
+            type: 'Feature' as const, properties: { tipo: heading == null ? 'van-sem-rumo' : 'van', heading: heading ?? 0,
+                incerta: !!estimativaVisivel || qualidadeVisual !== 'atual', ...(estimativaVisivel ? { estimada: true } : {}) },
             geometry: { type: 'Point' as const, coordinates: [posicao.longitude, posicao.latitude] },
         }] : [];
         return { type: 'FeatureCollection' as const, features: [...linhaAtual.features, ...van] };
-    }, [linhaAtual, quadroVisual, qualidadeVisual]);
+    }, [linhaAtual, quadroVisual, qualidadeVisual, estimativaVisivel]);
 
     const erroGps = aquisicaoGps === 'blocked' || aquisicaoGps === 'denied' || aquisicaoGps === 'services'
         ? new NavigationLocationError(aquisicaoGps).message : null;
@@ -1823,6 +1921,8 @@ export default function Mapa() {
     };
     const avisoGps = erroGps || (aquisicaoGps === 'autorizando' ? 'Aguardando autorização de localização.' :
         permissaoGps === 'aproximada' ? 'Localização aproximada. Ative a localização precisa para navegar.' :
+        estimativaVisivel ? (estimativaVisivel.expirado ? 'Mostrando a última posição estimada. Buscando uma leitura atual.'
+            : 'Posição estimada com baixa precisão.') :
         qualidadeVisual === 'ultima' && temPosicao ? 'Mostrando a última posição. Buscando uma leitura atual.' :
         qualidadeVisual === 'horario' && temPosicao ? 'Horário da leitura GPS inconsistente. Buscando uma leitura atual.' :
         orientacaoEstimada ? 'Orientação estimada pelo GPS.' :
