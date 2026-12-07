@@ -4,7 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { auth } from '../config/firebase';
 import { ApiError, ResourceUnavailableError, notifyResourceUnavailable, getApiSession, isApiSessionActive } from '../config/api';
-import { criarMotorNavegacao } from './motorNavegacao';
+import { criarMotorNavegacao, PRECISAO_PUBLICACAO_METROS } from './motorNavegacao';
 import { consultarGps, publicarGps } from './rastreamento';
 
 export const TAREFA_GPS = 'bevans-gps-viagem-v1';
@@ -174,7 +174,7 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
             l.timestamp >= atual.inicio && l.timestamp > ultimoFix && agora - l.timestamp >= -5000 && agora - l.timestamp < 30000);
         if (!loc) return;
         const fix = motor.processar(loc, agora, null);
-        if (typeof fix === 'string' || fix.amostra.precisao > 35 || !vigente()) return;
+        if (typeof fix === 'string' || fix.amostra.precisao > PRECISAO_PUBLICACAO_METROS || !vigente()) return;
         controller = new AbortController(); envio = controller;
         ultimoEnvio = agora; ultimoFix = loc.timestamp;
         const { ponto, precisao, instante, velocidade } = fix.amostra;

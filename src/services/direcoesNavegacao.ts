@@ -8,18 +8,20 @@ export type Manobra = {
     indiceRota: number;
 };
 
+export type OrigemEfetivaDirecoes = LatLng & { precisao: number; heading?: number | null };
 export type Direcoes = {
     coordenadas: Coordenada[];
     manobras: Manobra[];
     indicesWaypoints: number[];
     duracoes: (number | null)[];
+    origemEfetiva?: OrigemEfetivaDirecoes;
 };
 
 export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: boolean };
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'ReplayIndisponivel' | 'Revisao' | 'TrechoLocal';
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -38,6 +40,7 @@ export class ErroDirecoes extends Error {
             SemGps: 'Aguardando uma posição GPS validada pelo servidor.',
             Desativado: 'Roteamento viário indisponível. Continue com os pontos oficiais.',
             ContadorIndisponivel: 'Roteamento temporariamente indisponível.',
+            ReplayIndisponivel: 'Resultado anterior indisponível nesta instância. Atualizando a partir do GPS.',
             TrechoLocal: 'Trecho fora do limite do gateway. Continue com as paradas oficiais.',
             Revisao: 'Roteiro alterado. Atualize os pontos oficiais.',
             OrcamentoGlobal: 'Orçamento compartilhado de rotas temporariamente indisponível. Continue com os pontos oficiais.',
@@ -85,9 +88,9 @@ function novoRequestId() {
 }
 function origemValida(o?: OrigemGateway | null): OrigemGateway | undefined {
     if (!o || !Number.isFinite(o.latitude) || !Number.isFinite(o.longitude) || Math.abs(o.latitude) > 90 || Math.abs(o.longitude) > 180 ||
-        !Number.isFinite(o.accuracy) || o.accuracy < 0 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
+        !Number.isFinite(o.accuracy) || o.accuracy <= 0 || o.accuracy > 55 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
     const rumo = o.heading !== null && Number.isFinite(o.heading) && o.heading >= 0 && o.heading < 360 ? o.heading : null;
-    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 ? o.speed : null;
+    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 && o.speed <= 45 ? o.speed : null;
     return { latitude: o.latitude, longitude: o.longitude, accuracy: o.accuracy, heading: rumo, speed: vel, observadoEm: o.observadoEm };
 }
 type Requisitar = (path: string, options: RequestInit & { timeoutMs?: number; affectsData?: boolean }) => Promise<Response>;
@@ -139,7 +142,7 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     // EmCurso é o bucket do servidor: a espera exata vale (sem piso de 15 s). Demais códigos mantêm o piso.
     const prazo=envelope.estado==='LOCAL'&&envelope.codigo==='EmCurso'?Math.max(espera,servidorMs):Math.max(15000,espera,servidorMs);
     if(envelope.estado==='LOCAL'){
-        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao','TrechoLocal'];
+        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','ReplayIndisponivel','Revisao','TrechoLocal'];
         const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
         reportar(codigo);throw new ErroDirecoes(codigo,prazo);
     }
@@ -147,6 +150,14 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
         if(envelope.estado!=='VIARIA'||envelope.codigo!=='Ok')throw new Error();
         validarRespostaDirecoes(envelope.dados,pedido.fim-pedido.inicio+2);
         const resultado=interpretarGeometria(envelope.dados);
+        const efetiva = envelope.origemEfetiva;
+        if (efetiva != null) {
+            if (!coordenadaValida([efetiva.longitude, efetiva.latitude]) || !Number.isFinite(efetiva.precisao) ||
+                efetiva.precisao < 0 || efetiva.precisao > 55 || (efetiva.heading != null &&
+                    (!Number.isFinite(efetiva.heading) || efetiva.heading < 0 || efetiva.heading >= 360))) throw new Error();
+            resultado.origemEfetiva = { latitude: efetiva.latitude, longitude: efetiva.longitude,
+                precisao: efetiva.precisao, heading: efetiva.heading ?? null };
+        }
         reportar('Ok');return resultado;
     }catch{reportar('RespostaInvalida');throw new ErroDirecoes('RespostaInvalida',30000);}
 }
@@ -216,14 +227,32 @@ function interpretarGeometria(dados: { routes: { geometry: { coordinates: Coorde
 
 export function posicaoPertoDoInicio(coordenadas: Coordenada[], posicao: LatLng, metrosPercorridos: number, raio: number) {
     let distancia = 0;
-    for (let i = 0; i < coordenadas.length - 1 && distancia <= metrosPercorridos * 2 + 30; i++) {
+    const limite = Math.max(0, metrosPercorridos) * 2 + 30;
+    for (let i = 0; i < coordenadas.length - 1 && distancia <= limite; i++) {
         const [lngA, latA] = coordenadas[i], [lngB, latB] = coordenadas[i + 1];
         const inicio = { longitude: lngA, latitude: latA }, fim = { longitude: lngB, latitude: latB };
-        const projecao = projetarNoSegmento(posicao, inicio, fim);
+        const comprimento = distanciaMetros(inicio, fim);
+        // A primeira aresta também pode ser quilométrica. Limitar o ponto
+        // projetável ao prefixo fisicamente alcançável, não só seu índice.
+        const t = comprimento > 0 ? Math.min(1, Math.max(0, (limite - distancia) / comprimento)) : 1;
+        const fimAlcancavel = { latitude: inicio.latitude + (fim.latitude - inicio.latitude) * t,
+            longitude: inicio.longitude + (fim.longitude - inicio.longitude) * t };
+        const projecao = projetarNoSegmento(posicao, inicio, fimAlcancavel);
         if (projecao.distancia <= raio) return true;
-        distancia += distanciaMetros(inicio, fim);
+        distancia += comprimento;
     }
     return false;
+}
+
+/** Compatibilidade de fallback/cache com o pedido e o prefixo alcançável. */
+export function origemEfetivaCompativel(coordenadas: Coordenada[], efetiva: OrigemEfetivaDirecoes | undefined,
+    solicitada: { ponto: LatLng; precisao: number }, atual: { ponto: LatLng; precisao: number }) {
+    if (!efetiva) return true; // backend anterior: manter guardas existentes e watchdog
+    const divergencia = distanciaMetros(efetiva, solicitada.ponto);
+    const tolerancia = Math.max(20, Math.min(55, solicitada.precisao + efetiva.precisao));
+    if (divergencia <= tolerancia) return true;
+    const deslocamento = distanciaMetros(solicitada.ponto, atual.ponto);
+    return posicaoPertoDoInicio(coordenadas, atual.ponto, deslocamento, Math.max(14, Math.min(32, atual.precisao)));
 }
 
 export function estimarSegundosRestantes(duracoes: (number | null)[], limites: number[], acumuladas: number[], metros: number) {

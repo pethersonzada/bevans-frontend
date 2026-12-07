@@ -6,14 +6,14 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, agoraInicial = 100000 } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     const quadrosPendentes = new Map();
     let proximoQuadro = 0;
     let dimensoes = { width: 390, height: 844 };
     let margens = { top: 0, bottom: 0, left: 0, right: 0 };
     const camera = { setCamera: options => cameras.push(options), fitBounds: (...args) => cameras.push({fitBounds:args}) };
-    let cursor = 0, effects = [], location, now = 100000, network, poll, focusTask, focusCleanup, appStateListener;
+    let cursor = 0, effects = [], location, now = agoraInicial, network, poll, focusTask, focusCleanup, appStateListener;
     let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
     const diagnosticosGps = [], enviosGps = [], watchers = [], mutacoesOperacionais = [];
     let ultimoPonto = { latitude: -8.6, longitude: -35.6 }, inscricoesGps = 0, remocoesGps = 0;
