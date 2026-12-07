@@ -230,6 +230,34 @@ export function criarMotorNavegacao() {
     let candidatoAnterior: Referencia | null = null;
     let ultimoRumoMedido: number | null = null;
     let inicioDesvio: { tipo: Desvio; instante: number; evidenteDesde: number | null } | null = null;
+    let lenta: { primeira: AmostraValidada; ultima: AmostraValidada; pior: number; metrosSensor: number; leituras: number } | null = null;
+
+    function movimentoLento(amostra: AmostraValidada) {
+        if (amostra.precisao > PRECISAO_ORIENTACAO_METROS || amostra.velocidade === null ||
+            amostra.velocidade < 1.2 || amostra.velocidade >= 1.7 || amostra.rumoSensor === null) {
+            lenta = null; return null;
+        }
+        if (lenta && (amostra.instante - lenta.ultima.instante >= GPS_EXPIRA_MS ||
+            amostra.instante - lenta.primeira.instante > 45000 ||
+            diferencaAngular(amostra.rumoSensor, lenta.ultima.rumoSensor!) > 35)) lenta = null;
+        if (!lenta) {
+            lenta = { primeira: amostra, ultima: amostra, pior: amostra.precisao, metrosSensor: 0, leituras: 1 };
+            return null;
+        }
+        lenta.metrosSensor += amostra.velocidade * (amostra.instante - lenta.ultima.instante) / 1000;
+        lenta.ultima = amostra;
+        lenta.pior = Math.max(lenta.pior, amostra.precisao);
+        lenta.leituras++;
+        const metros = distanciaMetros(lenta.primeira.ponto, amostra.ponto);
+        const rumo = rumoEntre(lenta.primeira.ponto, amostra.ponto);
+        // Não confiar em velocidade isolada ou oscilação: exigir deslocamento
+        // líquido sustentado e rumo coerente antes de admitir continuidade.
+        return lenta.leituras >= 8 && amostra.instante - lenta.primeira.instante >= 20000 &&
+            metros >= Math.max(25, lenta.pior * 0.8) &&
+            metros >= lenta.metrosSensor * 0.65 && metros <= lenta.metrosSensor * 1.5 &&
+            diferencaAngular(rumo, amostra.rumoSensor) <= 35 &&
+            diferencaAngular(rumo, lenta.primeira.rumoSensor!) <= 35 ? rumo : null;
+    }
 
     function perderSinal() {
         anterior = null;
@@ -241,6 +269,7 @@ export function criarMotorNavegacao() {
         candidatoAnterior = null;
         ultimoRumoMedido = null;
         inicioDesvio = null;
+        lenta = null;
     }
 
     return {
@@ -327,7 +356,8 @@ export function criarMotorNavegacao() {
                 };
             } else if (distanciaFiltrada > jitter) filtrado = amostra.ponto;
             anterior = amostra;
-            const movimento = { rumo: rumoMedido, velocidade, emMovimento };
+            const rumoLento = movimentoLento(amostra);
+            const movimento = { rumo: rumoMedido ?? rumoLento, velocidade, emMovimento: emMovimento || rumoLento !== null };
             const recente = progresso && amostra.instante - progresso.instante <= PRAZO_CONTINUIDADE_MS ? progresso : null;
             const analise = rota ? analisarRota(rota, amostra, movimento, recente) : null;
             let estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
@@ -339,7 +369,7 @@ export function criarMotorNavegacao() {
                     (amostra.instante - candidatoAnterior.instante) / 1000 + amostra.precisao);
             let orientacao: Orientacao | null = null;
             let projecao: Projecao | null = null;
-            if (candidato && (analise?.exato || (compativel && (emMovimento || recente)))) {
+            if (candidato && (analise?.exato || (compativel && (movimento.emMovimento || recente)))) {
                 const metros = Math.max(recente?.metros ?? 0, candidato.metros);
                 progresso = { metros, instante: amostra.instante };
                 orientacao = { metros, aproximada: !analise?.exato };
@@ -379,7 +409,7 @@ export function criarMotorNavegacao() {
             const graveConfirmado = graveDesde !== null && amostra.instante - graveDesde >= 1300;
             const persistencia = movimento.emMovimento ? 2000 : 2100;
             const desvio = graveConfirmado || (evidenciasDesde !== null && amostra.instante - evidenciasDesde >= persistencia) ? indicio : null;
-            return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico },
+            return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico ?? rumoLento },
                 projecao, estado, desvio, desvioEvidente: !!desvio && graveConfirmado, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
                 distanciaLateral: analise?.distancia ?? null, anguloComVia: analise?.angulo ?? null };
         },
@@ -527,11 +557,13 @@ export function criarRecuperacaoOrientacao() {
     let primeira: AmostraValidada | null = null;
     let ultima: AmostraValidada | null = null;
     let leituras = 0;
+    let piorPrecisao = 0;
     let elegivel = false;
     let ultimoEnvio: { ponto: LatLng; instante: number } | null = null;
     function interromper() {
         primeira = ultima = null;
         leituras = 0;
+        piorPrecisao = 0;
         elegivel = false;
     }
     return {
@@ -543,7 +575,7 @@ export function criarRecuperacaoOrientacao() {
         },
         avaliar(amostra: AmostraValidada, movimento: Movimento, semOrientacao: boolean, agora: number) {
             const velocidade = amostra.velocidade ?? movimento.velocidade ?? 0;
-            if (!semOrientacao || amostra.precisao <= 0 || amostra.precisao > 35 ||
+            if (!semOrientacao || amostra.precisao <= 0 || amostra.precisao > PRECISAO_ORIENTACAO_METROS ||
                 agora - amostra.instante >= GPS_EXPIRA_MS || amostra.instante > agora + 1000 ||
                 velocidade < 1) {
                 interromper();
@@ -554,10 +586,167 @@ export function criarRecuperacaoOrientacao() {
             primeira ??= amostra;
             ultima = amostra;
             leituras++;
-            elegivel = leituras >= 4 && amostra.instante - primeira.instante >= 8000 &&
-                distanciaMetros(primeira.ponto, amostra.ponto) >= Math.max(10, primeira.precisao, amostra.precisao);
+            piorPrecisao = Math.max(piorPrecisao, amostra.precisao);
+            // GPS moderado não deve condenar a recuperação indefinidamente. Exija
+            // evidência mais longa e deslocamento superior ao dobro da incerteza,
+            // sem ampliar precisão de encaixe, embarque ou publicação de GPS.
+            const moderado = piorPrecisao > 35;
+            elegivel = leituras >= (moderado ? 8 : 4) &&
+                amostra.instante - primeira.instante >= (moderado ? 20000 : 8000) &&
+                distanciaMetros(primeira.ponto, amostra.ponto) >= (moderado ? 2 * piorPrecisao : Math.max(10, piorPrecisao));
             return elegivel && (!ultimoEnvio || (agora - ultimoEnvio.instante >= 20000 &&
                 distanciaMetros(ultimoEnvio.ponto, amostra.ponto) >= 12));
+        },
+    };
+}
+
+
+/**
+ * Watchdog de disponibilidade, independente do detector de desvio. Autoriza
+ * somente uma tentativa de Directions; não promove a confiança de orientação,
+ * encaixe visual, chegada ou publicação. Mantém o intervalo entre envios
+ * mesmo quando uma geometria candidata é recebida.
+ */
+export function criarWatchdogOrientacao() {
+    const convencional = criarRecuperacaoOrientacao();
+    let primeira: AmostraValidada | null = null;
+    let ultima: AmostraValidada | null = null;
+    let piorPrecisao = 0;
+    let distanciaSensor = 0;
+    let leituras = 0;
+    let elegivel = false;
+    let ultimoEnvio: AmostraValidada | null = null;
+    let enviadoEm = -Infinity;
+
+    function interromper() {
+        convencional.interromper();
+        limparEvidenciaModerada();
+    }
+    function limparEvidenciaModerada() {
+        primeira = ultima = null;
+        piorPrecisao = distanciaSensor = leituras = 0;
+        elegivel = false;
+    }
+    return {
+        interromper,
+        reiniciar() {
+            convencional.reiniciar();
+            limparEvidenciaModerada();
+            ultimoEnvio = null;
+            enviadoEm = -Infinity;
+        },
+        ativa() { return elegivel || convencional.ativa(); },
+        registrarEnvio(amostra: AmostraValidada, agora: number) {
+            convencional.registrarEnvio(amostra, agora);
+            ultimoEnvio = amostra;
+            enviadoEm = agora;
+        },
+        avaliar(amostra: AmostraValidada, movimento: Movimento, semOrientacao: boolean, agora: number) {
+            const base = convencional.avaliar(amostra, movimento, semOrientacao, agora);
+            if (!semOrientacao || amostra.precisao <= 35 || amostra.precisao > PRECISAO_DIRECOES_METROS ||
+                agora - amostra.instante >= GPS_EXPIRA_MS || amostra.instante > agora + 1000 ||
+                amostra.velocidade === null || amostra.velocidade < 1.2 || amostra.velocidade > VELOCIDADE_FISICA_MAXIMA ||
+                amostra.rumoSensor === null) {
+                limparEvidenciaModerada();
+                return base;
+            }
+            if (ultima && amostra.instante <= ultima.instante) return false;
+            if (ultima && (amostra.instante - ultima.instante >= GPS_EXPIRA_MS ||
+                diferencaAngular(amostra.rumoSensor, ultima.rumoSensor!) > 45)) limparEvidenciaModerada();
+            if (ultima) distanciaSensor += amostra.velocidade * (amostra.instante - ultima.instante) / 1000;
+            primeira ??= amostra;
+            ultima = amostra;
+            piorPrecisao = Math.max(piorPrecisao, amostra.precisao);
+            leituras++;
+            const tempo = amostra.instante - primeira.instante;
+            const deslocamento = distanciaMetros(primeira.ponto, amostra.ponto);
+            // GPS moderado pode ser insuficiente para dizer em qual rua se está.
+            // Para autorizar uma consulta (não uma manobra), exigir deslocamento
+            // consistente com velocidade e rumo reportados por 30 s no trânsito
+            // lento, ou deslocamento de duas incertezas em pelo menos 20 s.
+            const coerente = distanciaSensor > 0 &&
+                deslocamento >= distanciaSensor * 0.65 && deslocamento <= distanciaSensor * 1.5 &&
+                diferencaAngular(rumoEntre(primeira.ponto, amostra.ponto), amostra.rumoSensor) <= 35 &&
+                diferencaAngular(primeira.rumoSensor!, amostra.rumoSensor) <= 35;
+            elegivel = leituras >= 8 && coerente &&
+                ((tempo >= 20000 && deslocamento >= 2 * piorPrecisao) ||
+                 (tempo >= 30000 && deslocamento >= Math.max(25, piorPrecisao * 0.8)));
+            const intervalo = !ultimoEnvio || (agora - enviadoEm >= 30000 &&
+                distanciaMetros(ultimoEnvio.ponto, amostra.ponto) >= Math.max(12, piorPrecisao * 0.5));
+            return base || (elegivel && intervalo);
+        },
+    };
+}
+
+/** Confirmação de uma geometria candidata por dois fixes distintos com orientação. */
+export function criarConfirmacaoGeometria() {
+    let candidataEm: number | null = null;
+    let ultimoFix = -Infinity;
+    let orientados = 0;
+    return {
+        reiniciar() { candidataEm = null; ultimoFix = -Infinity; orientados = 0; },
+        receber(agora: number) { candidataEm = agora; ultimoFix = -Infinity; orientados = 0; },
+        // Breve janela para o motor obter continuidade na geometria nova.
+        // O prazo é finito, mesmo se nunca houver orientação.
+        aguardando(agora: number) { return candidataEm !== null && agora - candidataEm < 3000; },
+        avaliar(instante: number, orientacao: boolean, agora: number): number | null {
+            if (candidataEm === null || instante < candidataEm || instante <= ultimoFix ||
+                agora - instante >= GPS_EXPIRA_MS || instante > agora + 1000) return null;
+            if (instante - ultimoFix >= GPS_EXPIRA_MS) orientados = 0;
+            ultimoFix = instante;
+            orientados = orientacao ? orientados + 1 : 0;
+            if (orientados < 2) return null;
+            const demora = Math.max(0, agora - candidataEm);
+            candidataEm = null;
+            return demora;
+        },
+    };
+}
+
+/** Episódio de saúde operacional, independente de HTTP, geometria e desvio.
+ * Tempo de perda e tentativas sobrevivem a candidatos rejeitados, perda de
+ * sinal e mudança de visibilidade. Reiniciar somente ao trocar escopo oficial.
+ */
+export function criarEpisodioOrientacao() {
+    let desde: number | null = null;
+    let ultimoFix = -Infinity;
+    let orientados = 0;
+    let tentativas = 0;
+    let primeiraTentativa: number | null = null;
+    let estado: 'observando' | 'pendente' | 'consultando' | 'candidata' | 'degradado' | 'orientado' = 'observando';
+    function reiniciar() {
+        desde = primeiraTentativa = null; ultimoFix = -Infinity; orientados = tentativas = 0; estado = 'observando';
+    }
+    function perder(agora: number) {
+        desde ??= agora;
+        orientados = 0;
+        if (estado !== 'consultando' && estado !== 'candidata') estado = 'pendente';
+    }
+    return {
+        reiniciar,
+        perder,
+        degradar(agora: number) { perder(agora); estado = 'degradado'; },
+        enviada(agora: number) {
+            desde ??= agora;
+            primeiraTentativa ??= agora;
+            tentativas++; orientados = 0; estado = 'consultando';
+        },
+        candidata(agora: number) { desde ??= agora; orientados = 0; estado = 'candidata'; },
+        falhou() { if (desde !== null) estado = 'degradado'; },
+        atual(agora: number) { return { estado, perdaMs: desde === null ? 0 : Math.max(0, agora - desde), tentativas }; },
+        avaliar(instante: number, orientado: boolean, agora: number) {
+            if (instante <= ultimoFix || agora - instante >= GPS_EXPIRA_MS || instante > agora + 1000) return null;
+            if (instante - ultimoFix >= GPS_EXPIRA_MS) orientados = 0;
+            ultimoFix = instante;
+            if (!orientado) { perder(agora); return null; }
+            // Orientação já recuperada na geometria anterior também pode encerrar
+            // um episódio; HTTP/candidato sem fixes nunca encerra.
+            if (desde === null) { estado = 'orientado'; return null; }
+            if (++orientados < 2) return null;
+            const resultado = { perdaMs: Math.max(0, agora - desde), tentativas,
+                primeiraTentativaMs: primeiraTentativa === null ? null : Math.max(0, primeiraTentativa - desde) };
+            desde = primeiraTentativa = null; orientados = tentativas = 0; estado = 'orientado';
+            return resultado;
         },
     };
 }
