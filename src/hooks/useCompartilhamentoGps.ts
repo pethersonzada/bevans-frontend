@@ -5,19 +5,21 @@ import { AppState } from 'react-native';
 import { errorMessage, apiAccountUid } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { criarMotorNavegacao } from '../services/motorNavegacao';
-import { publicarGps } from '../services/rastreamento';
+import { publicarGps, consultarGps } from '../services/rastreamento';
 import { createPositionSender } from '../services/telemetria';
 import { iniciarPublicacaoNativa, publicacaoNativaVigente } from '../services/navigationLocation';
 
-export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean, informar: (mensagem: string) => void) {
+export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean, informar: (mensagem: string) => void, onTerminal?:()=>void) {
     const conta = useAuth().user?.id;
     const contaAtual = useRef(conta);
     contaAtual.current = conta;
+    const callbackTerminal=useRef(onTerminal);callbackTerminal.current=onTerminal;
 
     useEffect(() => {
         if (!ativo || !conta) return;
         let montado = true;
         let terminal = false;
+        let verificacao:AbortController|undefined;
         let online = false;
         let emPrimeiroPlano = AppState.currentState === 'active' || AppState.currentState == null;
         let sessao = 0;
@@ -92,11 +94,16 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
                     void sender.send({ ...ponto, precisao, observadoEm: new Date(instante).toISOString(),
                         velocidade: velocidade ?? undefined }).then(enviado => {
                         if (vigente() && enviado) informar(avisoNativo);
-                    }).catch(e => {
+                    }).catch(async e => {
                         if (!vigente()) return;
                         if(tipo==='VIAGEM' && (e as {status?:number})?.status===404) {
                             terminal=true; pausar();
                             const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id,uid)).catch(()=>{});
+                            const controller=new AbortController();verificacao=controller;
+                            try{await consultarGps(tipo,id,controller.signal);}catch(probe){
+                                if(montado && contaAtual.current===conta && !controller.signal.aborted && (probe as {status?:number})?.status===404) callbackTerminal.current?.();
+                            }
+                            if(!montado || contaAtual.current!==conta || controller.signal.aborted)return;
                         }
                         informar(errorMessage(e));
                     });
@@ -133,6 +140,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         });
         return () => {
             montado = false;
+            verificacao?.abort();
             pausar();
             rede();
             app.remove();

@@ -56,3 +56,11 @@ test('evento terminal nativo não atravessa identidade Firebase ou recurso obser
     api.notifyResourceUnavailable(auth.currentUser,e);assert.equal(b,0);
     api.notifyResourceUnavailable(auth.currentUser,new api.ResourceUnavailableError('viagem','8'));assert.equal(b,1);offA();offB();
 });
+
+test('404 de registro isolado não invalida a viagem se as consultas autorizadas responderem',async()=>{
+    const {api}=apiHarness(async()=>Response.json({status:'ATIVA',viagemId:42}));
+    const service=load('src/services/operacoes.ts',{'../config/api':api,'./catalogo':{recursoId:Number}});
+    const e=new api.ApiError('passageiro ausente','http',404);
+    assert.equal(await service.confirmarIndisponibilidadeOperacao(e,'VIAGEM','42',true,undefined,'7'),e);
+    assert.equal(await service.confirmarIndisponibilidadeOperacao(e,'EXCURSAO','42',true),e);
+});

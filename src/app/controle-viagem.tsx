@@ -7,6 +7,7 @@ import { ScrollView, Text, Pressable, View, TextInput, StyleSheet } from 'react-
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
+import { apiAccountUid } from '../config/api';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { consultarOperacao, alterarEstadoOperacional, confirmarIndisponibilidadeOperacao, mensagemErroOperacao, rotulosEstado, type RegistroOperacional, type EstadoOperacional } from '../services/operacoes';
 import { AsyncState } from '../components/AsyncState';
@@ -35,7 +36,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
         terminalRef.current=true;
         escritaRef.current?.abort();
         setIndisponivel(true);
-        if(motorista) void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id)).catch(()=>{});
+        if(motorista) {const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa(tipo,id,uid)).catch(()=>{});}
         router.replace('/(tabs)/home');
     };
     const { data, error, reload } = useRemoteResource(indisponivel?false:`operacao:${tipo}:${id}:${motorista}`, async signal => {

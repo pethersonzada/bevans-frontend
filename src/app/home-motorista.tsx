@@ -24,7 +24,7 @@ import { AppModal as Modal } from '../components/AppModal';
 import { AsyncState } from '../components/AsyncState';
 import { HeaderMotorista } from '../components/motorista/HeaderMotorista';
 import { PainelTurmaSelecionada } from '../components/motorista/PainelTurmaSelecionada';
-import { errorMessage } from '../config/api';
+import { errorMessage, apiAccountUid } from '../config/api';
 import { useAppAlert } from '../contexts/AppAlertContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useHomeRefresh } from '../hooks/useHomeRefresh';
@@ -125,6 +125,7 @@ export default function HomeMotorista() {
     const [estadoViagem, setEstadoViagem] =
         useState<EstadoViagem | null>(null);
 
+    const viagemConfirmadaRef=useRef<{turmaId:number;viagemId:number}|null>(null);
     const [erroViagem, setErroViagem] =
         useState<string | null>(null);
 
@@ -205,6 +206,7 @@ export default function HomeMotorista() {
 
         setPassageiros([]);
         setAlunosPendentes([]);
+        viagemConfirmadaRef.current=null;
         setEstadoViagem(null);
         setErroViagem(null);
         setErroPassageiros(null);
@@ -220,6 +222,8 @@ export default function HomeMotorista() {
         owner.terminais.add(id); ++listaRequest.current;
         setTurmas(lista=>lista.filter(t=>t.id!==id));
         if(turmaSelecionadaRef.current?.id===id){
+            const execucao=viagemConfirmadaRef.current;
+            if(execucao?.turmaId===id){const uid=apiAccountUid?.();void import('../services/navigationLocation').then(m=>m.pararPublicacaoNativa('VIAGEM',String(execucao.viagemId),uid)).catch(()=>{});}
             turmaSelecionadaRef.current=null;setTurmaSelecionada(null);limparSelecao();
             void AsyncStorage.removeItem(`@bevans:turma_selecionada:${owner.id}`).catch(()=>{});
             if(owner.id) void buscarTurmas(owner.id);
@@ -237,6 +241,8 @@ export default function HomeMotorista() {
         try {
             const resposta = await fetchTurmasMotorista(motoristaId);
             if(!vigente()) return false;
+            const anterior=turmaSelecionadaRef.current?.id;
+            if(anterior && !resposta.some(t=>t.id===anterior)) {invalidarTurma(anterior,owner);return false;}
             const data=resposta.filter(t=>!owner.terminais.has(t.id));
 
             setTurmas(data);
@@ -378,6 +384,7 @@ export default function HomeMotorista() {
 
             if (!atual()) return false;
 
+            viagemConfirmadaRef.current=data.status==='ATIVA'&&data.viagemId?{turmaId,viagemId:data.viagemId}:null;
             setEstadoViagem(data);
             setErroViagem(null);
 

@@ -17,17 +17,18 @@ export function RastreamentoViagem({tipo,id,motorista,onFinalizada,onIndisponive
     const [indisponivel,setIndisponivel]=useState(false);
     const interacao=useRef(0);
     const terminal=useRef(false);
+    const callbackTerminal=useRef(onIndisponivel);callbackTerminal.current=onIndisponivel;
     function invalidar(){
         if(terminal.current)return;
         terminal.current=true;interacao.current++;
         setIndisponivel(true);setCompartilhar(false);
         if(motorista)void pararPublicacaoNativa(tipo,id,apiAccountUid?.()).catch(()=>{});
-        onIndisponivel?.();
+        callbackTerminal.current?.();
     }
     useEffect(()=>{
         terminal.current=false;
         return onResourceUnavailable?.(e=>{if(tipo==='VIAGEM' && e.resource==='viagem' && e.resourceId===id)invalidar();});
-    },[tipo,id,motorista,onIndisponivel]);
+    },[tipo,id,motorista]);
     useEffect(()=>{
         if(!motorista||somenteEstado)return;
         let montado=true;const versao=interacao.current;
@@ -39,7 +40,7 @@ export function RastreamentoViagem({tipo,id,motorista,onFinalizada,onIndisponive
         onTerminal:invalidar,
     });
     useEffect(()=>{if(!focused||somenteEstado)return;const timer=setInterval(()=>setAgora(Date.now()),1000);return()=>clearInterval(timer);},[focused,somenteEstado]);
-    useCompartilhamentoGps(tipo, id, focused && !somenteEstado && motorista && compartilhar && !finalizada && !indisponivel, setErro);
+    useCompartilhamentoGps(tipo, id, focused && !somenteEstado && motorista && compartilhar && !finalizada && !indisponivel, setErro,invalidar);
     // O controle do motorista observa somente o encerramento oficial.
     // O mapa de navegação continua responsável pelo envio da localização.
     if(somenteEstado)return null;
