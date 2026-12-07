@@ -192,7 +192,7 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
 
 function medirRumo(trilha, quadros) {
     let base = 0, ultimoSemRumo = -1, maxRumo = 0, maxRumoReta = 0, maxRumoDiagnostico = 0;
-    let inversoesLentas = 0, janelasRumo = 0;
+    let inversoesLentas = 0, janelasRumo = 0, maxRumoParado = null, janelasRumoParado = 0;
     for (let i = 0; i < quadros.length; i++) {
         const atual = quadros[i], anterior = quadros[i - 1];
         if (atual.rumo == null) {
@@ -215,13 +215,17 @@ function medirRumo(trilha, quadros) {
         const taxa = graus(rumoAnterior, atual.rumo) * 1000 / JANELA_RUMO_MS;
         maxRumo = Math.max(maxRumo, taxa);
         janelasRumo++;
+        if (trilha.parada && alvo >= trilha.parada[0] && atual.tempo < trilha.parada[1]) {
+            maxRumoParado = Math.max(maxRumoParado ?? 0, taxa);
+            janelasRumoParado++;
+        }
         const inicioReta = trilha.fisicaEm(Math.max(0, alvo - 500));
         const fimReta = trilha.fisicaEm(Math.min(trilha.duracaoMs, atual.tempo + 500));
         if (inicioReta.velocidade >= 2 && fimReta.velocidade >= 2 && graus(inicioReta.rumo, fimReta.rumo) < 1) {
             maxRumoReta = Math.max(maxRumoReta, taxa);
         }
     }
-    return { maxRumo, maxRumoReta, maxRumoDiagnostico, inversoesLentas, janelasRumo };
+    return { maxRumo, maxRumoReta, maxRumoDiagnostico, maxRumoParado, inversoesLentas, janelasRumo, janelasRumoParado };
 }
 
 function medirMovimento(trilha, quadros, recebidas = [], fixes = recebidas) {
@@ -379,7 +383,7 @@ function estatistica(valores) {
 function resumirBancada(resultados) {
     const metricas = ['erroPosicaoM', 'maiorExcesso', 'excessoSigma', 'buracosNormaisPorFix', 'buracosPerdaPorFix', 'congelamentoMs',
         'congelamentoNormalMs', 'saltoNaRetomadaM', 'avancoComAvisoTunelM',
-        'maxRumo', 'maxRumoReta', 'maxRumoDiagnostico', 'confirmacaoMs', 'pedidoMs', 'avisoMs', 'chamadasEvento',
+        'maxRumo', 'maxRumoReta', 'maxRumoDiagnostico', 'maxRumoParado', 'confirmacaoMs', 'pedidoMs', 'avisoMs', 'chamadasEvento',
         'maxErroSalto', 'erroNovaRotaM', 'teleportes', 'alcances', 'derivaParado', 'inversoesLentas',
         'tempoNormalParadoMs', 'tempoPerdaParadoMs', 'avisoTunelMs'];
     const grupos = new Map();
