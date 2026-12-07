@@ -14,7 +14,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     const camera = { setCamera: options => cameras.push(options), fitBounds: (...args) => cameras.push({fitBounds:args}) };
     let cursor = 0, effects = [], location, now = 100000, network, poll, focusTask, focusCleanup, appStateListener;
     let estadoApp = 'active', pedidosGps = 0, leiturasAtuais = 0;
-    const diagnosticosGps = [], enviosGps = [], watchers = [];
+    const diagnosticosGps = [], enviosGps = [], watchers = [], mutacoesOperacionais = [];
     let ultimoPonto = { latitude: -8.6, longitude: -35.6 }, inscricoesGps = 0, remocoesGps = 0;
     let painelStatus = 200, confirmacaoStatus = 200, statusViagemId = viagemId, statusTurma = 200;
     const timers = new Map(); let nextTimer = 0;
@@ -58,6 +58,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             enviosGps.push(JSON.parse(options.body));
             return Response.json({ estado: gpsApiStatus === 200 ? 'ATUALIZADA' : 'INDISPONIVEL' }, { status: gpsApiStatus ?? 200 });
         }
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method)) mutacoesOperacionais.push(options.method);
         if (url.endsWith('/rotas-publicas/minhas')) return Response.json([{id:999,turmaId:7}]);
         if (url.endsWith('/turmas/motorista/driver')) return Response.json([{ id: 7, origemLatitude: 0, origemLongitude: 0, destinoLatitude: 0, destinoLongitude: 0 }]);
         if (url.endsWith('/rota/status-atual?turmaId=7')) return statusTurma === 200 ? Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos }) : Response.json({erro:'Recurso indisponível.'},{status:statusTurma});
@@ -223,7 +224,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     return { storage, requests, direcoes, alerts, paths, official, oficiais, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
         rotacionar: (width, height, insets = {}) => { dimensoes = { width, height }; margens = { top: 0, bottom: 0, left: 0, right: 0, ...insets }; return render(); },
         appState: value => { estadoApp = value; appStateListener(value); },
-        gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps }),
+        gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps, mutacoesOperacionais }),
         frame: ms => { now += ms; const fn = raf; raf = null; fn?.(); },
         refresh: async () => { await poll(new AbortController().signal); await flush(); },
         setEstado: (alunoId, estado) => { const r = official.registros.find(r => r.alunoId === alunoId); r.estado = estado; r.versao++; },
