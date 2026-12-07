@@ -12,9 +12,9 @@ function via(coords){
         {geometry:{coordinates:[b,b]},maneuver:{location:b,instruction:'Chegue à parada',type:'arrive'}}
     ]}))}],waypoints:coords.map(location=>({location}))};
 }
-function dados(){
-    const d=fixture('PORTA_A_PORTA','IDA');
-    [ponto(0,0),ponto(2000,0),ponto(3000,0)].forEach((p,i)=>Object.assign(d[i],p));
+function dados(privada){
+    const d=fixture(privada?'PORTA_A_PORTA':'FIXA','IDA');
+    d.forEach((p,i)=>Object.assign(p,ponto(i===0?0:1000+i*1000,0)));
     return d;
 }
 test('episódio sobrevive a respostas e GPS indisponível, só encerra com dois fixes orientados',()=>{
@@ -32,7 +32,7 @@ test('episódio sobrevive a respostas e GPS indisponível, só encerra com dois 
 for(const [a,kmh,lateral,privada] of [[45,18,40,true],[55,18,45,true],[45,5,40,true],[45,18,40,false]]){
     test('fluxo GPS → gateway → geometria → manobra/ETA/distância: '+[a,kmh,lateral,privada].join('/'),async()=>{
         const pedidos=[];
-        const h=harness({dados:dados(),primeiraAmostra:false,statusCampos:{modalidade:privada?'PRIVADA':'PUBLICA'},
+        const h=harness({dados:dados(privada),primeiraAmostra:false,statusCampos:privada?{modalidade:'PRIVADA'}:{modalidade:'PUBLICA',rotaPublicaId:999},
             mapboxHandler:(coordenadas,n,_url,pedido)=>{
                 pedidos.push({n,pedido,tempo:h.tempo()});
                 // Primeira rota é válida, primeira recuperação ainda incompatível.
@@ -59,7 +59,7 @@ for(const [a,kmh,lateral,privada] of [[45,18,40,true],[55,18,45,true],[45,5,40,t
                 }
             }
             assert.ok(primeiro!==null,'sem primeira tentativa');
-            assert.ok(restaurado!==null,'sem restauração efetiva');
+            assert.ok(restaurado!==null,'sem restauração efetiva: '+JSON.stringify({primeiro,consultas:h.direcoes.length,confianca:h.gps().diagnosticosGps.filter(x=>x[0]==='confianca').slice(-5),bloqueios:h.gps().diagnosticosGps.filter(x=>x[0]==='directions-bloqueio').slice(-5)}));
             assert.ok(restaurado<=120000);
             assert.ok(telemetria[4].temDistancia&&telemetria[4].temEta&&telemetria[4].temManobra);
             assert.equal(telemetria[4].tentativasEpisodio,2);
@@ -71,3 +71,17 @@ for(const [a,kmh,lateral,privada] of [[45,18,40,true],[55,18,45,true],[45,5,40,t
         }finally{h.unmount();}
     });
 }
+
+test('orientação lenta exige movimento líquido e não promove jitter de semáforo',()=>{
+    for(const parado of [false,true]){
+        const m=motor.criarMotorNavegacao();
+        const rota={medidas:geo.medirRota([c(0,0),c(1000,0)]),inicio:0,fim:1};
+        let orientados=0;
+        for(let i=0;i<=40;i++){
+            const agora=100000+i*1000;
+            const r=m.processar({timestamp:agora,coords:{...ponto(parado?i%2:1.39*i,0),accuracy:45,speed:1.39,heading:90}},agora,rota);
+            if(typeof r!=='string'&&r.orientacao)orientados++;
+        }
+        if(parado)assert.equal(orientados,0);else assert.ok(orientados>=5);
+    }
+});

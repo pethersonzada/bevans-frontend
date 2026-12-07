@@ -1688,7 +1688,7 @@ export default function Mapa() {
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
         const causa = motivoPendenteRef.current === 'parada-confirmada' ? 'parada-confirmada' :
-            retentativa?.motivo ?? (motivoPendenteRef.current === 'resposta-obsoleta' ? 'resposta-obsoleta' :
+            (motivoPendenteRef.current === 'reconexao' && retentativa?.motivo === 'inicial' ? 'reconexao' : retentativa?.motivo) ?? (motivoPendenteRef.current === 'resposta-obsoleta' ? 'resposta-obsoleta' :
                 motivo ?? motivoPendenteRef.current ?? 'inicial');
         const evento = execucaoRef.current.privadaConfirmada && (causa === 'fora' || causa === 'contramao')
             ? eventoRecalculoRef.current : undefined;

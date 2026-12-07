@@ -230,6 +230,34 @@ export function criarMotorNavegacao() {
     let candidatoAnterior: Referencia | null = null;
     let ultimoRumoMedido: number | null = null;
     let inicioDesvio: { tipo: Desvio; instante: number; evidenteDesde: number | null } | null = null;
+    let lenta: { primeira: AmostraValidada; ultima: AmostraValidada; pior: number; metrosSensor: number; leituras: number } | null = null;
+
+    function movimentoLento(amostra: AmostraValidada) {
+        if (amostra.precisao > PRECISAO_ORIENTACAO_METROS || amostra.velocidade === null ||
+            amostra.velocidade < 1.2 || amostra.velocidade >= 1.7 || amostra.rumoSensor === null) {
+            lenta = null; return null;
+        }
+        if (lenta && (amostra.instante - lenta.ultima.instante >= GPS_EXPIRA_MS ||
+            amostra.instante - lenta.primeira.instante > 45000 ||
+            diferencaAngular(amostra.rumoSensor, lenta.ultima.rumoSensor!) > 35)) lenta = null;
+        if (!lenta) {
+            lenta = { primeira: amostra, ultima: amostra, pior: amostra.precisao, metrosSensor: 0, leituras: 1 };
+            return null;
+        }
+        lenta.metrosSensor += amostra.velocidade * (amostra.instante - lenta.ultima.instante) / 1000;
+        lenta.ultima = amostra;
+        lenta.pior = Math.max(lenta.pior, amostra.precisao);
+        lenta.leituras++;
+        const metros = distanciaMetros(lenta.primeira.ponto, amostra.ponto);
+        const rumo = rumoEntre(lenta.primeira.ponto, amostra.ponto);
+        // Não confiar em velocidade isolada ou oscilação: exigir deslocamento
+        // líquido sustentado e rumo coerente antes de admitir continuidade.
+        return lenta.leituras >= 8 && amostra.instante - lenta.primeira.instante >= 20000 &&
+            metros >= Math.max(25, lenta.pior * 0.8) &&
+            metros >= lenta.metrosSensor * 0.65 && metros <= lenta.metrosSensor * 1.5 &&
+            diferencaAngular(rumo, amostra.rumoSensor) <= 35 &&
+            diferencaAngular(rumo, lenta.primeira.rumoSensor!) <= 35 ? rumo : null;
+    }
 
     function perderSinal() {
         anterior = null;
@@ -241,6 +269,7 @@ export function criarMotorNavegacao() {
         candidatoAnterior = null;
         ultimoRumoMedido = null;
         inicioDesvio = null;
+        lenta = null;
     }
 
     return {
@@ -327,7 +356,8 @@ export function criarMotorNavegacao() {
                 };
             } else if (distanciaFiltrada > jitter) filtrado = amostra.ponto;
             anterior = amostra;
-            const movimento = { rumo: rumoMedido, velocidade, emMovimento };
+            const rumoLento = movimentoLento(amostra);
+            const movimento = { rumo: rumoMedido ?? rumoLento, velocidade, emMovimento: emMovimento || rumoLento !== null };
             const recente = progresso && amostra.instante - progresso.instante <= PRAZO_CONTINUIDADE_MS ? progresso : null;
             const analise = rota ? analisarRota(rota, amostra, movimento, recente) : null;
             let estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
@@ -339,7 +369,7 @@ export function criarMotorNavegacao() {
                     (amostra.instante - candidatoAnterior.instante) / 1000 + amostra.precisao);
             let orientacao: Orientacao | null = null;
             let projecao: Projecao | null = null;
-            if (candidato && (analise?.exato || (compativel && (emMovimento || recente)))) {
+            if (candidato && (analise?.exato || (compativel && (movimento.emMovimento || recente)))) {
                 const metros = Math.max(recente?.metros ?? 0, candidato.metros);
                 progresso = { metros, instante: amostra.instante };
                 orientacao = { metros, aproximada: !analise?.exato };
@@ -379,7 +409,7 @@ export function criarMotorNavegacao() {
             const graveConfirmado = graveDesde !== null && amostra.instante - graveDesde >= 1300;
             const persistencia = movimento.emMovimento ? 2000 : 2100;
             const desvio = graveConfirmado || (evidenciasDesde !== null && amostra.instante - evidenciasDesde >= persistencia) ? indicio : null;
-            return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico },
+            return { amostra, pontoFiltrado: filtrado, movimento: { ...movimento, rumo: rumoFisico ?? rumoLento },
                 projecao, estado, desvio, desvioEvidente: !!desvio && graveConfirmado, evidenciasDesde, intervaloMs, orientacao, motivoOrientacao, rumoDirecoes,
                 distanciaLateral: analise?.distancia ?? null, anguloComVia: analise?.angulo ?? null };
         },
