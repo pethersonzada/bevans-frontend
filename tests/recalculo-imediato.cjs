@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { load, pontoRoteiro } = require('./helpers/roteiro.cjs');
+const { load, ponto: pontoRoteiro } = require('./helpers/roteiro.cjs');
 const { flush, harness } = require('./helpers/mapa.cjs');
 const { medirTrilha } = require('./helpers/medir-trilhas-gps.cjs');
 const { gerarTrilha, ponto } = require('./helpers/trilhas-gps.cjs');
