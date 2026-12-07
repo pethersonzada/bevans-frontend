@@ -42,6 +42,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
         try { return await consultarOperacao(tipo, id, motorista, signal, turmaId); }
         catch (e) {
             // Preserva status, código e escopo mesmo ao contextualizar a mensagem.
+            if(e instanceof Error){e.message=mensagemErroOperacao(e,'consulta');throw e;}
             throw Object.assign(new Error(mensagemErroOperacao(e,'consulta')), e);
         }
     }, 10000, undefined, {terminal,onTerminal:invalidar});
