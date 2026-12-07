@@ -113,14 +113,14 @@ export function renovarPushAndroid(id: string, isCurrent: () => boolean): Promis
         return register(id, epoch, isCurrent);
     });
 }
-async function revoke(id: string) {
+async function revoke(id: string, revokeRemote: (installation:string)=>Promise<void> = revogarDispositivo) {
     const installation = await AsyncStorage.getItem(key(id));
     const nativeOwner = await AsyncStorage.getItem(nativeOwnerKey);
     let remoteFailed = false, nativeFailed = false;
     if (installation) {
         try {
             if(owner!==undefined&&owner!==null&&owner!==id)throw new Error('A sessão mudou.');
-            await revogarDispositivo(installation); await AsyncStorage.removeItem(key(id));
+            await revokeRemote(installation); await AsyncStorage.removeItem(key(id));
         }
         catch { remoteFailed = true; } // Preserve ID for an authenticated retry by the owner.
     }
@@ -131,16 +131,16 @@ async function revoke(id: string) {
         ? 'A revogação não foi concluída. A limpeza do token Android será exigida antes de registrar outra conta.'
         : 'Token Android invalidado. A revogação no servidor está pendente; reconecte nesta conta para tentar novamente.');
 }
-function scheduleRevoke(id:string):Promise<void>{
+function scheduleRevoke(id:string,revokeRemote?: (installation:string)=>Promise<void>):Promise<void>{
     generation++; registered = null;
-    return serial(async () => { await AsyncStorage.removeItem(consentKey(id)); await revoke(id); });
+    return serial(async () => { await AsyncStorage.removeItem(consentKey(id)); await revoke(id,revokeRemote); });
 }
 export function desativarPush(id: string): Promise<void> {
     if(owner!==undefined&&owner!==id)return Promise.reject(new Error('A sessão mudou. A conta atual não foi alterada.'));
     return scheduleRevoke(id);
 }
-export function encerrarSessaoPush(id: string): Promise<void> {
+export function encerrarSessaoPush(id: string, revokeRemote?: (installation:string)=>Promise<void>): Promise<void> {
     if(owner!==undefined&&owner!==null&&owner!==id)return Promise.reject(new Error('A sessão mudou. A conta atual não foi alterada.'));
     definirSessaoPush(null); // Immediately cancel queued/in-flight activation and renewal.
-    return scheduleRevoke(id);
+    return scheduleRevoke(id,revokeRemote);
 }

@@ -47,7 +47,7 @@ function Status({ active, children }: { active?: boolean; children: string }) {
 export default function ColetaPrivadaScreen() {
     useThemeRevision();
     const { turmaId } = useLocalSearchParams<{ turmaId: string }>();
-    const { user } = useAuth();
+    const { user, sessionGeneration } = useAuth();
     const router = useRouter();
     const Alert = useAppAlert();
     const motorista = user.tipo === 'MOTORISTA';
@@ -64,7 +64,7 @@ export default function ColetaPrivadaScreen() {
     const { data, error, reload } = useRemoteResource(`coleta:${turmaId}:${sentido}:${enderecoConsulta}`, signal => consultarColetaPrivada(turmaId, sentido, enderecoConsulta, signal));
     // Keep the draft mounted on transient polling errors. Writes remain disabled until fresh data returns.
     const cache = useRef<{ key: string; data: ColetaPrivada } | null>(null);
-    const key = `${user.id}:${turmaId}:${sentido}:${editorRevision}:${enderecoConsulta}`;
+    const key = `${user.id}:${sessionGeneration}:${turmaId}:${sentido}:${editorRevision}:${enderecoConsulta}`;
     if (data) cache.current = { key, data };
     const atual = data ?? (cache.current?.key === key ? cache.current.data : null);
     const ativa = estado.data?.status === 'ATIVA' || !!atual?.viagemId;

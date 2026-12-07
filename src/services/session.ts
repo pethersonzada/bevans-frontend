@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from '../config/api';
+import { ApiError, apiRequest, assertApiSession, type ApiSession } from '../config/api';
 
 export type SessionUser = { id: string | null; nome: string; tipo: string; endereco: string };
 export const EMPTY_USER: SessionUser = { id: null, nome: '', tipo: '', endereco: '' };
@@ -22,6 +22,10 @@ export function profileToUser(profile: unknown): SessionUser {
     };
 }
 
-export async function fetchSessionUser(uid: string) {
-    return profileToUser(await apiRequest(`/usuarios/por-uid/${encodeURIComponent(uid)}`));
+export async function fetchSessionUser(uid: string, session: ApiSession) {
+    assertApiSession(session);
+    if(session.owner.uid!==uid)throw new ApiError('Sua sessão mudou. Entre novamente.','session');
+    const profile=await apiRequest(`/usuarios/por-uid/${encodeURIComponent(uid)}`);
+    assertApiSession(session);
+    return profileToUser(profile);
 }

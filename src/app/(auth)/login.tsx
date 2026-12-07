@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormLogin } from '../../components/FormLogin';
 import { FormFeedback } from '../../components/FormFeedback';
-import { ApiError, errorMessage } from '../../config/api';
+import { ApiError, errorMessage, getApiSession, assertApiSession } from '../../config/api';
 import { fetchSessionUser } from '../../services/session';
 import { auth } from '../../config/firebase';
 import { globalStyles } from '../../styles/globalStyles';
@@ -60,7 +60,10 @@ export default function Login() {
             const userCredential = await signInWithEmailAndPassword(auth, emailFormatado, senha);
             const firebaseUid = userCredential.user.uid;
 
-            await signIn(await fetchSessionUser(firebaseUid));
+            const session=getApiSession();
+            if(!session || session.owner!==userCredential.user)throw new ApiError('Sua sessão mudou. Entre novamente.','session');
+            await signIn(await fetchSessionUser(firebaseUid,session),session);
+            assertApiSession(session);
             router.replace('/(tabs)/home');
         } catch (error: any) {
             let mensagemErro = error instanceof ApiError

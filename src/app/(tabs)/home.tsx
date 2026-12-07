@@ -8,7 +8,7 @@ import HomePassageiro from '../home-passageiro';
 
 export default function HomeTab() {
     useThemeRevision();
-    const { user, isLoading } = useAuth();
+    const { user, isLoading, sessionGeneration } = useAuth();
 
     if (isLoading || !user?.id) {
         return (
@@ -18,5 +18,5 @@ export default function HomeTab() {
         );
     }
 
-    return <View key={user.id} style={{flex:1}}>{user.tipo === 'MOTORISTA' ? <HomeMotorista /> : <HomePassageiro />}</View>;
+    return <View key={`${user.id}:${sessionGeneration}`} style={{flex:1}}>{user.tipo === 'MOTORISTA' ? <HomeMotorista /> : <HomePassageiro />}</View>;
 }
