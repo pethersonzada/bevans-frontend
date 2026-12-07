@@ -87,9 +87,9 @@ function novoRequestId() {
 }
 function origemValida(o?: OrigemGateway | null): OrigemGateway | undefined {
     if (!o || !Number.isFinite(o.latitude) || !Number.isFinite(o.longitude) || Math.abs(o.latitude) > 90 || Math.abs(o.longitude) > 180 ||
-        !Number.isFinite(o.accuracy) || o.accuracy < 0 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
+        !Number.isFinite(o.accuracy) || o.accuracy <= 0 || o.accuracy > 55 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
     const rumo = o.heading !== null && Number.isFinite(o.heading) && o.heading >= 0 && o.heading < 360 ? o.heading : null;
-    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 ? o.speed : null;
+    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 && o.speed <= 45 ? o.speed : null;
     return { latitude: o.latitude, longitude: o.longitude, accuracy: o.accuracy, heading: rumo, speed: vel, observadoEm: o.observadoEm };
 }
 type Requisitar = (path: string, options: RequestInit & { timeoutMs?: number; affectsData?: boolean }) => Promise<Response>;

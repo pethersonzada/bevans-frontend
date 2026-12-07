@@ -40,7 +40,7 @@ import {
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, criarEpisodioOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
+import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, criarEpisodioOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS, PRECISAO_PUBLICACAO_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
 import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
@@ -285,6 +285,8 @@ export default function Mapa() {
     // Âncora física independente da posição visual interpolada ou projetada na rota.
     const ultimoGpsCameraRef = useRef<{coordenada:Coordenada;instante:number}|null>(null);
     const ultimoRumoConfiavelRef = useRef<number | null>(null);
+    // Rumo físico para câmera/desvio não equivale a bearing de roteamento.
+    const rumoDirecoesRef = useRef<number | null>(null);
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
@@ -1112,6 +1114,7 @@ export default function Mapa() {
             ultimaValidadaRef.current = null;
             ultimoGpsCameraRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             reiniciarRecalculoPrivado();
             motivoPendenteRef.current = null;
@@ -1145,6 +1148,7 @@ export default function Mapa() {
             historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             detectorRecalculo.interromperFixes();
             recuperacao.interromper();
@@ -1218,7 +1222,7 @@ export default function Mapa() {
                 return 'rejeitada';
             }
             const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde,
-                orientacao, motivoOrientacao, distanciaLateral, anguloComVia } = resultado;
+                orientacao, motivoOrientacao, distanciaLateral, anguloComVia, rumoDirecoes } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
                     precisaoM: amostra.precisao, lateralM: distanciaLateral, angulo: anguloComVia,
@@ -1234,6 +1238,7 @@ export default function Mapa() {
             projecaoDegradada.ancorar(amostra.ponto, amostra.instante);
             registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
+            rumoDirecoesRef.current = rumoDirecoes;
             clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
             setEstadoGps(estado);
@@ -1341,7 +1346,7 @@ export default function Mapa() {
                 const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
-            if (amostra.precisao <= 35 && execucaoRef.current &&
+            if (amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 const execucao=execucaoRef.current;
@@ -1739,7 +1744,7 @@ export default function Mapa() {
             const pedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
                 tentativaPadrao ? 'PADRAO' : 'RAIO',
                 { latitude: origem.ponto.latitude, longitude: origem.ponto.longitude, accuracy: origem.precisao,
-                    heading: rumo, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
+                    heading: tentativaPadrao ? null : rumoDirecoesRef.current, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
             requestId ??= pedido.requestId;
             pedido.requestId = requestId;
             const { coordenadas, manobras, indicesWaypoints, duracoes, origemEfetiva } = await buscarDirecoes(

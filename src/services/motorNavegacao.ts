@@ -14,6 +14,7 @@ const PRECISAO_VISUAL_METROS = 5000;
 // Limite visual não altera validade ou origem da amostra física.
 export const ANIMACAO_MAXIMA_MS = 320;
 export const PRECISAO_DIRECOES_METROS = 55;
+export const PRECISAO_PUBLICACAO_METROS = 35;
 const PRECISAO_ORIENTACAO_METROS = 50;
 const PRAZO_CONTINUIDADE_MS = 5500;
 const PRAZO_ESTIMATIVA_MS = 3200;
