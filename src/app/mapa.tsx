@@ -40,7 +40,7 @@ import {
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
+import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
@@ -1031,6 +1031,7 @@ export default function Mapa() {
                 setQualidadeVisual(visual.limite === 'futura' ? 'horario' :
                     fonte === 'cache' || idade >= GPS_EXPIRA_MS ? 'ultima' : 'imprecisa');
                 setEstadoGps('degradado');
+                if ((loc.coords.accuracy ?? 0) > PRECISAO_MOTOR_METROS) return 'visual';
                 animarParaNovaPosicao(visual.ponto, null, null, {
                     ponto: visual.ponto, instante: loc.timestamp, velocidade: null, rumoSensor: null,
                     precisao: loc.coords.accuracy ?? Infinity,
