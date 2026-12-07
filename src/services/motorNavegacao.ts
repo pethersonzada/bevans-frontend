@@ -243,8 +243,17 @@ export function criarMotorNavegacao() {
             const amostra = validarAmostra(bruta, agora, ultimoInstante);
             if (typeof amostra === 'string') return amostra;
             const intervaloMs = anterior ? amostra.instante - anterior.instante : 0;
-            if (intervaloMs >= GPS_EXPIRA_MS) perderSinal();
-            if (anterior) {
+            const retomada = intervaloMs >= GPS_EXPIRA_MS;
+            if (retomada) {
+                suspeita = null;
+                ancora = null;
+                filtrado = null;
+                rumoFisico = null;
+                ultimoRumoMedido = null;
+                inicioDesvio = null;
+                candidatoAnterior = null;
+            }
+            if (anterior && !retomada) {
                 const distancia = distanciaMetros(anterior.ponto, amostra.ponto);
                 const margem = anterior.precisao + amostra.precisao + 8;
                 const implausivel = distancia > margem + (intervaloMs / 1000) * 60;
@@ -269,7 +278,7 @@ export function criarMotorNavegacao() {
 
             const precisa = amostra.precisao <= PRECISAO_ORIENTACAO_METROS;
             const janelaRumoMs = amostra.rumoSensor === null ? 6000 : 2600;
-            if (!ancora || amostra.instante - ancora.instante > janelaRumoMs) ancora = anterior ?? amostra;
+            if (!ancora || amostra.instante - ancora.instante > janelaRumoMs) ancora = retomada ? amostra : anterior ?? amostra;
             const distAncora = distanciaMetros(ancora.ponto, amostra.ponto);
             const segundos = (amostra.instante - ancora.instante) / 1000;
             const minimoMovimento = amostra.velocidade !== null && amostra.velocidade < 1 ? 7 : 3;
@@ -307,8 +316,8 @@ export function criarMotorNavegacao() {
             } else if (distanciaFiltrada > jitter) filtrado = amostra.ponto;
             anterior = amostra;
             const movimento = { rumo: rumoMedido, velocidade, emMovimento };
-            if (progresso && amostra.instante - progresso.instante > PRAZO_CONTINUIDADE_MS) progresso = null;
-            const analise = rota ? analisarRota(rota, amostra, movimento, progresso) : null;
+            const recente = progresso && amostra.instante - progresso.instante <= PRAZO_CONTINUIDADE_MS ? progresso : null;
+            const analise = rota ? analisarRota(rota, amostra, movimento, recente) : null;
             let estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
             let motivoOrientacao: MotivoOrientacao = analise?.motivo ?? 'sem-geometria';
             const candidato = analise?.candidato ?? null;
@@ -318,8 +327,8 @@ export function criarMotorNavegacao() {
                     (amostra.instante - candidatoAnterior.instante) / 1000 + amostra.precisao);
             let orientacao: Orientacao | null = null;
             let projecao: Projecao | null = null;
-            if (candidato && (analise?.exato || (compativel && (emMovimento || progresso)))) {
-                const metros = Math.max(progresso?.metros ?? 0, candidato.metros);
+            if (candidato && (analise?.exato || (compativel && (emMovimento || recente)))) {
+                const metros = Math.max(recente?.metros ?? 0, candidato.metros);
                 progresso = { metros, instante: amostra.instante };
                 orientacao = { metros, aproximada: !analise?.exato };
                 motivoOrientacao = analise?.exato ? 'alinhado' : 'estimado';
