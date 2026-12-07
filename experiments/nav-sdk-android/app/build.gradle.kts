@@ -21,4 +21,5 @@ android {
 }
 dependencies {
     implementation("com.mapbox.navigationcore:android-ndk27:3.23.1")
+    implementation("androidx.activity:activity:1.10.1")
 }
