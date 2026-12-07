@@ -54,6 +54,23 @@ const arcoPlanejado = Array.from({ length: 10 }, (_, i) => {
     const { x, y } = curva90(INICIO_CURVA_S + i * Math.PI / 18 * RAIO_CURVA_M / VELOCIDADE_CURVA_M_S);
     return [x, y];
 });
+function percorrerTrechos(pontos, velocidade) {
+    return t => {
+        let restante = t * velocidade;
+        for (let i = 1; i < pontos.length; i++) {
+            const [x, y] = pontos[i - 1], [fimX, fimY] = pontos[i];
+            const tamanho = Math.hypot(fimX - x, fimY - y);
+            if (restante <= tamanho || i === pontos.length - 1) {
+                const f = Math.min(1, restante / tamanho);
+                return movimento(x + (fimX - x) * f, y + (fimY - y) * f,
+                    (fimX - x) * velocidade / tamanho, (fimY - y) * velocidade / tamanho);
+            }
+            restante -= tamanho;
+        }
+    };
+}
+
+const VIA_CRUZADA = [[0, 0], [60, 0], [120, 0], [120, 40], [60, 40], [60, 0], [60, -150]];
 const PERFIS = {
     reta: { nome: 'Reta a 10 m/s', duracao: 26, sigma: 3, trajeto: t => reta(t) },
     curva: {
@@ -87,8 +104,22 @@ const PERFIS = {
     impreciso: { nome: 'Precisão de 60 a 100 m', duracao: 30, sigma: 6, impreciso: 8, trajeto: t => reta(t) },
 };
 
+// Perfis adicionais da experiência, separados da matriz já validada.
+const ADICIONAIS = {
+    cruzamento: { nome: 'Trajeto que reencontra o mesmo cruzamento', duracao: 32, sigma: 3.5,
+        trajeto: percorrerTrechos(VIA_CRUZADA, 10), rota: VIA_CRUZADA.slice(1) },
+    'retorno-rota': { nome: 'Desvio de 20 m com retorno à rua original', duracao: 32, sigma: 3.5,
+        evento: 8, fimEvento: 18,
+        trajeto: percorrerTrechos([[0, 0], [80, 0], [110, 20], [140, 20], [165, 0], [600, 0]], 10) },
+    lento: { nome: 'Trânsito lento a 2 m/s', duracao: 30, sigma: 3.5, trajeto: t => reta(t, 2) },
+    'oscilacao-precisao': PERFIS.reta,
+    reconexao: PERFIS.reta,
+    'fora-de-ordem': PERFIS.reta,
+    'rumo-brusco': PERFIS.reta,
+};
+
 function gerarTrilha(id, { semente = 19, perda = 0.06, sigma, atraso = [45, 254] } = {}) {
-    const perfil = PERFIS[id];
+    const perfil = PERFIS[id] ?? ADICIONAIS[id];
     if (!perfil) throw new RangeError('Cenário de GPS desconhecido.');
     const random = aleatorio(semente);
     const desvioPadrao = sigma ?? perfil.sigma;
@@ -125,10 +156,40 @@ function gerarTrilha(id, { semente = 19, perda = 0.06, sigma, atraso = [45, 254]
     return {
         id, nome: perfil.nome, semente, sigma: desvioPadrao, amostras, amostrasPerdidas, saltoEm, perdaProgramada,
         duracaoMs: perfil.duracao * 1000, eventoMs: perfil.evento == null ? null : perfil.evento * 1000,
+        fimEventoMs: perfil.fimEvento == null ? null : perfil.fimEvento * 1000,
         parada: perfil.parada?.map(t => t * 1000),
         rota: (perfil.rota ?? [[600, 0]]).map(([x, y]) => ponto(x, y)),
         fisicaEm: ms => perfil.trajeto(ms / 1000),
     };
 }
 
-module.exports = { cenariosGps: Object.keys(PERFIS), gerarTrilha, metros, ponto, INTERVALO_FIX_MS };
+const CENARIOS_DEGRADADOS = Object.freeze([
+    'reta', 'curva', 'paralela', 'cruzamento', 'perpendicular', 'retorno', 'retorno-rota', 'semaforo',
+    'lento', 'salto', 'oscilacao-precisao', 'tunel', 'reconexao', 'fora-de-ordem', 'rumo-brusco',
+]);
+
+function degradarTrilha(id, precisao, semente) {
+    if (!CENARIOS_DEGRADADOS.includes(id) || !Number.isFinite(precisao) || precisao <= 0)
+        throw new RangeError('Cenário ou precisão inválida.');
+    const trilha = gerarTrilha(id, { semente });
+    const janelaMs = [8000, 24000];
+    const rede = id === 'reconexao'
+        ? [{ tempo: 7800, online: false }, { tempo: 15800, online: true }] : [];
+    const combinada = id === 'oscilacao-precisao' || id === 'reconexao';
+    const amostras = trilha.amostras.map((amostra, i) => {
+        const dentro = amostra.observadoEm >= janelaMs[0] && amostra.observadoEm < janelaMs[1];
+        if (!dentro) return amostra;
+        const injetarAtraso = id === 'fora-de-ordem' && i % 5 === 2;
+        const inverterRumo = id === 'rumo-brusco' && amostra.observadoEm >= 11000 && amostra.observadoEm < 13000;
+        return {
+            ...amostra,
+            precisao: combinada && i % 2 === 0 ? 35 : precisao,
+            recebidoEm: amostra.recebidoEm + (injetarAtraso ? 1513 : 0),
+            rumo: inverterRumo ? (amostra.rumo + 180) % 360 : amostra.rumo,
+        };
+    }).sort((a, b) => a.recebidoEm - b.recebidoEm || a.observadoEm - b.observadoEm);
+    return { ...trilha, amostras, janelaMs, rede };
+}
+
+module.exports = { cenariosGps: Object.keys(PERFIS), gerarTrilha, metros, ponto, INTERVALO_FIX_MS,
+    CENARIOS_DEGRADADOS, degradarTrilha };

@@ -63,7 +63,7 @@ function medirFixes(recebidas, diagnosticos, quadros, capturarTrace) {
     let i = 0, distanciaPercorrida = 0;
     for (const recebida of recebidas) {
         const { observadoEm, recebidoEm } = recebida;
-        const motivo = diagnosticos.get(recebidoEm);
+        const motivo = diagnosticos.get(recebida);
         const estado = motivo === 'ok' ? 'aceito' : motivo ? 'rejeitado' : 'sem diagnóstico';
         if (estado === 'aceito') aceitos++;
         if (estado === 'rejeitado') rejeicoes.set(motivo, (rejeicoes.get(motivo) ?? 0) + 1);
@@ -110,10 +110,12 @@ function medirRotasAplicadas(rotas, quadros) {
     });
 }
 
-async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false } = {}) {
+async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false, observarCanais = false } = {}) {
     const destino = trilha.rota.at(-1);
     const chamadas = [], confirmacoes = [], quadros = [], recebidas = [], fixes = [];
     const diagnosticos = new Map(), respostas = new Map(), rotasAplicadas = [];
+    const publicacoes = [], pedidos = [], geometrias = [], confiancas = [], rede = trilha.rede ?? [];
+    let online = true;
     let rejeitouSalto = false, ultimoFixAntesDoTunel = null;
     let tempo = 0;
     const h = harness({
@@ -121,8 +123,13 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
             pontoRoteiro('DESTINO', 'Destino sintético', destino.latitude, destino.longitude)],
         primeiraAmostra: false,
         statusCampos: { modalidade: 'PRIVADA' },
-        mapboxHandler(pontos, consulta) {
+        ...(observarCanais ? { gpsApiStatus: 200 } : {}),
+        mapboxHandler(pontos, consulta, _url, pedido) {
             chamadas.push(tempo);
+            if (observarCanais) {
+                pedidos.push({ tempo, online, ...pedido.origem });
+                pontos = [coordenada(pedido.origem), ...pontos.slice(1)];
+            }
             assert.equal(pontos.length, 2);
             const coordenadas = geometriaSimulada(pontos, trilha, consulta, tempo, variante);
             respostas.set(tempo, { consulta, coordenadas });
@@ -130,7 +137,8 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
         },
     });
     const inicio = h.tempo();
-    let amostra = 0, raf = 0, lidos = 0;
+    const estadoInicial = observarCanais ? JSON.stringify(h.official) : null;
+    let amostra = 0, raf = 0, lidos = 0, transicao = 0, enviados = 0;
     try {
         h.render();
         await flush();
@@ -139,9 +147,17 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
         while (tempo < trilha.duracaoMs) {
             const proximaAmostra = trilha.amostras[amostra];
             const proximoRaf = Math.round(raf * MS_RAF);
-            const proximo = Math.min(proximaAmostra?.recebidoEm ?? Infinity, proximoRaf, trilha.duracaoMs);
-            h.advance(proximo - tempo);
+            const proximaRede = rede[transicao];
+            const proximo = Math.min(proximaAmostra?.recebidoEm ?? Infinity, proximaRede?.tempo ?? Infinity, proximoRaf, trilha.duracaoMs);
+            const decorrido = proximo - tempo;
             tempo = proximo;
+            h.advance(decorrido);
+            if (proximaRede?.tempo === tempo) {
+                online = proximaRede.online;
+                transicao++;
+                h.setOnline(online);
+                await flush();
+            }
             if (proximaAmostra?.recebidoEm === tempo) {
                 h.tick(proximaAmostra.coordenada, {
                     accuracy: proximaAmostra.precisao, speed: proximaAmostra.velocidade,
@@ -157,17 +173,25 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
                 if (raf % 2 === 0) quadros.push({ tempo, ...inspecionar(h.render()) });
                 raf++;
             }
-            const eventos = h.gps().diagnosticosGps;
+            const { diagnosticosGps: eventos, enviosGps } = h.gps();
+            if (observarCanais) {
+                for (const envio of enviosGps.slice(enviados))
+                    publicacoes.push({ tempo, online, ...envio });
+                enviados = enviosGps.length;
+            }
             for (const evento of eventos.slice(lidos)) {
                 if (evento[0] === 'desvio') confirmacoes.push({ tempo, motivo: evento[2] });
+                if (observarCanais && evento[0] === 'confianca')
+                    confiancas.push({ tempo, observadoEm: tempo - evento[1], motivo: evento[2], ...evento[4] });
                 if (evento[0] === 'directions' && evento[2] === undefined) {
                     const resposta = respostas.get(tempo - evento[1]);
+                    if (resposta && observarCanais) geometrias.push({ tempo, coordenadas: resposta.coordenadas });
                     if (resposta?.consulta > 1) rotasAplicadas.push({ aplicadaEm: tempo, coordenadas: resposta.coordenadas });
                 }
                 if (tempo === trilha.saltoEm && evento[0] === 'amostra' && evento[2] === 'salto') rejeitouSalto = true;
                 if (evento[0] === 'amostra' && evento[3] === 'assinatura' &&
                     proximaAmostra?.recebidoEm === tempo && tempo - evento[1] === proximaAmostra.observadoEm) {
-                    diagnosticos.set(tempo, evento[2]);
+                    diagnosticos.set(proximaAmostra, evento[2]);
                 }
                 if (evento[0] === 'amostra' && evento[2] === 'ok') {
                     const observadoEm = tempo - evento[1];
@@ -184,6 +208,12 @@ async function medirTrilha(trilha, variante = 'exata', { capturarTrace = false }
             ...resumir(trilha, variante, quadros, recebidas, fixes, chamadas, confirmacoes, rejeitouSalto, ultimoFixAntesDoTunel),
             ...medirFixes(recebidas, diagnosticos, quadros, capturarTrace),
             rotasMedidas, erroNovaRotaM: rotasMedidas.length ? Math.max(...rotasMedidas.map(r => r.erroM)) : null,
+            ...(observarCanais ? { canais: {
+                inicio, quadros, geometrias, publicacoes, pedidos, confirmacoes, confiancas,
+                fixes: recebidas.map(fix => ({ ...fix, motivo: diagnosticos.get(fix) ?? null })),
+                estadoViagem: { referenciaId: h.official.referenciaId, sentido: h.official.sentido, statusSimulado: 'ATIVA',
+                    alterado: JSON.stringify(h.official) !== estadoInicial || h.gps().mutacoesOperacionais.length > 0 },
+            } } : {}),
         };
     } finally {
         h.unmount();
@@ -425,4 +455,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { medirTrilha, bancada, resumirBancada, medirMovimento, medirRumo, geometriaSimulada, graus, estatistica, SEMENTES };
+module.exports = { distanciaDaRota, medirTrilha, bancada, resumirBancada, medirMovimento, medirRumo, geometriaSimulada, graus, estatistica, SEMENTES };
