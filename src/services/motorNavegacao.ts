@@ -656,6 +656,9 @@ export function criarConfirmacaoGeometria() {
     return {
         reiniciar() { candidataEm = null; ultimoFix = -Infinity; orientados = 0; },
         receber(agora: number) { candidataEm = agora; ultimoFix = -Infinity; orientados = 0; },
+        // Breve janela para o motor obter continuidade na geometria nova.
+        // O prazo é finito, mesmo se nunca houver orientação.
+        aguardando(agora: number) { return candidataEm !== null && agora - candidataEm < 3000; },
         avaliar(instante: number, orientacao: boolean, agora: number): number | null {
             if (candidataEm === null || instante < candidataEm || instante <= ultimoFix ||
                 agora - instante >= GPS_EXPIRA_MS || instante > agora + 1000) return null;

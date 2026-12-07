@@ -1294,7 +1294,7 @@ export default function Mapa() {
                 const retentativa = retentativaPrivadaRef.current;
                 if (retentativa?.evento !== undefined && retentativa.evento !== evento?.desde)
                     limparRetentativaPrivada();
-                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora);
+                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 if (retentativaPrivadaRef.current?.motivo === 'recuperacao' && !recuperacao.ativa())
                     limparRetentativaPrivada();
                 // Não substitui a detecção original, nem a ordem do snapshot.
@@ -1304,7 +1304,7 @@ export default function Mapa() {
                 if (amostra.precisao <= PRECISAO_DIRECOES_METROS)
                     solicitarRotaSeNecessaria(causa);
             } else {
-                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora);
+                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
             if (amostra.precisao <= 35 && execucaoRef.current &&

@@ -41,6 +41,8 @@ test('watchdog não promove GPS de 55 m a orientação e não consulta acima de 
 test('geometria candidata exige dois fixes distintos e orientação, não sucesso HTTP',()=>{
     const c=motor.criarConfirmacaoGeometria();
     c.receber(100000);
+    assert.equal(c.aguardando(102999),true);
+    assert.equal(c.aguardando(103000),false);
     assert.equal(c.avaliar(99000,true,100000),null);
     assert.equal(c.avaliar(101000,true,101000),null);
     assert.equal(c.avaliar(101000,true,101000),null);
@@ -60,11 +62,13 @@ test('geometria aplicada sem orientação permite nova tentativa respeitando int
     let envios=[], confirmacao=null;
     for(let t=0;t<=85;t++){
         const agora=100000+t*1000;
+        // Simula recebimento da geometria compatível antes do fix t=60.
+        if(t===60)c.receber(agora);
         const r=m.processar({timestamp:agora,coords:{...ponto(t*5,40),accuracy:45,speed:5,heading:90}},agora,t>=60?compativel:incompat);
         assert.notEqual(typeof r,'string');
         const v=c.avaliar(r.amostra.instante,!!r.orientacao,agora);
         if(v!==null)confirmacao=t;
-        if(w.avaliar(r.amostra,r.movimento,!r.orientacao,agora)){
+        if(w.avaliar(r.amostra,r.movimento,!r.orientacao,agora)&&!c.aguardando(agora)){
             envios.push(t); w.registrarEnvio(r.amostra,agora); c.receber(agora);
         }
     }
@@ -97,4 +101,37 @@ test('4000 trilhas com seeds: movimento coerente, repouso, ruído oscilante e GP
         }
     }
     assert.equal(total,4000);
+});
+
+test('tela real reconsulta geometria incompatível e confirma orientação sem mutação operacional',async()=>{
+    const { fixture }=require('./helpers/roteiro.cjs');
+    const { harness, nodes, flush }=require('./helpers/mapa.cjs');
+    const dados=fixture('PORTA_A_PORTA','IDA');
+    Object.assign(dados[0],ponto(0,0));
+    Object.assign(dados[1],ponto(1000,0));
+    Object.assign(dados[2],ponto(1500,0));
+    const via=coordenadas=>({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coordenadas},
+        legs:coordenadas.slice(1).map((b,i)=>({duration:90,steps:[
+            {geometry:{coordinates:[coordenadas[i],b]},maneuver:{location:coordenadas[i],instruction:'Siga',type:'depart'}},
+            {geometry:{coordinates:[b,b]},maneuver:{location:b,instruction:'Chegue à parada',type:'arrive'}}
+        ]}))}],waypoints:coordenadas.map(location=>({location}))});
+    const h=harness({dados,primeiraAmostra:false,statusCampos:{modalidade:'PRIVADA'},
+        mapboxHandler:(coordenadas,n)=>Response.json(via(n===2?[[coordenadas[0][0],ponto(0,0).latitude],...coordenadas.slice(1)]:coordenadas))});
+    try{
+        h.render();await flush();h.render();
+        h.tick(ponto(0,0),{advance:1000,accuracy:5,speed:0});await flush();
+        assert.equal(h.direcoes.length,1);
+        for(let t=1;t<=80;t++){
+            h.tick(ponto(t*5,40),{advance:1000,accuracy:45,speed:5,heading:90});await flush();
+            if(h.direcoes.length>=3&&h.gps().diagnosticosGps.some(d=>d[0]==='orientacao-restaurada'))break;
+        }
+        assert.ok(h.direcoes.length>=3,'candidato incompatível exige nova consulta');
+        assert.ok(h.gps().diagnosticosGps.some(d=>d[0]==='orientacao-restaurada'));
+        for(const pedido of h.direcoes)assert.deepEqual(pedido.slice(1),h.direcoes[0].slice(1));
+        const tela=nodes(h.render()), controles=tela.find(n=>n.type==='Controls').props;
+        assert.ok(controles.distanciaRestante>0);
+        assert.ok(controles.etaMinutos>0);
+        assert.ok(tela.find(n=>n.type==='Maneuver').props.manobraAtual);
+        assert.equal(h.gps().mutacoesOperacionais.length,0);
+    }finally{h.unmount();}
 });
