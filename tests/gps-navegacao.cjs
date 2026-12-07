@@ -724,3 +724,42 @@ test('GPS deve estar na próxima perna obrigatória', () => {
     assert.equal(geo.posicaoCompativelComTrecho(medidas,1,2,ponto(105,0),5),true);
     assert.equal(geo.posicaoCompativelComTrecho(medidas,1,2,ponto(10,0),5),false);
 });
+
+test('recuperação de orientação persistente em baixa velocidade não depende de novo evento de desvio', () => {
+    const r = motor.criarRecuperacaoOrientacao();
+    const movimento = { rumo: 90, velocidade: 1.4, emMovimento: true };
+    const fix = (x, instante, precisao = 5) => ({ ponto: ponto(x, 10), instante, precisao, velocidade: 1.4, rumoSensor: 90 });
+    for (let i = 0; i < 8; i++) assert.equal(r.avaliar(fix(i * 1.4, 100000 + i * 1000), movimento, true, 100000 + i * 1000), false);
+    const primeiro = fix(11.2, 108000);
+    assert.equal(r.avaliar(primeiro, movimento, true, 108000), true);
+    r.registrarEnvio(primeiro, 108000);
+    for (let i = 9; i < 28; i++) assert.equal(r.avaliar(fix(i * 1.4, 100000 + i * 1000), movimento, true, 100000 + i * 1000), false);
+    assert.equal(r.avaliar(fix(39.2, 128000), movimento, true, 128000), true);
+    assert.equal(r.avaliar(fix(40.6, 129000), movimento, false, 129000), false);
+    assert.equal(r.ativa(), false);
+});
+
+test('recuperação não consulta com veículo parado, ruído, GPS impreciso, antigo ou descontinuidade', () => {
+    const r = motor.criarRecuperacaoOrientacao();
+    const movimento = { rumo: 90, velocidade: 1.4, emMovimento: true };
+    const fix = (x, instante, precisao = 5, velocidade = 1.4) => ({ ponto: ponto(x, 0), instante, precisao, velocidade, rumoSensor: 90 });
+    for (let i = 0; i < 15; i++) assert.equal(r.avaliar(fix(i % 2, 100000+i*1000), movimento, true, 100000+i*1000), false);
+    for (let i = 0; i < 15; i++) assert.equal(r.avaliar(fix(i*2, 120000+i*1000, 40), movimento, true, 120000+i*1000), false);
+    for (let i = 0; i < 15; i++) assert.equal(r.avaliar(fix(i*2, 140000+i*1000, 5, 0), movimento, true, 140000+i*1000), false);
+    assert.equal(r.avaliar(fix(0, 160000), movimento, true, 160000), false);
+    assert.equal(r.avaliar(fix(20, 168000), movimento, true, 168000), false);
+    assert.equal(r.avaliar(fix(24, 169000), movimento, true, 175000), false);
+    assert.equal(r.ativa(), false);
+});
+
+test('recuperação mantém intervalo entre consultas mesmo quando uma geometria nova é aplicada', () => {
+    const r = motor.criarRecuperacaoOrientacao();
+    const movimento = { rumo: 90, velocidade: 3, emMovimento: true };
+    const fix = (x, instante) => ({ ponto: ponto(x, 0), instante, precisao: 5, velocidade: 3, rumoSensor: 90 });
+    r.registrarEnvio(fix(0, 100000), 100000);
+    r.interromper();
+    for (let i=1;i<20;i++) assert.equal(r.avaliar(fix(i*3,100000+i*1000),movimento,true,100000+i*1000),false);
+    assert.equal(r.avaliar(fix(60,120000),movimento,true,120000),true);
+    r.reiniciar();
+    assert.equal(r.ativa(),false);
+});
