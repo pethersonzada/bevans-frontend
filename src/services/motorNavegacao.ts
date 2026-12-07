@@ -672,3 +672,51 @@ export function criarConfirmacaoGeometria() {
         },
     };
 }
+
+/** Episódio de saúde operacional, independente de HTTP, geometria e desvio.
+ * Tempo de perda e tentativas sobrevivem a candidatos rejeitados, perda de
+ * sinal e mudança de visibilidade. Reiniciar somente ao trocar escopo oficial.
+ */
+export function criarEpisodioOrientacao() {
+    let desde: number | null = null;
+    let ultimoFix = -Infinity;
+    let orientados = 0;
+    let tentativas = 0;
+    let primeiraTentativa: number | null = null;
+    let estado: 'observando' | 'pendente' | 'consultando' | 'candidata' | 'degradado' | 'orientado' = 'observando';
+    function reiniciar() {
+        desde = primeiraTentativa = null; ultimoFix = -Infinity; orientados = tentativas = 0; estado = 'observando';
+    }
+    function perder(agora: number) {
+        desde ??= agora;
+        orientados = 0;
+        if (estado !== 'consultando' && estado !== 'candidata') estado = 'pendente';
+    }
+    return {
+        reiniciar,
+        perder,
+        degradar(agora: number) { perder(agora); estado = 'degradado'; },
+        enviada(agora: number) {
+            desde ??= agora;
+            primeiraTentativa ??= agora;
+            tentativas++; orientados = 0; estado = 'consultando';
+        },
+        candidata(agora: number) { desde ??= agora; orientados = 0; estado = 'candidata'; },
+        falhou() { if (desde !== null) estado = 'degradado'; },
+        atual(agora: number) { return { estado, perdaMs: desde === null ? 0 : Math.max(0, agora - desde), tentativas }; },
+        avaliar(instante: number, orientado: boolean, agora: number) {
+            if (instante <= ultimoFix || agora - instante >= GPS_EXPIRA_MS || instante > agora + 1000) return null;
+            if (instante - ultimoFix >= GPS_EXPIRA_MS) orientados = 0;
+            ultimoFix = instante;
+            if (!orientado) { perder(agora); return null; }
+            // Orientação já recuperada na geometria anterior também pode encerrar
+            // um episódio; HTTP/candidato sem fixes nunca encerra.
+            if (desde === null) { estado = 'orientado'; return null; }
+            if (++orientados < 2) return null;
+            const resultado = { perdaMs: Math.max(0, agora - desde), tentativas,
+                primeiraTentativaMs: primeiraTentativa === null ? null : Math.max(0, primeiraTentativa - desde) };
+            desde = primeiraTentativa = null; orientados = tentativas = 0; estado = 'orientado';
+            return resultado;
+        },
+    };
+}
