@@ -519,3 +519,45 @@ export function criarDetectorRecalculo() {
         },
     };
 }
+
+// Recuperação independente do evento de desvio: uma geometria existente pode
+// continuar incompatível depois de uma consulta, ou não gerar novo evento.
+// Somente fixes operacionais recentes e deslocamento real autorizam a consulta.
+export function criarRecuperacaoOrientacao() {
+    let primeira: AmostraValidada | null = null;
+    let ultima: AmostraValidada | null = null;
+    let leituras = 0;
+    let elegivel = false;
+    let ultimoEnvio: { ponto: LatLng; instante: number } | null = null;
+    function interromper() {
+        primeira = ultima = null;
+        leituras = 0;
+        elegivel = false;
+    }
+    return {
+        interromper,
+        reiniciar() { interromper(); ultimoEnvio = null; },
+        ativa() { return elegivel; },
+        registrarEnvio(amostra: AmostraValidada, agora: number) {
+            ultimoEnvio = { ponto: amostra.ponto, instante: agora };
+        },
+        avaliar(amostra: AmostraValidada, movimento: Movimento, semOrientacao: boolean, agora: number) {
+            const velocidade = amostra.velocidade ?? movimento.velocidade ?? 0;
+            if (!semOrientacao || amostra.precisao <= 0 || amostra.precisao > 35 ||
+                agora - amostra.instante >= GPS_EXPIRA_MS || amostra.instante > agora + 1000 ||
+                velocidade < 1) {
+                interromper();
+                return false;
+            }
+            if (ultima && amostra.instante <= ultima.instante) return false;
+            if (ultima && amostra.instante - ultima.instante >= GPS_EXPIRA_MS) interromper();
+            primeira ??= amostra;
+            ultima = amostra;
+            leituras++;
+            elegivel = leituras >= 4 && amostra.instante - primeira.instante >= 8000 &&
+                distanciaMetros(primeira.ponto, amostra.ponto) >= Math.max(10, primeira.precisao, amostra.precisao);
+            return elegivel && (!ultimoEnvio || (agora - ultimoEnvio.instante >= 20000 &&
+                distanciaMetros(ultimoEnvio.ponto, amostra.ponto) >= 12));
+        },
+    };
+}
