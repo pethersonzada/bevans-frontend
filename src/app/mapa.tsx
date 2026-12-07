@@ -42,7 +42,7 @@ import {
 } from '../services/geometriaNavegacao';
 import { avaliarAmostraVisual, criarMotorNavegacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
-import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, type HistoricoFisico } from '../services/movimentoVisual';
+import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarSnapshotOperacional, registrarConclusaoOficial } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
@@ -294,6 +294,8 @@ export default function Mapa() {
     const animFrameRef = useRef<number | null>(null);
     const movimentoVisualRef = useRef<ReturnType<typeof criarMovimentoVisual> | null>(null);
     const movimentoVisual = movimentoVisualRef.current ??= criarMovimentoVisual();
+    const rumoVisualRef = useRef<ReturnType<typeof criarRumoVisual> | null>(null);
+    const rumoVisual = rumoVisualRef.current ??= criarRumoVisual();
 
     const controladoresAtivosRef = useRef<Set<AbortController>>(
         new Set()
@@ -450,7 +452,7 @@ export default function Mapa() {
         zoomNavegacaoRef.current=18;
         retomadaCameraAteRef.current = Date.now() + duracao + INTERVALO_CAMERA_MS;
         perfilCameraRef.current={zona:'URBANA',zoom:ZOOM_RETORNO_GPS,pitch:48};
-        const heading=ultimoRumoConfiavelRef.current??ultimoQuadroCameraRef.current?.heading??headingRef.current??0;
+        const heading=headingRef.current??ultimoQuadroCameraRef.current?.heading??ultimoRumoConfiavelRef.current??0;
         ultimaCameraRef.current=Date.now();
         ultimoQuadroCameraRef.current={posicao:{longitude:gps.coordenada[0],latitude:gps.coordenada[1]},heading,progresso:null};
         cameraRef.current.setCamera({centerCoordinate:gps.coordenada,zoomLevel:ZOOM_RETORNO_GPS,pitch:48,heading,
@@ -490,7 +492,8 @@ export default function Mapa() {
         }else cameraRef.current.setCamera({zoomLevel:zoomNavegacaoRef.current,animationDuration:200});
     }
 
-    function publicarQuadro(quadro: QuadroNavegacao, forcarCamera = false) {
+    function publicarQuadro(proximo: QuadroNavegacao, forcarCamera = false) {
+        const quadro = { ...proximo, heading: rumoVisual.avancar(Date.now()) };
         const anterior = quadroVisualRef.current;
         quadroVisualRef.current = quadro;
         if (quadro.progresso) progressoLinhaRef.current = quadro.progresso;
@@ -516,6 +519,7 @@ export default function Mapa() {
             { posicao, heading: rumo, progresso: null };
         const limite = medidas?.acumuladas[paradasRef.current[0]?.indiceRota ?? -1] ?? Infinity;
         const agora = Date.now();
+        rumoVisual.receber(agora, rumo, leitura, medidas, projecao);
         const atualizado = movimentoVisual.receber(anterior, alvo, leitura, agora, medidas, limite, leituraIsolada);
         if (atualizado.quadro) publicarQuadro(atualizado.quadro, !anterior);
         medirNavegacao('apresentacao', agora - leitura.instante);
@@ -922,6 +926,7 @@ export default function Mapa() {
         consultarSnapshot();
 
         function reiniciarExecucao() {
+            rumoVisual.reset();
             erroSnapshotRef.current = false;
             tentativaGpsNativoRef.current = null;
             setAvisoGpsSegundoPlano(null);
@@ -974,6 +979,7 @@ export default function Mapa() {
         }
 
         function perderSinal() {
+            rumoVisual.manter(Date.now());
             historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
@@ -1134,6 +1140,7 @@ export default function Mapa() {
                     perderSinal();
                     cancelarAnimacaoVisual();
                     motor.perderSinal();
+                    rumoVisual.reset();
                     quadroVisualRef.current = null;
                     instanteVisual = -Infinity;
                     setQuadroVisual(null);
