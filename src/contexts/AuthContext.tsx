@@ -2,7 +2,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { errorMessage, onSessionExpired } from '../config/api';
+import { errorMessage, onSessionExpired, beginApiLogout } from '../config/api';
 import { auth } from '../config/firebase';
 import { EMPTY_USER, SESSION_KEYS, fetchSessionUser, type SessionUser } from '../services/session';
 import { definirSessaoPush, prepararSessaoPush, encerrarSessaoPush } from '../services/push';
@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (logoutTask.current) return logoutTask.current;
         const owner=currentUserRef.current.id;
         const firebaseOwner=auth.currentUser;
+        const revokePush=beginApiLogout(firebaseOwner);
         const gpsCleanup=pararPublicacaoNativa().catch(()=>{});
         definirSessaoPush(null);
         definirSessaoConvites(null);
@@ -50,8 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
         const task=(async()=>{
             await gpsCleanup;
-            if(owner&&firebaseOwner){
-                try { await encerrarSessaoPush(owner); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
+            if(owner&&firebaseOwner&&auth.currentUser===firebaseOwner){
+                try { await encerrarSessaoPush(owner,revokePush); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
             }
             // Never sign out a new Firebase identity that appeared during cleanup.
             if(auth.currentUser!==firebaseOwner)return;
@@ -75,13 +76,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await AsyncStorage.setItem(marca, '1');
         })().catch(() => { /* Repetir no próximo início somente se falhou. */ });
         const unsubscribeExpired = onSessionExpired(() => {
-            void signOut().catch(error => console.error('Erro ao encerrar sessao', error));
+            void signOut().catch(() => console.error('Erro ao encerrar sessao'));
         });
         const unsubscribeAuth = onAuthStateChanged(auth, async firebaseUser => {
             definirSessaoConvites(firebaseUser?.uid||null);
             void limparPublicacaoDeOutraConta(firebaseUser?.uid||null).catch(()=>{});
             const currentRevision = ++revision.current;
             const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser;
+            currentUserRef.current=EMPTY_USER;
             setUser(EMPTY_USER);
             definirSessaoPush(null);
             const restaurandoSessao = initializing;
@@ -125,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 });
 
                 if (active()) {
+                    currentUserRef.current=restored;
                     setUser(restored);
                 }
             } catch (error) {
@@ -149,11 +152,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const currentRevision = ++revision.current;
         definirSessaoConvites(firebaseUser.uid);
         await prepararSessaoPush(userData.id);
+        const active=()=>revision.current===currentRevision && auth.currentUser===firebaseUser;
+        if(!active())return;
         await persist(async () => {
+            if(!active())return;
             await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
+            if(!active())return;
             await AsyncStorage.multiSet([['userId', userData.id!], ['firebaseUid', firebaseUser.uid]]);
         });
         if (revision.current !== currentRevision || auth.currentUser !== firebaseUser) return;
+        currentUserRef.current=userData;
         setUser(userData);
         setSessionError(null);
         setIsLoading(false);

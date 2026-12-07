@@ -332,7 +332,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
             signOut: async () => { signOutCalls++; auth.currentUser = null; await observer(null); },
         },
         '../config/firebase': { auth },
-        '../config/api': { errorMessage: api.errorMessage, onSessionExpired: fn => { expired = fn; return () => {}; } },
+        '../config/api': { errorMessage: api.errorMessage, beginApiLogout: () => async () => {}, onSessionExpired: fn => { expired = fn; return () => {}; } },
         '../services/push': { definirSessaoPush() {}, prepararSessaoPush: async () => {}, encerrarSessaoPush: async owner => { if(pushImplementation)await pushImplementation(owner); } },
         '../services/convitesCompartilhamento': { definirSessaoConvites() {} },
         '../services/navigationLocation': { pararPublicacaoNativa: async () => { if(gpsImplementation)await gpsImplementation(); }, limparPublicacaoDeOutraConta: async () => {} },
