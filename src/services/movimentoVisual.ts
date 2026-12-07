@@ -1,6 +1,6 @@
 import {
     distanciaMetros, interpolarHeading, metrosProjetados, projetarNoSegmento, quadroNaRota,
-    type LatLng, type MedidasRota, type QuadroNavegacao,
+    type LatLng, type MedidasRota, type Projecao, type QuadroNavegacao,
 } from './geometriaNavegacao';
 export const INTERVALO_QUADRO_MS = 1000/30;
 export function duracaoVisual(intervalo:number) { return Math.min(320,Math.max(0,intervalo*0.6)); }
@@ -15,6 +15,80 @@ export function interpolarQuadro(a:QuadroNavegacao,b:QuadroNavegacao,t:number):Q
 
 type Vetor = { leste: number; norte: number };
 type LeituraVisual = { ponto: LatLng; instante: number; velocidade: number | null; rumoSensor: number | null; precisao: number };
+
+function deltaAngular(a: number, b: number) {
+    return ((b - a + 540) % 360) - 180;
+}
+
+export function criarRumoVisual() {
+    let exibido: number | null = null;
+    let destino: number | null = null;
+    let atualizadoEm = 0, curvaAte = 0;
+    let leituraAnterior: LeituraVisual | null = null, sentidoAnterior = 0;
+    let trechoAnterior: { medidas: MedidasRota; projecao: Projecao } | null = null;
+
+    function avancar(agora: number) {
+        const segundos = Math.max(0, Math.min(0.32, (agora - atualizadoEm) / 1000));
+        atualizadoEm = agora;
+        if (exibido === null || destino === null || segundos === 0) return exibido;
+        const limite = (agora <= curvaAte ? 240 : 9.5) * segundos;
+        const delta = Math.abs(deltaAngular(exibido, destino));
+        if (delta) exibido = interpolarHeading(exibido, destino, Math.min(1, limite / delta));
+        return exibido;
+    }
+
+    function manter(agora: number) {
+        atualizadoEm = agora;
+        destino = exibido;
+        curvaAte = 0;
+        leituraAnterior = null;
+        sentidoAnterior = 0;
+        trechoAnterior = null;
+    }
+
+    function receber(agora: number, rumo: number | null, leitura: LeituraVisual, medidas: MedidasRota | null,
+        projecao: Projecao | null) {
+        if ((leitura.velocidade ?? 0) < 2 || leitura.precisao > 25 || rumo === null) {
+            manter(agora);
+            return;
+        }
+        avancar(agora);
+        const rumoDaRota = medidas && projecao && projecao.distancia <= 15 &&
+            Math.abs(deltaAngular(rumo, projecao.bearing)) <= 60 ? { medidas, projecao } : null;
+        const sensor = leitura.rumoSensor;
+        const sensorAnterior = leituraAnterior?.rumoSensor ?? null;
+        const giro = sensor === null || sensorAnterior === null ? 0 : deltaAngular(sensorAnterior, sensor);
+        const sentido = Math.abs(giro) >= 12 && Math.abs(giro) <= 85 ? Math.sign(giro) : 0;
+        const curvaPeloSensor = sentido !== 0 && sentido === sentidoAnterior;
+        let curvaPeloDeslocamento = false;
+        if (sensor !== null && leituraAnterior && Math.abs(giro) >= 35 && Math.abs(giro) <= 135 &&
+            leitura.instante - leituraAnterior.instante <= 3200) {
+            const { norte, leste } = deslocamento(leituraAnterior.ponto, leitura.ponto);
+            const distancia = Math.hypot(norte, leste);
+            const curso = (Math.atan2(leste, norte) / RAD + 360) % 360;
+            curvaPeloDeslocamento = distancia >= Math.max(6, leitura.precisao, leituraAnterior.precisao) &&
+                Math.abs(deltaAngular(sensor, curso)) <= 25;
+        }
+        const curvaNaRota = rumoDaRota && trechoAnterior && rumoDaRota.medidas === trechoAnterior.medidas &&
+            rumoDaRota.projecao.indice !== trechoAnterior.projecao.indice &&
+            Math.abs(deltaAngular(trechoAnterior.projecao.bearing, rumoDaRota.projecao.bearing)) >= 12;
+        if (curvaPeloSensor || curvaNaRota || curvaPeloDeslocamento) curvaAte = agora + 1200;
+        leituraAnterior = leitura;
+        sentidoAnterior = sentido;
+        trechoAnterior = rumoDaRota;
+        destino = rumoDaRota?.projecao.bearing ?? rumo;
+        exibido ??= destino;
+    }
+
+    return {
+        avancar, manter, receber,
+        reset() {
+            exibido = null;
+            manter(0);
+        },
+    };
+}
+
 type PrevisaoVisual = {
     alvo: QuadroNavegacao;
     leitura: LeituraVisual;
