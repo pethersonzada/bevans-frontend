@@ -171,3 +171,21 @@ test('abertura e polling usam snapshot único sem combinar roteiro e painel inde
     assert.equal(h.requests.filter(p=>p.endsWith('/roteiro')||p.endsWith('/operacoes/VIAGEM/42')).length,0);
     h.unmount();
 });
+
+test('404 durante recálculo Directions revalida turma e encerra execução sem retentativa',async()=>{
+    let h;const response=coords=>Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({steps:[]}))}],waypoints:coords.map(location=>({location}))});
+    h=harness({dados:fixture('FIXA','IDA'),mapboxHandler:(coords,n)=>{if(n===1)return response(coords);h.setStatusTurma(404);return Response.json({erro:'Recurso indisponível.'},{status:404});}});
+    h.render();await flush();h.render();
+    h.tick({latitude:-9,longitude:-36},{speed:6});h.tick({latitude:-9,longitude:-35.99995},{speed:6,advance:2200});await flush();
+    assert.equal(h.direcoes.length,2);assert.equal(h.paths.filter(p=>p==='/(tabs)/home').length,1);
+    h.advance(60000);await h.refresh();await flush();assert.equal(h.direcoes.length,2);assert.equal(h.paths.length,1);h.unmount();
+});
+test('404 em polling aborta Directions pendente, descarta resposta tardia e preserva outro cache',async()=>{
+    let finish;const response=coords=>Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({steps:[]}))}],waypoints:coords.map(location=>({location}))});
+    const h=harness({dados:fixture('FIXA','IDA'),mapboxHandler:(coords,n)=>n===1?response(coords):new Promise(resolve=>{finish=()=>resolve(response(coords));})});
+    h.render();await flush();h.render();h.storage.set('cache-outra-turma','preservado');
+    h.tick({latitude:-9,longitude:-36},{speed:6});h.tick({latitude:-9,longitude:-35.99995},{speed:6,advance:2200});await flush();
+    assert.equal(typeof finish,'function');h.setStatusTurma(404);await h.refresh();finish();await flush();
+    assert.equal(h.paths.filter(p=>p==='/(tabs)/home').length,1);assert.equal(h.storage.get('cache-outra-turma'),'preservado');
+    assert.equal(nodes(h.render()).some(n=>n.type==='Controls'),false);const count=h.requests.length;await h.refresh();h.advance(60000);await flush();assert.equal(h.requests.length,count);h.unmount();
+});

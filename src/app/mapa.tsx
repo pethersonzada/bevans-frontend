@@ -675,6 +675,7 @@ export default function Mapa() {
         void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas',execucao)).catch(()=>{});
         rotaRef.current=[]; paradasRef.current=[]; visitadosRef.current=new Set();
         coordenadasRotaRef.current=[]; medidasRotaRef.current=null; progressoLinhaRef.current=null;
+        confirmandoParadaRef.current=false; setConfirmandoParada(false);
         setViagemAtiva(false); setPainelOperacional(null); setRota([]); setCoordenadasRota([]);
         setGaragem(null); setDestino(null); setManobraAtual(null); setProximaParada(null);
         setParadasRestantes(0); setDistanciaRestante(null); setEtaMinutos(null); setRecalculandoRota(false);
@@ -852,22 +853,26 @@ export default function Mapa() {
         if (!ponto?.passageiros.some(p => p.id === alunoId)) return;
         confirmandoParadaRef.current = true; setConfirmandoParada(true); setFeedbackParada('');
         const leitura = ++leituraOperacaoRef.current;
+        const controller=new AbortController(); controladoresAtivosRef.current.add(controller);
         try {
-            const painel = await lerPainelAtual(execucao);
+            const painel = await lerPainelAtual(execucao,controller.signal);
             if (!montadoRef.current || !focadaRef.current || execucao !== execucaoRef.current ||
                 leitura !== leituraOperacaoRef.current || paradasRef.current[0]?.chave !== chave || !onlineRef.current) return;
             const registro = painel.registros.find(r => r.alunoId === alunoId);
             const embarque = execucao.sentido === 'IDA';
             if (registro && (registro.estado === 'AGUARDANDO' || (!embarque && registro.estado === 'EMBARCADO'))) {
                 await alterarEstadoOperacional('VIAGEM', String(execucao.viagemId), registro, true,
-                    embarque ? 'EMBARCADO' : 'DESEMBARCADO');
+                    embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal);
             }
         } catch (error) {
-            if (await verificar404Execucao(error,execucao)) return;
+            if (await verificar404Execucao(error,execucao,controller.signal)) return;
             if (montadoRef.current && execucao===execucaoRef.current) setErroRede(mensagemErroOperacao(error));
         } finally {
-            confirmandoParadaRef.current = false;
-            if (montadoRef.current) setConfirmandoParada(false);
+            controladoresAtivosRef.current.delete(controller);
+            if(execucao===execucaoRef.current && leitura===leituraOperacaoRef.current){
+                confirmandoParadaRef.current = false;
+                if (montadoRef.current) setConfirmandoParada(false);
+            }
         }
         if (montadoRef.current && focadaRef.current && execucao === execucaoRef.current)
             await atualizarOperacao(new AbortController().signal);
@@ -889,11 +894,12 @@ export default function Mapa() {
         confirmandoParadaRef.current = true;
         setConfirmandoParada(true); setFeedbackParada('');
         const leitura = ++leituraOperacaoRef.current;
+        const controller=new AbortController(); controladoresAtivosRef.current.add(controller);
         try {
             if (!onlineRef.current) throw new Error('Conecte-se para conferir a operação antes de concluir.');
             if (!destinoVoltaManual && !chegadaAtual(chegadaRef.current, chave, Date.now())) throw new Error('Aguardando chegada com GPS preciso e recente.');
             setPainelOperacional(null);
-            const painel = await lerPainelAtual(execucao);
+            const painel = await lerPainelAtual(execucao,controller.signal);
             if (!montadoRef.current || !focadaRef.current || leitura !== leituraOperacaoRef.current ||
                 execucao !== execucaoRef.current || paradasRef.current[0]?.chave !== chave) return;
             setPainelOperacional(painel);
@@ -912,7 +918,7 @@ export default function Mapa() {
             let chaves = [...visitadosRef.current, chave];
             if (conclusoesOficiaisRef.current) {
                 const revisao = ordemRevisaoRef.current;
-                const resultado = await registrarConclusaoOficial(execucao.viagemId, revisao, chave, true);
+                const resultado = await registrarConclusaoOficial(execucao.viagemId, revisao, chave, true,controller.signal);
                 if (!montadoRef.current || execucao !== execucaoRef.current || leitura !== leituraOperacaoRef.current ||
                     revisao !== ordemRevisaoRef.current) return;
                 conferirPainelParadas(resultado.pontos, resultado.painel, execucao.viagemId, execucao.sentido);
@@ -933,11 +939,14 @@ export default function Mapa() {
             atualizarTrajetoPendente(rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)), Date.now());
             setFeedbackParada(`Parada concluída: ${ponto.nome}.`);
         } catch (error) {
-            if (await verificar404Execucao(error,execucao)) return;
+            if (await verificar404Execucao(error,execucao,controller.signal)) return;
             if (montadoRef.current && execucao === execucaoRef.current) setFeedbackParada(mensagemErroOperacao(error,'consulta'));
         } finally {
-            confirmandoParadaRef.current = false;
-            if (montadoRef.current) setConfirmandoParada(false);
+            controladoresAtivosRef.current.delete(controller);
+            if(execucao===execucaoRef.current && leitura===leituraOperacaoRef.current){
+                confirmandoParadaRef.current = false;
+                if (montadoRef.current) setConfirmandoParada(false);
+            }
         }
     }
 

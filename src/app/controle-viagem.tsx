@@ -31,7 +31,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
     const terminal = (e:unknown) => tipo==='VIAGEM' && (e as {resource?:string;resourceId?:string})?.resource==='viagem' &&
         (e as {resourceId?:string})?.resourceId===id;
     const invalidar = () => {
-        if(terminalRef.current) return;
+        if(!mounted.current || terminalRef.current) return;
         terminalRef.current=true;
         escritaRef.current?.abort();
         setIndisponivel(true);
@@ -177,7 +177,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
                 onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
                 contentContainerStyle={styles.driverContent} keyboardShouldPersistTaps="handled">
             {!!feedback && <View style={styles.driverFeedback}><Text accessibilityLiveRegion="polite" style={styles.driverSecondary}>{feedback}</Text></View>}
-            {error ? <AsyncState message={error} onRetry={reload} /> : !operacao ? <AsyncState loading /> : <>
+            {error ? <AsyncState message={error} onRetry={indisponivel?undefined:reload} /> : !operacao ? <AsyncState loading /> : <>
                 <View style={styles.driverSummary}>
                     {([['Na van', quantidadeNaVan, 'people-outline'], ['Pendentes', voltaPrivada ? pendentes.length : aguardando.length, 'time-outline'], ['Desembarcados', operacao.contadores.desembarcados, 'checkmark-circle-outline']] as const).map(([label,total,icone]) => (
                         <View key={label} style={styles.driverStat} accessible accessibilityLabel={`${label}: ${total}`}>
@@ -238,7 +238,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
                 </>}
                 {!registros.length && <AsyncState status="empty" title="Nenhum passageiro nesta operação" />}
             </>}
-            <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} somenteEstado onFinalizada={aoFinalizar} onIndisponivel={invalidar} />
+            {!indisponivel && <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} somenteEstado onFinalizada={aoFinalizar} onIndisponivel={invalidar} />}
         </ScrollView></SafeAreaView>;
     }
     return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -253,7 +253,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
             {execucao.error&&<AsyncState message={execucao.error} onRetry={execucao.reload}/>}
             {execucao.data&&<><Text style={{ color: theme.colors.text }}>{execucao.data.estado==='EM_ANDAMENTO'?'Execução em andamento':execucao.data.estado==='FINALIZADA'?'Execução finalizada':'Execução cancelada'}</Text><RoteiroExecucaoExcursao execucao={execucao.data}/></>}
         </>}
-        {error ? <AsyncState message={error} onRetry={reload} /> : !data ? <AsyncState loading /> : <>
+        {error ? <AsyncState message={error} onRetry={indisponivel?undefined:reload} /> : !data ? <AsyncState loading /> : <>
             {'contadores' in data && <View style={styles.counters}>{([
                 ['Esperados', data.contadores.esperados], [voltaPrivada ? 'Desembarques pendentes' : 'Aguardando', data.contadores.aguardando], ['Na van', data.contadores.naVan],
                 ['Não embarcaram', data.contadores.naoEmbarcaram], ['Desembarcados', data.contadores.desembarcados],
@@ -280,7 +280,7 @@ export function Painel({ tipo, id, motorista, excursaoId, finalidade, turmaId }:
                 </> : <Text style={{ color: theme.colors.text }}>Em caso de toque acidental, peça uma correção ao motorista.</Text>}
             </View>)}
         </>}
-        {(tipo === 'VIAGEM' || motorista) && <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} onFinalizada={aoFinalizar} onIndisponivel={invalidar} />}
+        {!indisponivel && (tipo === 'VIAGEM' || motorista) && <RastreamentoViagem key={`${tipo}:${id}`} tipo={tipo} id={id} motorista={motorista} onFinalizada={aoFinalizar} onIndisponivel={invalidar} />}
     </ScrollView></SafeAreaView>;
 }
 const styles = themedStyles(() => StyleSheet.create({
