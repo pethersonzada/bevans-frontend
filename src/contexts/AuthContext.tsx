@@ -2,7 +2,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { errorMessage, onSessionExpired, beginApiLogout } from '../config/api';
+import { ApiError, errorMessage, onSessionExpired, beginApiLogout, getApiSession, isApiSessionActive, assertApiSession, type ApiSession } from '../config/api';
 import { auth } from '../config/firebase';
 import { EMPTY_USER, SESSION_KEYS, fetchSessionUser, type SessionUser } from '../services/session';
 import { definirSessaoPush, prepararSessaoPush, encerrarSessaoPush } from '../services/push';
@@ -15,7 +15,7 @@ type AuthContextData = {
     sessionError: string | null;
     sessionGeneration: number;
     retrySession: () => void;
-    signIn: (userData: SessionUser) => Promise<void>;
+    signIn: (userData: SessionUser, session: ApiSession) => Promise<void>;
     signOut: () => Promise<void>;
     updateAddress: (address: string) => Promise<void>;
 };
@@ -88,8 +88,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if(firebaseOwnerRef.current!==firebaseUser){firebaseOwnerRef.current=firebaseUser;setSessionGeneration(value=>value+1);}
             definirSessaoConvites(firebaseUser?.uid||null);
             void limparPublicacaoDeOutraConta(firebaseUser?.uid||null).catch(()=>{});
+            const firebaseSession=getApiSession();
             const currentRevision = ++revision.current;
-            const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser;
+            const active = () => revision.current === currentRevision && auth.currentUser === firebaseUser && (!firebaseUser || isApiSessionActive(firebaseSession));
             currentUserRef.current=EMPTY_USER;
             setUser(EMPTY_USER);
             definirSessaoPush(null);
@@ -111,11 +112,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (entries.firebaseUid &&
                     entries.firebaseUid !== firebaseUser.uid) return;
 
-                if (!restaurandoSessao) return;
+                if (!restaurandoSessao || !firebaseSession) return;
 
-                const restored = await fetchSessionUser(
-                    firebaseUser.uid
-                );
+                const restored = await fetchSessionUser(firebaseUser.uid,firebaseSession);
 
                 if (!active()) return;
 
@@ -151,9 +150,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
     }, [persist, retry, signOut]);
 
-    const signIn = useCallback(async (userData: SessionUser) => {
+    const signIn = useCallback(async (userData: SessionUser, session: ApiSession) => {
+        assertApiSession(session);
         if(logoutTask.current)await logoutTask.current;
-        const firebaseUser = auth.currentUser;
+        assertApiSession(session);
+        const firebaseUser = session.owner;
         if (!firebaseUser || !userData.id || !/^[1-9]\d*$/.test(userData.id)) {
             throw new Error('Sessão inválida. Entre novamente.');
         }
@@ -161,15 +162,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if(firebaseOwnerRef.current!==firebaseUser){firebaseOwnerRef.current=firebaseUser;setSessionGeneration(value=>value+1);}
         definirSessaoConvites(firebaseUser.uid);
         await prepararSessaoPush(userData.id);
-        const active=()=>revision.current===currentRevision && auth.currentUser===firebaseUser;
-        if(!active())return;
+        const active=()=>revision.current===currentRevision && isApiSessionActive(session);
+        const ensureActive=()=>{if(!active())throw new ApiError('Sua sessão mudou. Entre novamente.','session');};
+        ensureActive();
         await persist(async () => {
             if(!active())return;
             await AsyncStorage.multiRemove(['userName', 'userTipo', 'userEndereco']);
             if(!active())return;
             await AsyncStorage.multiSet([['userId', userData.id!], ['firebaseUid', firebaseUser.uid]]);
         });
-        if (revision.current !== currentRevision || auth.currentUser !== firebaseUser) return;
+        ensureActive();
         currentUserRef.current=userData;
         setUser(userData);
         setSessionError(null);
