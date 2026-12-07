@@ -1,7 +1,7 @@
 package com.bevans.navpoc
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Button
@@ -18,13 +18,13 @@ import com.mapbox.navigation.base.route.NavigationRouterCallback
 import com.mapbox.navigation.base.route.RouterFailure
 import com.mapbox.navigation.base.trip.model.RouteProgress
 import com.mapbox.navigation.core.MapboxNavigation
-import com.mapbox.navigation.core.lifecycle.MapboxNavigationProvider
+import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
 import com.mapbox.navigation.core.trip.session.LocationMatcherResult
 import com.mapbox.navigation.core.trip.session.LocationObserver
 import com.mapbox.navigation.core.trip.session.RouteProgressObserver
 
 /** Standalone lab, no BeVans API, no operational writes or automatic trip starts. */
-class LabActivity : Activity() {
+class LabActivity : ComponentActivity() {
     private val contrato = ContratoOperacional()
     private var nav: MapboxNavigation? = null
     private var ticket: ContratoOperacional.Ticket? = null
@@ -86,7 +86,17 @@ class LabActivity : Activity() {
         val t = contrato.solicitar() ?: return
         ticket = t
         raw = 0; matched = 0
-        val n = MapboxNavigationProvider.create(NavigationOptions.Builder(applicationContext).build())
+        if (!MapboxNavigationApp.isSetup()) {
+            MapboxNavigationApp.setup { NavigationOptions.Builder(applicationContext).build() }
+        }
+        MapboxNavigationApp.attach(this)
+        val n = MapboxNavigationApp.current()
+        if (n == null) {
+            MapboxNavigationApp.detach(this)
+            contrato.cancelar(); ticket = null
+            status.text = "Inicialização pendente. Tente novamente."
+            return
+        }
         nav = n
         n.registerLocationObserver(locationObserver)
         n.registerRouteProgressObserver(progressObserver)
@@ -117,7 +127,7 @@ class LabActivity : Activity() {
             n.unregisterRouteProgressObserver(progressObserver)
             n.stopTripSession()
             n.setNavigationRoutes(emptyList())
-            MapboxNavigationProvider.destroy()
+            MapboxNavigationApp.detach(this)
         }
         status.text = "Ensaio parado."
     }
