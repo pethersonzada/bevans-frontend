@@ -22,6 +22,7 @@ test('uma viagem privada admite três envios em rajada e repõe uma ficha a cada
     for (let i = 0; i < 3; i++) {
         assert.equal(e.iniciarConsulta(s, 100000), true, `Ficha da rajada ${i + 1}`);
         assert.equal(e.reservarEnvio(s), true);
+        assert.equal(e.reservarEnvio(s), false, 'Um voo só consome uma ficha');
         assert.equal(e.iniciarConsulta(s, 100000), false, 'Mesmo com fichas a viagem mantém um único voo');
         e.finalizarConsulta(s, 100000);
     }
@@ -70,4 +71,51 @@ test('LOCAL EmCurso aguarda o Retry-After exato e repete com o mesmo requestId',
     assert.equal(pedidos.length, 3, 'A posição estava fresca no vencimento do Retry-After');
     assert.equal(pedidos[2].requestId, pedidos[1].requestId);
     assert.notEqual(pedidos[1].requestId, pedidos[0].requestId);
+});
+
+test('dois rumos opostos confirmam retorno mesmo com desvio lateral zero', async t => {
+    const inicio = ponto(0, 0), fim = ponto(600, 0);
+    const h = harness({ primeiraAmostra: false, statusCampos: { modalidade: 'PRIVADA' },
+        dados: [pontoRoteiro('ORIGEM', 'Origem sintética', inicio.latitude, inicio.longitude),
+            pontoRoteiro('DESTINO', 'Destino sintético', fim.latitude, fim.longitude)] });
+    t.after(() => h.unmount());
+    h.render(); await flush(); h.render();
+    for (const x of [0, 7, 14, 21, 28]) {
+        h.tick(ponto(x, 0), { advance: 650, speed: 10, heading: 90 }); await flush();
+    }
+    h.tick(ponto(21, 0), { advance: 650, speed: 10, heading: 270 }); await flush();
+    assert.equal(h.direcoes.length, 1);
+    h.tick(ponto(14, 0), { advance: 650, speed: 10, heading: 270 }); await flush();
+    assert.equal(h.direcoes.length, 2);
+    assert.ok(h.gps().diagnosticosGps.some(d => d[0] === 'desvio' && d[2] === 'contramao'));
+});
+
+test('ruído no começo da rota e na saída do semáforo não gastam fichas', async () => {
+    for (const [id, semente] of [['alta', 13], ['tunel', 13], ['semaforo', 2]]) {
+        const resultado = await medirTrilha(gerarTrilha(id, { semente }));
+        assert.equal(resultado.chamadasTotal, 1, `Consulta extra em ${id} com semente ${semente}`);
+    }
+});
+
+test('429 bloqueia a viagem até Retry-After mesmo após reconectar', async t => {
+    const pedidos = [];
+    const h = harness({
+        primeiraAmostra: false, statusCampos: { modalidade: 'PRIVADA' },
+        mapboxHandler: (_coords, n, _url, pedido) => {
+            pedidos.push(pedido);
+            return new Response(null, { status: 429, headers: { 'Retry-After': '20' } });
+        },
+    });
+    t.after(() => h.unmount());
+    h.render(); await flush(); h.render();
+    h.tick(ponto(0, 0), { advance: 650, speed: 10, heading: 90 }); await flush();
+    assert.equal(pedidos.length, 1);
+    h.setOnline(false); h.setOnline(true); await flush();
+    h.advance(19999);
+    h.tick(ponto(200, 0), { advance: 0, speed: 10, heading: 90 }); await flush();
+    assert.equal(pedidos.length, 1);
+    h.advance(1); await flush();
+    assert.equal(pedidos.length, 2);
+    assert.equal(pedidos[1].requestId, pedidos[0].requestId);
+    assert.ok(Date.parse(pedidos[1].origem.observadoEm) > Date.parse(pedidos[0].origem.observadoEm));
 });
