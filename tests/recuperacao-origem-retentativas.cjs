@@ -55,7 +55,7 @@ test('tela descarta origem efetiva incompatível e consulta automaticamente nova
         assert.equal(h.gps().mutacoesOperacionais.length,0);
     }finally{h.unmount();}
 });
-for(const codigo of ['ContadorIndisponivel','Servidor','RespostaInvalida']){
+for(const codigo of ['ContadorIndisponivel','Servidor','RespostaInvalida','ReplayIndisponivel']){
     test('falha transitória '+codigo+' com geometria existente rearma com nova origem e UUID',async()=>{
         const pedidos=[];
         const h=harness({dados:dadosSinteticos(),primeiraAmostra:false,statusCampos:{modalidade:'PRIVADA'},

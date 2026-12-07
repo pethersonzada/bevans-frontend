@@ -253,6 +253,7 @@ export default function Mapa() {
         useState<number | null>(null);
 
     const [etaMinutos, setEtaMinutos] = useState<number | null>(null);
+    const [estimativaProxima, setEstimativaProxima] = useState<{ distancia: number; eta: number | null } | null>(null);
 
     const [turmaIdAtual, setTurmaIdAtual] = useState<number | null>(null);
 
@@ -581,13 +582,15 @@ export default function Mapa() {
         medidasRotaRef.current = medirRota(coordenadas);
         histereseVisualRef.current.reset();
         progressoLinhaRef.current = null;
-        estimativaRef.current = duracoes?.length === paradas.length && duracoes.every(d => d === null || (Number.isFinite(d) && d >= 0))
-            ? { duracoes, limites: paradas.map(p => p.indiceRota) } : null;
+        const roteadas = paradas.filter(p => p.indiceRota >= 0);
+        estimativaRef.current = duracoes?.length === roteadas.length && roteadas.every((p, i) => p === paradas[i]) &&
+            duracoes.every(d => d === null || (Number.isFinite(d) && d >= 0))
+            ? { duracoes, limites: roteadas.map(p => p.indiceRota) } : null;
         const quadro = quadroVisualRef.current;
         if (quadro) publicarQuadro({ ...quadro, progresso: null });
         manobrasRef.current = manobras;
         setManobraAtual(null);
-        setDistanciaRestante(null);
+        setDistanciaRestante(null); setEstimativaProxima(null);
         setEtaMinutos(null);
         paradasRef.current = paradas;
         indiceParadaVisualRef.current = null;
@@ -634,7 +637,7 @@ export default function Mapa() {
             restante.every((p, i) => p.chave === pendentes[i].chave &&
                 p.ponto.latitude === pendentes[i].latitude && p.ponto.longitude === pendentes[i].longitude);
         chegadaRef.current = null; setChegada(null);
-        setManobraAtual(null);
+        setManobraAtual(null); setEstimativaProxima(null);
         const fix = posicaoUtilizavel();
         const inicioRestante = deslocamento > 0 ? antes[deslocamento - 1]?.indiceRota : indiceMinimoRef.current;
         const compativelEspacial = !fix || !restante.length || !!medidas &&
@@ -667,7 +670,7 @@ export default function Mapa() {
         medidasRotaRef.current = null;
         direcoesRef.current?.abort();
         estimativaRef.current = null; manobrasRef.current = [];
-        setDistanciaRestante(null); setEtaMinutos(null);
+        setDistanciaRestante(null); setEstimativaProxima(null); setEtaMinutos(null);
         setTrajetoIncompativel(true);
         if (retentativaRef.current.falhas === 0) retentativaRef.current.liberadaEm = 0;
         solicitarRotaSeNecessaria('parada-confirmada');
@@ -699,7 +702,7 @@ export default function Mapa() {
         confirmandoParadaRef.current=false; setConfirmandoParada(false);
         setViagemAtiva(false); setPainelOperacional(null); setRota([]); setCoordenadasRota([]);
         setGaragem(null); setDestino(null); setManobraAtual(null); setProximaParada(null);
-        setParadasRestantes(0); setDistanciaRestante(null); setEtaMinutos(null); setRecalculandoRota(false);
+        setParadasRestantes(0); setDistanciaRestante(null); setEstimativaProxima(null); setEtaMinutos(null); setRecalculandoRota(false);
         setErroNavegacao(errorMessage(error)); setLoading(false);
         router.replace('/(tabs)/home');
     }
@@ -841,7 +844,7 @@ export default function Mapa() {
                     setManobraAtual(null);
                     setProximaParada(null);
                     setParadasRestantes(0);
-                    setDistanciaRestante(null);
+                    setDistanciaRestante(null); setEstimativaProxima(null);
                     setEtaMinutos(null);
                     rotaRef.current = [];
                     setRota([]);
@@ -1139,7 +1142,7 @@ export default function Mapa() {
             setErroNavegacao(null);
             setManobraAtual(null);
             setEtaMinutos(null);
-            setDistanciaRestante(null);
+            setDistanciaRestante(null); setEstimativaProxima(null);
         }
 
         function perderSinal() {
@@ -1162,7 +1165,7 @@ export default function Mapa() {
             if(ultimoGpsCameraRef.current&&modoCameraRef.current==='ACOMPANHAMENTO'&&ultimoQuadroCameraRef.current)
                 seguirCamera(ultimoQuadroCameraRef.current,false,false);
             setVelocidadeAtual(0);
-            setDistanciaRestante(null);
+            setDistanciaRestante(null); setEstimativaProxima(null);
             setEtaMinutos(null);
             setManobraAtual(null);
         }
@@ -1272,6 +1275,13 @@ export default function Mapa() {
                 setDistanciaRestante(completo ? restante : null);
                 const estimativa = estimativaRef.current;
                 const segundos = estimativa && estimarSegundosRestantes(estimativa.duracoes, estimativa.limites, medidas.acumuladas, metros);
+                const fimProxima = medidas.acumuladas[parada.indiceRota];
+                const indiceDuracao = estimativa?.limites.indexOf(parada.indiceRota, Math.max(0, estimativa.limites.length - paradasRef.current.filter(p => p.indiceRota >= 0).length)) ?? -1;
+                const segundosProxima = estimativa && indiceDuracao >= 0 && estimativa.duracoes[indiceDuracao] !== null
+                    ? estimarSegundosRestantes(estimativa.duracoes.slice(0, indiceDuracao + 1), estimativa.limites.slice(0, indiceDuracao + 1), medidas.acumuladas, metros) : null;
+                setEstimativaProxima(!completo && Number.isFinite(fimProxima) ? {
+                    distancia: Math.max(0, fimProxima - metros), eta: segundosProxima === null ? null : Math.ceil(segundosProxima / 60),
+                } : null);
                 temEta = completo && segundos !== null;
                 setEtaMinutos(!completo || segundos === null ? null : Math.ceil(segundos / 60));
                 const inicio = indiceMinimoRef.current;
@@ -1281,15 +1291,15 @@ export default function Mapa() {
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
             } else {
-                setDistanciaRestante(null);
+                setDistanciaRestante(null); setEstimativaProxima(null);
                 setEtaMinutos(null);
                 setManobraAtual(null);
             }
 
-            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante, !!orientacao && !desvio && estado !== 'fora' && estado !== 'contramao', agora);
+            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante, !!orientacao && !desvio && estado === 'alinhado', agora);
             if (tempoConfirmacao !== null) medirNavegacao('orientacao-restaurada', tempoConfirmacao);
             if (execucaoRef.current && parada) {
-                const coerente = !!orientacao && !desvio && estado !== 'fora' && estado !== 'contramao';
+                const coerente = !!orientacao && !desvio && estado === 'alinhado';
                 const concluido = episodio.avaliar(amostra.instante, coerente, agora);
                 const saude = episodio.atual(agora);
                 setRecuperacaoPersistente(saude.perdaMs >= 8000);
@@ -1842,7 +1852,7 @@ export default function Mapa() {
             // Novo intento usa novo UUID e a posição atual; recusa explícita
             // (EmCurso, Limite, SemGps) conserva a semântica de retry existente.
             const novoIntento = expirou || error instanceof ErroDirecoes &&
-                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' ||
+                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' || error.codigo === 'ReplayIndisponivel' ||
                  error.codigo === 'ContadorIndisponivel' || error.codigo === 'Servidor');
             if (novoIntento) rearmarConsulta(evento);
             const falhas = retentativaRef.current.falhas + 1;
@@ -2495,6 +2505,8 @@ export default function Mapa() {
                 }
                 distanciaRestante={distanciaRestante}
                 etaMinutos={etaMinutos}
+                distanciaProximaParada={estimativaProxima?.distancia ?? null}
+                etaProximaParadaMinutos={estimativaProxima?.eta ?? null}
                 viagemAtiva={viagemAtiva}
                 onIniciarViagem={() => { }}
                 onEncerrarViagem={handleEncerrarViagem}
