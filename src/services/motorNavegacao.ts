@@ -8,7 +8,8 @@ export const GPS_EXPIRA_MS = 5000;
 export const GPS_VISUAL_EXPIRA_MS = 30000;
 const GPS_TOLERANCIA_FUTURO_MS = 1000;
 const GPS_TOLERANCIA_VISUAL_FUTURO_MS = 5000;
-const PRECISAO_MOTOR_METROS = 65;
+export const PRECISAO_MOTOR_METROS = 65;
+const VELOCIDADE_FISICA_MAXIMA = 45;
 const PRECISAO_VISUAL_METROS = 5000;
 // Limite visual não altera validade ou origem da amostra física.
 export const ANIMACAO_MAXIMA_MS = 320;
@@ -103,6 +104,17 @@ export function diferencaAngular(a: number, b: number) {
 function rumoEntre(a: LatLng, b: LatLng) {
     const dx = (b.longitude - a.longitude) * Math.cos(a.latitude * Math.PI / 180);
     return (Math.atan2(dx, b.latitude - a.latitude) * 180 / Math.PI + 360) % 360;
+}
+
+function alcanceFisico(a: AmostraValidada, b: AmostraValidada) {
+    return VELOCIDADE_FISICA_MAXIMA * (b.instante - a.instante) / 1000 + 3 * b.precisao;
+}
+
+function saltoLateral(a: AmostraValidada, b: AmostraValidada, distancia: number) {
+    if (distancia <= 50 || b.rumoSensor === null || b.velocidade === null || b.velocidade < 3 || b.precisao > 25) return false;
+    const velocidade = Math.min(VELOCIDADE_FISICA_MAXIMA, Math.max(a.velocidade ?? 0, b.velocidade) + 10);
+    const margem = velocidade * (b.instante - a.instante) / 1000 + 3 * b.precisao;
+    return distancia > margem && diferencaAngular(b.rumoSensor, rumoEntre(a.ponto, b.ponto)) > 60;
 }
 
 type Candidato = Projecao & { metros: number; angulo: number; custo: number };
@@ -255,11 +267,11 @@ export function criarMotorNavegacao() {
             }
             if (anterior && !retomada) {
                 const distancia = distanciaMetros(anterior.ponto, amostra.ponto);
-                const margem = anterior.precisao + amostra.precisao + 8;
-                const implausivel = distancia > margem + (intervaloMs / 1000) * 60;
+                const implausivel = distancia > alcanceFisico(anterior, amostra) || saltoLateral(anterior, amostra, distancia);
                 if (implausivel) {
-                    const recuperou = suspeita && amostra.instante - suspeita.instante < GPS_EXPIRA_MS &&
-                        distanciaMetros(suspeita.ponto, amostra.ponto) <= margem + 30;
+                    const recuperou = suspeita && amostra.instante > suspeita.instante &&
+                        amostra.instante - suspeita.instante < GPS_EXPIRA_MS &&
+                        distanciaMetros(suspeita.ponto, amostra.ponto) <= alcanceFisico(suspeita, amostra);
                     if (!recuperou) {
                         suspeita = amostra;
                         return 'salto';

@@ -14,7 +14,7 @@ test('fix além de 45 m/s vezes o intervalo mais três precisões exige confirma
     const processar = (x, t) => motor.processar(leitura(x, t), t, null);
     assert.equal(processar(0, 100000).amostra.instante, 100000);
     assert.equal(processar(44, 100650), 'salto');
-    assert.equal(processar(53, 101300).amostra.instante, 101300);
+    assert.equal(processar(82, 101300).amostra.instante, 101300);
 });
 
 test('um segundo salto incoerente é rejeitado e não desloca a referência confiável', () => {
