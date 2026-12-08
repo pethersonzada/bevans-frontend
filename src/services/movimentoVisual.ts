@@ -328,17 +328,30 @@ export function criarHistereseVisual(){
 }
 export type FixHistorico={ponto:LatLng;instante:number;precisao:number;velocidade:number|null};
 export type HistoricoFisico={trechos:[number,number][][];ultimo:FixHistorico|null};
+// Limite global do traçado de apresentação; não limita telemetria operacional.
+export const MAX_PONTOS_HISTORICO = 8000;
+function limitarHistorico(trechos: HistoricoFisico['trechos']) {
+    let excedente = trechos.reduce((n, t) => n + t.length, 0) - MAX_PONTOS_HISTORICO;
+    if (excedente <= 0) return trechos;
+    let inicio = 0;
+    while (inicio < trechos.length && excedente >= trechos[inicio].length) {
+        excedente -= trechos[inicio].length; inicio++;
+    }
+    const recentes = trechos.slice(inicio);
+    if (excedente && recentes.length) recentes[0] = recentes[0].slice(excedente);
+    return recentes;
+}
 export function adicionarHistorico(h:HistoricoFisico,fix:FixHistorico):HistoricoFisico{
-    if(fix.precisao>35)return {...h,ultimo:null};
+    if(!Number.isFinite(fix.precisao)||fix.precisao<=0||fix.precisao>35)return {...h,ultimo:null};
     const anterior=h.ultimo;
     if(anterior&&fix.instante<=anterior.instante)return h;
     const dt=anterior?(fix.instante-anterior.instante)/1000:Infinity;
     const d=anterior?distanciaMetros(anterior.ponto,fix.ponto):Infinity;
     const c:[number,number]=[fix.ponto.longitude,fix.ponto.latitude];
     if(!anterior||dt>5||d>50*dt+35){
-        return {trechos:[...h.trechos.slice(-63),[c]],ultimo:fix};
+        return {trechos:limitarHistorico([...h.trechos.slice(-63),[c]]),ultimo:fix};
     }
     if(d<Math.max(3,Math.min(10,fix.precisao/2)))return h;
     const ultimo=h.trechos.at(-1)??[];
-    return {trechos:[...h.trechos.slice(0,-1),[...ultimo.slice(-1999),c]],ultimo:fix};
+    return {trechos:limitarHistorico([...h.trechos.slice(0,-1),[...ultimo.slice(-1999),c]]),ultimo:fix};
 }

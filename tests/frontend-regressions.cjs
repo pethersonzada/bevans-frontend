@@ -336,6 +336,7 @@ function sessionHarness(initialStorage = {}, profileImplementation, pushImplemen
         '../services/push': { definirSessaoPush() {}, prepararSessaoPush: async () => {}, encerrarSessaoPush: async owner => { if(pushImplementation)await pushImplementation(owner); } },
         '../services/convitesCompartilhamento': { definirSessaoConvites() {} },
         '../services/navigationLocation': { pararPublicacaoNativa: async () => { if(gpsImplementation)await gpsImplementation(); }, limparPublicacaoDeOutraConta: async () => {} },
+        '../services/sessaoNavegacao': load('src/services/sessaoNavegacao.ts'),
         '../services/session': { ...realSession, fetchSessionUser: async uid => {
             assert.equal(uid, 'firebase-ana'); profileCalls++;
             return profileImplementation ? profileImplementation() : sessionUser;
@@ -534,7 +535,7 @@ test('focused polling stops on background and blur and resumes once on foregroun
     let focus, appStateChange, networkChange, calls = 0, removed = false, networkRemoved = false, signal;
     const sessionController=new AbortController();const session={signal:sessionController.signal};
     const { useFocusedPolling } = load('src/hooks/useFocusedPolling.ts', {
-        react: { useRef: current => ({ current }), useCallback: fn => fn },
+        react: { useRef: current => ({ current }), useCallback: fn => fn, useEffect: fn => fn() },
         'expo-router': { useFocusEffect: fn => { focus = fn; } },
         'react-native': { AppState: { currentState: 'active', addEventListener: (_, fn) => {
             appStateChange = fn; return { remove: () => { removed = true; } };

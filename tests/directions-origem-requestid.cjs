@@ -57,3 +57,8 @@ test('retentativa só reutiliza UUID com payload integralmente idêntico',()=>{
  }
  assert.equal(d.identidadeRetentativa(novo()).origem.observadoEm,origem.observadoEm);
 });
+
+test('política classifica todos os códigos, separando erro permanente de recuperação',()=>{
+ const grupos={sucesso:['Ok'],alternativa:['NoRoute','NoSegment'],'novo-intento':['Rede','Servidor','RespostaInvalida','ReplayIndisponivel','RequestIdConflitante','ContadorIndisponivel','Cancelada'],aguardar:['EmCurso','Limite','OrcamentoGlobal','SemGps'],contexto:['InvalidInput','TrechoLocal'],configuracao:['SemAcesso','Desativado'],revisao:['Revisao'],fim:['Orcamento']};
+ for(const [politica,codigos] of Object.entries(grupos))for(const codigo of codigos)assert.equal(d.politicaDirecoes(codigo),politica,codigo);
+});
