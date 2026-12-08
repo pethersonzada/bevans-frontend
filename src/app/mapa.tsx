@@ -1729,9 +1729,22 @@ export default function Mapa() {
                 }, n=>confirmarContador(sessao,n));
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
+            // O fix do envio não comprova a posição na chegada da resposta.
+            // Não publicar nem guardar a candidata se o GPS expirou/degradou.
+            // Uma nova amostra roteável retomará automaticamente a tentativa.
+            if (!agora) {
+                rearmarConsulta(evento);
+                const falhas = retentativaRef.current.falhas + 1;
+                retentativaRef.current = { falhas, liberadaEm: falhas === 1 ? 0 :
+                    Date.now() + Math.min(60000, 5000 * 2 ** (falhas - 2)) };
+                medirNavegacao('directions-bloqueio', Date.now() - inicio, 'cancelada', undefined,
+                    { motivoDirecoes: motivo, bloqueioDirecoes: 'gps-inutilizavel-na-resposta' });
+                medirNavegacao('directions', Date.now() - inicio, 'cancelada');
+                return;
+            }
             // Uma resposta de fallback/cache não é automaticamente ancorada no
             // fix solicitado. Verificar a origem efetiva mesmo sem deslocamento.
-            if (!origemEfetivaCompativel(coordenadas, origemEfetiva, origem, agora ?? origem)) {
+            if (!origemEfetivaCompativel(coordenadas, origemEfetiva, origem, agora)) {
                 rearmarConsulta(evento);
                 const falhas = retentativaRef.current.falhas + 1;
                 retentativaRef.current = { falhas, liberadaEm: Date.now() + Math.min(60000, 5000 * 2 ** (falhas - 1)) };
