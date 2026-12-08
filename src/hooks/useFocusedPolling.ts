@@ -5,7 +5,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { createPolling } from '../services/polling';
 import { getApiSession, isApiSessionActive } from '../config/api';
 
-export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, intervalMs: number, enabled: string | false, immediate = true, onOffline?: () => void, continuarSemFoco = false, visibilidadePip = false) {
+function useInicioPolling(task: (signal: AbortSignal) => Promise<void>, intervalMs: number, enabled: string | false, immediate = true, onOffline?: () => void, visibilidadePip = false) {
     const latest = useRef(task);
     latest.current = task;
     const key = useRef(enabled); key.current=enabled;
@@ -35,6 +35,14 @@ export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, 
         });
         return () => { session.signal.removeEventListener('abort',stop);polling.stop(); subscription.remove(); unsubscribeNetwork(); };
     }, [enabled, intervalMs, immediate, visibilidadePip]);
+    return iniciar;
+}
+export function useFocusedPolling(task: (signal: AbortSignal) => Promise<void>, intervalMs: number, enabled: string | false, immediate = true, onOffline?: () => void, continuarSemFoco = false, visibilidadePip = false) {
+    const iniciar=useInicioPolling(task,intervalMs,enabled,immediate,onOffline,visibilidadePip);
     useFocusEffect(useCallback(()=>continuarSemFoco?undefined:iniciar(),[continuarSemFoco,iniciar]));
     useEffect(()=>continuarSemFoco?iniciar():undefined,[continuarSemFoco,iniciar]);
+}
+export function useSessionPolling(task: (signal:AbortSignal)=>Promise<void>,intervalMs:number,enabled:string|false,immediate=true,onOffline?:()=>void,visibilidadePip=false){
+    const iniciar=useInicioPolling(task,intervalMs,enabled,immediate,onOffline,visibilidadePip);
+    useEffect(iniciar,[iniciar]);
 }

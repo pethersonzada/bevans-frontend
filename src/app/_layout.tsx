@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { NavegacaoCompactaFlutuante } from '../components/mapa/NavegacaoCompactaFlutuante';
 import { AberturaPush } from '../components/AberturaPush';
+import { SessaoNavegacaoProvider } from '../contexts/SessaoNavegacaoContext';
 
 function RootLayoutNav() {
     useThemeRevision();
@@ -22,7 +23,7 @@ function RootLayoutNav() {
     );
     const signedIn = Boolean(user.id);
     return (
-        <View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
+        <SessaoNavegacaoProvider key={user.id??'anonimo'} uid={signedIn&&user.tipo==='MOTORISTA'?user.id:null}><View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
@@ -53,7 +54,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="selecionar-rota-mapa" />
                 <Stack.Screen name="mapa" options={{freezeOnBlur:false}} />
             </Stack.Protected>
-        </Stack>{user.id && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View>
+        </Stack>{user.id && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View></SessaoNavegacaoProvider>
     );
 }
 

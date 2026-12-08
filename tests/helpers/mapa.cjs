@@ -168,7 +168,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         './gpsSegundoPlano': { iniciarGpsSegundoPlano: async () => false, gpsSegundoPlanoVigente: () => false, pararGpsSegundoPlano: async () => {} },
     }, relogio);
     const viagens = load('src/services/viagens.ts', { '../config/api': api }, relogio);
-    const module = load('src/app/mapa.tsx', {
+    const module = load('src/contexts/SessaoNavegacaoMotor.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         '../components/EditorOrdemRoteiro': { EditorOrdemRoteiro: 'EditorOrdem' },
         'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TextInput: 'Input', ActivityIndicator: 'Spinner', TouchableOpacity: 'Button', StatusBar: 'StatusBar', Modal: 'Modal', Linking: {}, useWindowDimensions: () => dimensoes, StyleSheet: { create: x => x } },
@@ -205,7 +205,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../services/diagnosticoNavegacao': { medirNavegacao: (...evento) => diagnosticosGps.push(evento) },
         '../services/roteiroNavegacao': r, '../services/roteiroOperacional': service,
         '../services/conclusaoParada': conclusao, '../services/operacoes': operacoes,
-        '../hooks/useFocusedPolling': { useFocusedPolling: task => { poll = task; } },
+        '../hooks/useFocusedPolling': { useSessionPolling: task => { poll = task; } },
         '../services/telemetria': gpsApiStatus !== undefined
             ? load('src/services/telemetria.ts', { './viagens': viagens }, relogio)
             : { createPositionSender: () => ({ send: async () => false, cancel() {} }) },
@@ -217,7 +217,8 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
         ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { const id = ++proximoQuadro; quadrosPendentes.set(id, fn); return id; }, cancelAnimationFrame: id => { quadrosPendentes.delete(id); } });
-    const render = () => { cursor = 0; effects = []; const tree = module.default(); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
+    const ciclo={assinarFoco(fn){focusTask=()=>{fn(true);return()=>fn(false);};focusCleanup=focusTask();return()=>{focusTask=undefined;focusCleanup=undefined;};},confirmar(){},encerrar(){}};
+    const render = () => { cursor = 0; effects = []; const tree = module.useMotorNavegacao({turmaId:'7',sentido:'ida',...params},ciclo); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
     const detalhes = () => { const tela = render(); const abrir = nodes(tela).find(n => n.props.accessibilityLabel === 'Ver detalhes da parada'); if (!nodes(tela).some(n => n.type === 'Modal') && abrir) { abrir.props.onPress(); return render(); } return tela; };
     const botaoConclusao = () => { const tela = render(); return nodes(tela).find(n => n.props.accessibilityLabel === 'Concluir parada') || nodes(detalhes()).find(n => n.props.accessibilityLabel === 'Concluir parada'); };
     const confirmarEncerramento = async (onPress) => { const antes = alerts.length; await onPress(); const alerta = alerts.slice(antes).find(a => /^Encerrar viagem\??$/i.test(a[0])); assert.ok(alerta, 'Encerramento exige confirmação explícita'); const confirmar = alerta[2].find(b => b.style === 'destructive'); assert.ok(confirmar); await confirmar.onPress(); await flush(); };
