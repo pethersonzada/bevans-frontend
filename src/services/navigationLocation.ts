@@ -51,6 +51,7 @@ const PRAZO_OPERACAO_NATIVA_MS = 13000;
 const OPERACOES_NATIVAS_PENDENTES = 2;
 
 type EventosGps = {
+    visivelExtra?: () => boolean;
     aoMudarVisibilidade: (visivel: boolean) => void;
     aoMudarAquisicao: (estado: AquisicaoGps) => void;
     aoMudarPermissao: (estado: PermissaoGps | null) => void;
@@ -61,7 +62,7 @@ type EventosGps = {
 /** A autorização sobrevive ao prompt do sistema. Cada período em primeiro plano tem sua própria assinatura. */
 export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
     let ativo = true;
-    let visivel = AppState.currentState == null || AppState.currentState === 'active';
+    let visivel = AppState.currentState == null || AppState.currentState === 'active' || eventos.visivelExtra?.() === true;
     let geracao = 0;
     let tokenAssinatura = 0;
     let permissao: PermissaoGps | null = null;
@@ -264,19 +265,21 @@ export function iniciarLocalizacaoNavegacao(eventos: EventosGps) {
         proximaAbertura = -Infinity;
     }
 
-    const ciclo = AppState.addEventListener('change', estado => {
+    function atualizarVisibilidade(estado=AppState.currentState) {
         if (estado === 'inactive') return;
-        const emPrimeiroPlano = estado === 'active';
+        const emPrimeiroPlano = estado === 'active' || eventos.visivelExtra?.() === true;
         if (visivel === emPrimeiroPlano) return;
         visivel = emPrimeiroPlano;
         if (!visivel) pausar();
         eventos.aoMudarVisibilidade(visivel);
         if (visivel) void verificarAcesso(!verificouAcesso);
-    });
+    }
+    const ciclo=AppState.addEventListener('change',atualizarVisibilidade);
     eventos.aoMudarVisibilidade(visivel);
     if (visivel) void verificarAcesso(true);
 
     return {
+        atualizarVisibilidade:()=>atualizarVisibilidade(),
         tentarNovamente() {
             if (!ativo || !visivel || checagem) return;
             pausar();

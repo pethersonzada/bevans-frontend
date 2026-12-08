@@ -18,6 +18,8 @@ import {
     useWindowDimensions,
     View,
 } from 'react-native';
+import { navegacaoCompacta, textoManobra, type ResumoCompacto } from '../services/navegacaoCompacta';
+import { pipNativo } from '../services/pipNativo';
 import { useAppAlert } from '../contexts/AppAlertContext';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
@@ -180,6 +182,35 @@ export default function Mapa() {
     }>();
 
     const { user } = useAuth();
+    const donoCompacto = useRef<object>({});
+    const compactoRef = useRef(false);
+    const [compacto,setCompacto] = useState(false);
+    const [mapaDuplicado,setMapaDuplicado] = useState(false);
+    const [pipDisponivel,setPipDisponivel] = useState(false);
+    const [emPip,setEmPip] = useState(false);
+    const resumoCompactoRef = useRef<ResumoCompacto | null>(null);
+    function continuarNavegacao() { return focadaRef.current || (compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)); }
+    function limparResumoCompacto() {
+        resumoCompactoRef.current=null;
+        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null});
+        if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null);
+    }
+    function encerrarCompacto() {
+        const possui=navegacaoCompacta.possui(donoCompacto.current);
+        compactoRef.current=false;setCompacto(false);resumoCompactoRef.current=null;
+        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null});
+        if(possui)void pipNativo.configurar(false,null);
+    }
+    function alternarCompacto() {
+        if(!navegacaoCompacta.possui(donoCompacto.current)||!execucaoRef.current||!viagemAtivaRef.current||terminalRef.current)return;
+        if(compactoRef.current){encerrarCompacto();return;}
+        compactoRef.current=true;setCompacto(true);
+        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:true,emMapa:focadaRef.current,resumo:resumoCompactoRef.current});
+        void pipNativo.configurar(true,resumoCompactoRef.current);
+    }
+    function voltarInicio() { if(compactoRef.current&&viagemAtivaRef.current&&!terminalRef.current)router.push('/(tabs)/home');else router.replace('/(tabs)/home'); }
+    useEffect(()=>{let ativo=true;void pipNativo.disponivel().then(ok=>{if(ativo)setPipDisponivel(ok);});return()=>{ativo=false;};},[]);
+    useEffect(()=>pipNativo.assinar(ativo=>{setEmPip(ativo);gpsRef.current?.atualizarVisibilidade?.();}),[]);
 
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -354,13 +385,17 @@ export default function Mapa() {
 
     useFocusEffect(useCallback(() => {
         focadaRef.current = true;
+        navegacaoCompacta.atualizar(donoCompacto.current,{emMapa:true});
         return () => {
             focadaRef.current = false;
             limparEstimativaRef.current?.();
-            if (direcoesRef.current) rearmarConsulta();
-            direcoesRef.current?.abort();
-            publisherRef.current?.cancel();
-            ++leituraOperacaoRef.current;
+            navegacaoCompacta.atualizar(donoCompacto.current,{emMapa:false});
+            if (!compactoRef.current) {
+                if (direcoesRef.current) rearmarConsulta();
+                direcoesRef.current?.abort();
+                publisherRef.current?.cancel();
+                ++leituraOperacaoRef.current;
+            }
             chegadaRef.current = null;
             setChegada(null);
         };
@@ -402,6 +437,7 @@ export default function Mapa() {
             onlineRef.current = available;
             setOnline(available);
             if (!available) {
+                limparResumoCompacto();
                 if (direcoesRef.current) rearmarConsulta();
                 direcoesRef.current?.abort();
                 publisherRef.current?.cancel();
@@ -683,6 +719,7 @@ export default function Mapa() {
     }
 
     function invalidarExecucao(execucao: ExecucaoRoteiro, error: unknown) {
+        encerrarCompacto();
         if (terminalRef.current || !montadoRef.current || execucaoRef.current !== execucao ||
             usuarioAtualRef.current !== execucao.usuarioId || escopoAtualRef.current !== chaveEscopo) return;
         terminalRef.current=true;
@@ -831,6 +868,7 @@ export default function Mapa() {
                 if (error instanceof ExecucaoDesatualizada) {
                     void pararPublicacaoNativa('VIAGEM', String(execucao.viagemId)).catch(() => {});
                     encerrarSessaoDirecoes(execucao);
+                    encerrarCompacto();
                     execucaoRef.current = null;
                     viagemAtivaRef.current = false;
                     setViagemAtiva(false);
@@ -860,7 +898,7 @@ export default function Mapa() {
             }
         }
     }
-    useFocusedPolling(atualizarOperacao, 10000, !loading && viagemAtiva && user?.id ? `${user.id}:${viagemIdRef.current}` : false);
+    useFocusedPolling(atualizarOperacao, 10000, !loading && viagemAtiva && user?.id ? `${user.id}:${viagemIdRef.current}` : false, true, undefined, compacto, emPip);
 
     function abrirConfiguracoesPassageiros() {
         if (!execucaoRef.current || confirmandoParadaRef.current || encerrandoRef.current) return;
@@ -977,6 +1015,10 @@ export default function Mapa() {
     useEffect(() => {
         montadoRef.current = true;
         terminalRef.current=false;
+        if (!user?.id || !navegacaoCompacta.adquirir(donoCompacto.current,user.id)) {
+            setMapaDuplicado(true);setLoading(false);return;
+        }
+        setMapaDuplicado(false);
         let ativo = true;
         let timerSinal: ReturnType<typeof setTimeout> | undefined;
         let timerVisual: ReturnType<typeof setTimeout> | undefined;
@@ -1062,7 +1104,7 @@ export default function Mapa() {
         const sentidoSolicitado = (sentido as Sentido) || 'ida';
         const publisher = createPositionSender(user?.id || '', () => ({
             userId: usuarioAtualRef.current, viagemId: execucaoRef.current?.viagemId ?? null, online: onlineRef.current,
-            active: viagemAtivaRef.current && appAtivoRef.current && focadaRef.current && !encerrandoRef.current, mounted: montadoRef.current,
+            active: viagemAtivaRef.current && appAtivoRef.current && continuarNavegacao() && !encerrandoRef.current, mounted: montadoRef.current,
         }));
         publisherRef.current = publisher;
 
@@ -1146,6 +1188,7 @@ export default function Mapa() {
         }
 
         function perderSinal() {
+            limparResumoCompacto();
             if (execucaoRef.current) episodio.degradar(Date.now());
             setEstimativaProxima(null);
             rumoVisual.manter(Date.now());
@@ -1268,6 +1311,7 @@ export default function Mapa() {
             }
 
             let temDistancia = false, temEta = false, temManobra = false;
+            let resumoFix: ResumoCompacto | null = null;
             if (medidas && orientacao && parada) {
                 const metros = orientacao.metros;
                 const completo = paradasRef.current.every(p => p.indiceRota >= 0);
@@ -1292,6 +1336,11 @@ export default function Mapa() {
                     medidas.acumuladas[m.indiceRota] >= metros - 5) ?? null;
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
+                if (manobra && motivoOrientacao === 'alinhado' && !desvio && estado === 'alinhado') {
+                    resumoFix={instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
+                        eta:completo?(segundos===null?null:Math.ceil(segundos/60)):(segundosProxima===null?null:Math.ceil(segundosProxima/60)),
+                        destinoEta:completo?'viagem':'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
+                }
             } else {
                 setDistanciaRestante(null); setEstimativaProxima(null);
                 setEtaMinutos(null);
@@ -1362,6 +1411,11 @@ export default function Mapa() {
                 const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
+            if (viagemAtivaRef.current && navegacaoCompacta.possui(donoCompacto.current)) {
+                resumoCompactoRef.current=resumoFix;
+                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix});
+                if(compactoRef.current)void pipNativo.configurar(true,resumoFix);
+            }
             if (amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
@@ -1384,11 +1438,13 @@ export default function Mapa() {
         }
 
         const gps = iniciarLocalizacaoNavegacao({
+            visivelExtra:()=>compactoRef.current && viagemAtivaRef.current && !terminalRef.current && pipNativo.ativo(),
             aoReceber: receber,
             aoMudarAquisicao: estado => {
                 setAquisicaoGps(estado);
                 if (estado === 'denied' || estado === 'blocked' || estado === 'services') limparEstimativa();
                 if (estado === 'denied' || estado === 'blocked') {
+                    encerrarCompacto();
                     clearTimeout(timerSinal);
                     clearTimeout(timerVisual);
                     perderSinal();
@@ -1430,6 +1486,10 @@ export default function Mapa() {
         });
 
         return () => {
+            if(navegacaoCompacta.possui(donoCompacto.current)) {
+                compactoRef.current=false;resumoCompactoRef.current=null;void pipNativo.configurar(false,null);
+                navegacaoCompacta.liberar(donoCompacto.current);
+            }
             removerTerminal?.();
             ativo = false;
             montadoRef.current = false;
@@ -1694,7 +1754,7 @@ export default function Mapa() {
                 motivoDirecoes: motivo ?? motivoPendenteRef.current ?? 'inicial', bloqueioDirecoes: razao,
             });
         };
-        if (!onlineRef.current || !appAtivoRef.current || !focadaRef.current) return bloqueio('sem-conexao-ou-app-inativo');
+        if (!onlineRef.current || !appAtivoRef.current || !continuarNavegacao()) return bloqueio('sem-conexao-ou-app-inativo');
         const sessao = sessaoDirecoesRef.current;
         if (!sessao) return;
         if (sessao.orcamentoEsgotado) {
@@ -1734,7 +1794,7 @@ export default function Mapa() {
         const execucao = execucaoRef.current;
         const assinatura = assinaturaRef.current;
         const revisao = ordemRevisaoRef.current;
-        if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current || !focadaRef.current ||
+        if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current || !continuarNavegacao() ||
                 !iniciarConsulta(sessao, Date.now(), urgente, mudouOficial)) return;
         limparRetentativaPrivada();
         if (mudouOficial) motivoPendenteRef.current = null;
@@ -1749,7 +1809,7 @@ export default function Mapa() {
         // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
         // Os demais pontos continuam na fila e serão roteados ao avançar.
         const trecho = pendentes.slice(0,24);
-        const vigente = () => montadoRef.current && appAtivoRef.current && focadaRef.current && direcoesRef.current === controller &&
+        const vigente = () => montadoRef.current && appAtivoRef.current && continuarNavegacao() && direcoesRef.current === controller &&
             execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
         let expirou = false;
@@ -1948,6 +2008,7 @@ export default function Mapa() {
             publisherRef.current?.cancel();
             await pararPublicacaoNativa('VIAGEM', String(execucao.viagemId)).catch(() => {});
             encerrarSessaoDirecoes(execucao);
+            encerrarCompacto();
             viagemAtivaRef.current = false;
             if (montadoRef.current) {
                 void AsyncStorage.removeItem(chaveCacheRoteiro('visitadas', execucao)).catch(() => {});
@@ -2089,6 +2150,7 @@ export default function Mapa() {
         estadoGps === 'incerto' && motivoOrientacao !== 'sem-geometria' ? 'Conferindo a posição na rota.' : null);
     const deveAbrirConfiguracoes = aquisicaoGps === 'blocked' || permissaoGps === 'aproximada';
 
+    if(mapaDuplicado) return <View style={styles.loadingContainer}><Text style={styles.paradaAviso}>Já existe uma navegação ativa.</Text><TouchableOpacity accessibilityRole="button" onPress={()=>router.back()}><Text style={styles.paradaAviso}>Voltar à navegação</Text></TouchableOpacity></View>;
     if (loading && !temPosicao && !temAncoraCamera) {
         return (
             <View style={styles.loadingContainer}>
@@ -2195,7 +2257,7 @@ export default function Mapa() {
                 layoutPainel={layout.painel}
                 paisagem={layout.paisagem}
                 onMedirPainel={medirCabecalho}
-                onBack={() => router.replace('/(tabs)/home')}
+                onBack={voltarInicio}
                 online={online}
                 direcaoAtual={direcaoAtual}
                 manobraAtual={manobraAtual}
@@ -2203,6 +2265,13 @@ export default function Mapa() {
                     recuperacaoPersistente ? 'Orientação indisponível. Recuperação automática' :
                     coordenadasRota.length ? 'Conferindo a posição na rota' : 'Aguardando trajeto viário'}
             >
+                {viagemAtiva && execucaoRef.current && <View style={{flexDirection:'row',gap:12,flexWrap:'wrap'}}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={compacto?'Desativar navegação compacta':'Ativar navegação compacta'} onPress={alternarCompacto} style={styles.gpsAcao}>
+                        <Text style={styles.paradaAviso}>{compacto?'Desativar miniatura':'Ativar miniatura'}</Text>
+                    </TouchableOpacity>
+                    {compacto && pipDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir Picture-in-Picture" style={styles.gpsAcao}
+                        onPress={()=>{void pipNativo.entrar().then(ok=>{if(!ok)Alert.alert('Picture-in-Picture indisponível','Confira a configuração do Android. A miniatura interna continua disponível.');});}}><Text style={styles.paradaAviso}>Abrir PiP</Text></TouchableOpacity>}
+                </View>}
                 {(proximaParada || feedbackParada) && (
                     <View style={styles.paradaContainer}>
                         <View style={styles.paradaCabecalho}>

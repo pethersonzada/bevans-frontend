@@ -7,6 +7,7 @@ import { StatusBar, View, Button } from 'react-native';
 import { AsyncState } from '../components/AsyncState';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { NavegacaoCompactaFlutuante } from '../components/mapa/NavegacaoCompactaFlutuante';
 import { AberturaPush } from '../components/AberturaPush';
 
 function RootLayoutNav() {
@@ -21,7 +22,7 @@ function RootLayoutNav() {
     );
     const signedIn = Boolean(user.id);
     return (
-        <><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
+        <View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
@@ -52,7 +53,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="selecionar-rota-mapa" />
                 <Stack.Screen name="mapa" />
             </Stack.Protected>
-        </Stack></>
+        </Stack>{signedIn && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View>
     );
 }
 
