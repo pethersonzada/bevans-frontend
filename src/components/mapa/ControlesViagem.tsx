@@ -15,6 +15,8 @@ type AcaoPrincipal = {
 type ControlesViagemProps = {
     distanciaRestante: number | null;
     etaMinutos: number | null;
+    distanciaProximaParada?: number | null;
+    etaProximaParadaMinutos?: number | null;
     viagemAtiva: boolean;
     onIniciarViagem: () => void;
     onEncerrarViagem: () => void;
@@ -37,7 +39,7 @@ type ControlesViagemProps = {
 };
 
 export function ControlesViagem({
-    distanciaRestante, etaMinutos, viagemAtiva, onIniciarViagem, onEncerrarViagem,
+    distanciaRestante, etaMinutos, distanciaProximaParada = null, etaProximaParadaMinutos = null, viagemAtiva, onIniciarViagem, onEncerrarViagem,
     encerrando = false, desembarqueColetivo = false, onCentralizar, onZoomIn, onZoomOut,
     onAlternarCamera, modoCamera = 'ACOMPANHAMENTO', velocidadeAtual, acaoPrincipal, onConfigurarParada, inicioPaisagem, onMedirPainel,
     onRecalcularTrajeto, recalculandoTrajeto = false, destacarRecalculo = false, recalculoDesabilitado = false,
@@ -46,12 +48,15 @@ export function ControlesViagem({
     const acaoCamera = acaoAlternarCamera(modoCamera);
     const insets = useSafeAreaInsets();
     const paisagem = inicioPaisagem !== undefined;
-    const etaValida = etaMinutos !== null && Number.isFinite(etaMinutos) && etaMinutos >= 0;
-    const minutos = etaValida ? Math.round(etaMinutos!) : null;
+    const parcial = distanciaRestante === null && distanciaProximaParada !== null && Number.isFinite(distanciaProximaParada);
+    const eta = parcial ? etaProximaParadaMinutos : etaMinutos;
+    const etaValida = eta !== null && Number.isFinite(eta) && eta >= 0;
+    const minutos = etaValida ? Math.round(eta!) : null;
     const chegada = minutos !== null ? new Date(Date.now() + minutos * 60000) : null;
     const horario = chegada ? `${String(chegada.getHours()).padStart(2, '0')}:${String(chegada.getMinutes()).padStart(2, '0')}` : '—';
-    const distancia = distanciaRestante !== null && Number.isFinite(distanciaRestante)
-        ? `${(Math.max(0, distanciaRestante) / 1000).toFixed(1).replace('.', ',')} km restantes` : 'Distância indisponível';
+    const distanciaExibida = parcial ? distanciaProximaParada : distanciaRestante;
+    const distancia = distanciaExibida !== null && Number.isFinite(distanciaExibida)
+        ? `${(Math.max(0, distanciaExibida) / 1000).toFixed(1).replace('.', ',')} ${parcial ? 'km até próxima parada' : 'km restantes'}` : 'Distância indisponível';
     const acaoParada = viagemAtiva ? acaoPrincipal : undefined;
     const exibirRecalculo = viagemAtiva && !!onRecalcularTrajeto;
     const bloquearRecalculo = recalculandoTrajeto || recalculoDesabilitado || encerrando;
@@ -120,7 +125,7 @@ export function ControlesViagem({
                     </View>
                     <View style={styles.chegada}>
                         <Text style={styles.hora}>{horario}</Text>
-                        <Text style={styles.secundario}>Chegada estimada</Text>
+                        <Text style={styles.secundario}>{parcial ? 'Chegada à próxima parada' : 'Chegada estimada'}</Text>
                     </View>
                     {onConfigurarParada && (
                         <TouchableOpacity

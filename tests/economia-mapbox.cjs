@@ -78,9 +78,9 @@ test('reabre mesma viagem sem novo Directions; outra revisão exige novo trajeto
  c.advance(16000);c.tick(ponto(0,0));await flush();assert.equal(c.direcoes.length,1);c.unmount();
 });
 
-test('tela sem foco não envia Directions mesmo com GPS e roteiro válidos',async()=>{
+test('sessão confirmada sem tela mantém Directions único e respeita cooldown ao retornar',async()=>{
  const h=harness({primeiraAmostra:false});h.render();await flush();h.blur();
- h.tick(ponto(0,0));await flush();assert.equal(h.direcoes.length,0);
+ h.tick(ponto(0,0));await flush();assert.equal(h.direcoes.length,1);
  h.focus();h.tick(ponto(2,0));await flush();assert.equal(h.direcoes.length,1);h.unmount();
 });
 

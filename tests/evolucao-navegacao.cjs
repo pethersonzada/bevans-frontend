@@ -104,7 +104,7 @@ test('edição operacional usa os próprios cartões e não oferece edição pr�
     const fs = require('node:fs');
     const controle = fs.readFileSync('src/app/controle-viagem.tsx','utf8');
     const home = fs.readFileSync('src/app/home-motorista.tsx','utf8');
-    const mapa = fs.readFileSync('src/app/mapa.tsx','utf8');
+    const mapa = fs.readFileSync('src/contexts/SessaoNavegacaoMotor.tsx','utf8');
     assert.match(controle,/EditorOrdemInline/);
     assert.match(controle,/renderCartao=\{linha\}/);
     assert.doesNotMatch(controle,/<EditorOrdemRoteiro/);

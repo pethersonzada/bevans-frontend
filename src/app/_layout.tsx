@@ -7,11 +7,13 @@ import { StatusBar, View, Button } from 'react-native';
 import { AsyncState } from '../components/AsyncState';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { NavegacaoCompactaFlutuante } from '../components/mapa/NavegacaoCompactaFlutuante';
 import { AberturaPush } from '../components/AberturaPush';
+import { SessaoNavegacaoProvider } from '../contexts/SessaoNavegacaoContext';
 
 function RootLayoutNav() {
     useThemeRevision();
-    const { user, isLoading, sessionError, retrySession, signOut } = useAuth();
+    const { user, isLoading, sessionError, retrySession, signOut,sessionGeneration } = useAuth();
     if (isLoading) return <AsyncState loading />;
     if (sessionError) return (
         <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -21,7 +23,7 @@ function RootLayoutNav() {
     );
     const signedIn = Boolean(user.id);
     return (
-        <><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
+        <SessaoNavegacaoProvider key={`${user.id??'anonimo'}:${user.tipo??''}:${sessionGeneration}`} uid={signedIn&&user.tipo==='MOTORISTA'?user.id:null}><View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />
@@ -50,9 +52,9 @@ function RootLayoutNav() {
                 <Stack.Screen name="editar-turma" />
                 <Stack.Screen name="configuracoes-turma" />
                 <Stack.Screen name="selecionar-rota-mapa" />
-                <Stack.Screen name="mapa" />
+                <Stack.Screen name="mapa" options={{freezeOnBlur:false}} />
             </Stack.Protected>
-        </Stack></>
+        </Stack>{user.id && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View></SessaoNavegacaoProvider>
     );
 }
 
