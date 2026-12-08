@@ -1271,7 +1271,10 @@ export default function Mapa() {
                 setManobraAtual(null);
             }
 
-            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante, !!orientacao && !desvio && estado !== 'fora' && estado !== 'contramao', agora);
+            // Uma extrapolação de progresso antigo não confirma recuperação.
+            const orientacaoAtual = !!orientacao && (motivoOrientacao === 'alinhado' || motivoOrientacao === 'estimado');
+            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante,
+                orientacaoAtual && !desvio && estado !== 'fora' && estado !== 'contramao', agora);
             if (tempoConfirmacao !== null) medirNavegacao('orientacao-restaurada', tempoConfirmacao);
 
             if (!execucaoRef.current?.privadaConfirmada && desvio) setTrajetoIncompativel(true);

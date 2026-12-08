@@ -218,7 +218,49 @@ function analisarRota(rota: JanelaRota, amostra: AmostraValidada, movimento: Mov
         motivo: exato ? 'alinhado' : 'aguardando-continuidade', exato };
 }
 
+// Em trânsito lento o intervalo curto de heading não supera a incerteza
+// de GPS moderado. Comprove deslocamento em uma janela limitada antes de
+// permitir orientação aproximada; nunca promova a precisão do fix.
+function criarEvidenciaMovimentoLento() {
+    let amostras: AmostraValidada[] = [];
+    function reiniciar() { amostras = []; }
+    return {
+        reiniciar,
+        avaliar(amostra: AmostraValidada) {
+            const velocidade = amostra.velocidade;
+            const rumo = amostra.rumoSensor;
+            if (amostra.precisao > PRECISAO_ORIENTACAO_METROS || velocidade === null ||
+                velocidade < 1.2 || velocidade >= 1.7 || rumo === null) {
+                reiniciar();
+                return false;
+            }
+            const ultima = amostras.at(-1);
+            if (ultima && (amostra.instante - ultima.instante >= GPS_EXPIRA_MS ||
+                diferencaAngular(rumo, ultima.rumoSensor!) > 35)) reiniciar();
+            amostras.push(amostra);
+            // Janela móvel, limitada também em número de amostras.
+            while (amostras.length > 128 || amostra.instante - amostras[0].instante > 40000)
+                amostras.shift();
+            const primeira = amostras[0];
+            const tempo = amostra.instante - primeira.instante;
+            if (tempo < 30000 || amostras.length < 8) return false;
+            let distanciaSensor = 0, piorPrecisao = 0;
+            for (let i = 0; i < amostras.length; i++) {
+                const fix = amostras[i];
+                if (diferencaAngular(rumo, fix.rumoSensor!) > 35) return false;
+                piorPrecisao = Math.max(piorPrecisao, fix.precisao);
+                if (i) distanciaSensor += fix.velocidade! * (fix.instante - amostras[i - 1].instante) / 1000;
+            }
+            const deslocamento = distanciaMetros(primeira.ponto, amostra.ponto);
+            return deslocamento >= Math.max(25, piorPrecisao * 0.8, distanciaSensor * 0.65) &&
+                deslocamento <= distanciaSensor * 1.5 &&
+                diferencaAngular(rumoEntre(primeira.ponto, amostra.ponto), rumo) <= 35;
+        },
+    };
+}
+
 export function criarMotorNavegacao() {
+    const movimentoLento = criarEvidenciaMovimentoLento();
     let anterior: AmostraValidada | null = null;
     let ultimoInstante = -Infinity;
     let suspeita: AmostraValidada | null = null;
@@ -232,6 +274,7 @@ export function criarMotorNavegacao() {
     let inicioDesvio: { tipo: Desvio; instante: number; evidenteDesde: number | null } | null = null;
 
     function perderSinal() {
+        movimentoLento.reiniciar();
         anterior = null;
         suspeita = null;
         ancora = null;
@@ -257,6 +300,7 @@ export function criarMotorNavegacao() {
             const intervaloMs = anterior ? amostra.instante - anterior.instante : 0;
             const retomada = intervaloMs >= GPS_EXPIRA_MS;
             if (retomada) {
+                movimentoLento.reiniciar();
                 suspeita = null;
                 ancora = null;
                 filtrado = null;
@@ -273,6 +317,7 @@ export function criarMotorNavegacao() {
                         amostra.instante - suspeita.instante < GPS_EXPIRA_MS &&
                         distanciaMetros(suspeita.ponto, amostra.ponto) <= alcanceFisico(suspeita, amostra);
                     if (!recuperou) {
+                        movimentoLento.reiniciar();
                         suspeita = amostra;
                         return 'salto';
                     }
@@ -298,8 +343,9 @@ export function criarMotorNavegacao() {
                 distAncora >= Math.max(minimoMovimento, (ancora.precisao + amostra.precisao) * (amostra.rumoSensor === null ? 0.4 : 0.55)) && distAncora / segundos >= 1.2;
             const rumoDeslocamento = deslocou ? rumoEntre(ancora.ponto, amostra.ponto) : null;
             const velocidade = amostra.velocidade ?? (deslocou ? distAncora / segundos : null);
-            const emMovimento = precisa && ((amostra.velocidade ?? 0) >= 1.7 || deslocou);
-            const rumoSensor = emMovimento && (amostra.velocidade ?? 0) >= 2 ? amostra.rumoSensor : null;
+            const lentoComprovado = movimentoLento.avaliar(amostra);
+            const emMovimento = precisa && ((amostra.velocidade ?? 0) >= 1.7 || deslocou || lentoComprovado);
+            const rumoSensor = emMovimento && ((amostra.velocidade ?? 0) >= 2 || lentoComprovado) ? amostra.rumoSensor : null;
             const rumoMedido = rumoDeslocamento !== null && rumoSensor !== null &&
                 amostra.precisao <= 15 && segundos <= 1.6 && diferencaAngular(rumoSensor, rumoDeslocamento) > 65
                 ? rumoDeslocamento : rumoSensor ?? rumoDeslocamento;
