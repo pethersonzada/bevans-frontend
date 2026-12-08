@@ -44,14 +44,14 @@ test('movimento lento não confunde repouso, jitter, rumo contrário, GPS acima 
 test('tela real: perda de orientação a 5 km/h, Directions automático e restauração de manobra, distância e ETA',async()=>{
     const dados=fixture('PORTA_A_PORTA','IDA');
     [ponto(0,0),ponto(1000,40),ponto(1500,40)].forEach((p,i)=>Object.assign(dados[i],p));
-    const via=c=>({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:c},
+    const via=(c,desvio=false)=>({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:desvio?[c[0],coord(800,0),...c.slice(1)]:c},
         legs:c.slice(1).map((b,i)=>({duration:90,steps:[
-            {geometry:{coordinates:[c[i],b]},maneuver:{location:c[i],instruction:'Siga',type:'depart'}},
+            {geometry:{coordinates:desvio&&i===0?[c[i],coord(800,0),b]:[c[i],b]},maneuver:{location:c[i],instruction:'Siga',type:'depart'}},
             {geometry:{coordinates:[b,b]},maneuver:{location:b,instruction:'Chegue à parada',type:'arrive'}}
         ]}))}],waypoints:c.map(location=>({location}))});
     // A primeira geometria segue paralela ao GPS até perto da parada.
     const h=harness({dados,primeiraAmostra:false,statusCampos:{modalidade:'PRIVADA'},
-        mapboxHandler:(c,n)=>Response.json(via(n===1?[c[0],coord(800,0),...c.slice(1)]:c))});
+        mapboxHandler:(c,n)=>Response.json(via(c,n===1))});
     const tela=()=>{const n=nodes(h.render());return {controles:n.find(x=>x.type==='Controls').props,manobra:n.find(x=>x.type==='Maneuver').props.manobraAtual}};
     try{
         h.render();await flush();h.render();
