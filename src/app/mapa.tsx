@@ -1692,6 +1692,10 @@ export default function Mapa() {
         direcoesRef.current = controller;
         const inicio = Date.now();
         const chaves = pendentes.map(p => p.chave);
+        // Uma tentativa por resposta obsoleta também atende o desvio já
+        // detectado. Capturar a identidade no envio, nunca consumir evento
+        // novo que apareça enquanto a resposta estiver em trânsito.
+        const eventoCoberto = execucao.privadaConfirmada ? eventoRecalculoRef.current : undefined;
         // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
         // Os demais pontos continuam na fila e serão roteados ao avançar.
         const trecho = pendentes.slice(0,24);
@@ -1724,7 +1728,7 @@ export default function Mapa() {
                     if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
                     if (!reservarEnvio(sessao, Date.now())) return false;
                     recuperacao.registrarEnvio(origem, Date.now());
-                    if (evento !== undefined) eventoSolicitadoRef.current = evento;
+                    if (eventoCoberto !== undefined) eventoSolicitadoRef.current = eventoCoberto;
                     return true;
                 }, n=>confirmarContador(sessao,n));
             if (!vigente() || controller.signal.aborted) return;
