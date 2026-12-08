@@ -1,23 +1,32 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { criarSessaoNavegacao, criarFilaIdentidade, type PedidoSessao } from '../services/sessaoNavegacao';
+import { criarSessaoNavegacao, persistenciaIdentidade, chaveIdentidadeNavegacao, type PedidoSessao } from '../services/sessaoNavegacao';
+import { getApiSession, isApiSessionActive } from '../config/api';
 import { useMotorNavegacao } from './SessaoNavegacaoMotor';
 type Controle = ReturnType<typeof criarSessaoNavegacao<ReactNode>>;
 const Contexto = createContext<Controle|null>(null);
-// Uma fila para que o unmount/relogin não possa inverter writes do armazenamento.
-const persistencia=criarFilaIdentidade();
+// A fila é compartilhada com logout para preservar a ordem de writes.
 export function useSessaoNavegacao(){return useContext(Contexto);}
 function MotorPersistente({controle,pedido,chave}:{controle:Controle;pedido:PedidoSessao;chave:string}) {
+    const sessaoApi=useMemo(()=>getApiSession(),[controle,pedido]);
     const ciclo=useMemo(()=>({
+        restaurada:pedido.restaurada,
+        compactoPreferido:pedido.compactoPreferido,
         assinarFoco:controle.assinarFoco,
+        preferirCompacto(ativo:boolean){
+            if(!isApiSessionActive(sessaoApi))return;
+            const identidade=controle.preferirCompacto(pedido,ativo);
+            if(identidade)void persistenciaIdentidade.executar(()=>AsyncStorage.setItem(chave,JSON.stringify(identidade))).catch(()=>{});
+        },
         confirmar(exec:Parameters<Controle['confirmar']>[1]){
+            if(!isApiSessionActive(sessaoApi))return;
             const identidade=controle.confirmar(pedido,exec);
-            if(identidade)void persistencia.executar(()=>AsyncStorage.setItem(chave,JSON.stringify(identidade))).catch(()=>{});
+            if(identidade)void persistenciaIdentidade.executar(()=>AsyncStorage.setItem(chave,JSON.stringify(identidade))).catch(()=>{});
         },
         encerrar(){
-            if(controle.encerrar(pedido))void persistencia.executar(()=>AsyncStorage.removeItem(chave)).catch(()=>{});
+            if(controle.encerrar(pedido))void persistenciaIdentidade.executar(()=>AsyncStorage.removeItem(chave)).catch(()=>{});
         },
-    }),[controle,pedido,chave]);
+    }),[controle,pedido,chave,sessaoApi]);
     const vista=useMotorNavegacao(pedido.parametros,ciclo);
     useLayoutEffect(()=>{controle.publicar(pedido,vista);},[controle,pedido,vista]);
     return null;
@@ -26,11 +35,11 @@ function MotorPersistente({controle,pedido,chave}:{controle:Controle;pedido:Pedi
 export function SessaoNavegacaoProvider({uid,children}:{uid:string|null;children:ReactNode}) {
     const [controle]=useState(()=>criarSessaoNavegacao<ReactNode>(uid??''));
     const pedido=useSyncExternalStore(controle.assinar,controle.consultar,controle.consultar);
-    const chave='@bevans:sessao-navegacao:v1:'+uid;
+    const chave=chaveIdentidadeNavegacao(uid??'');
     useEffect(()=>{
         if(!uid)return;
         let vigente=true;
-        void persistencia.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente)controle.restaurar(raw);}).catch(()=>{});
+        void persistenciaIdentidade.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente)controle.restaurar(raw);}).catch(()=>{});
         return()=>{vigente=false;};
     },[uid,chave,controle]);
     return <Contexto.Provider value={uid?controle:null}>{children}{uid&&pedido&&<MotorPersistente key={pedido.id} controle={controle} pedido={pedido} chave={chave}/>}</Contexto.Provider>;

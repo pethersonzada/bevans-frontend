@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     # Nunca entregar secrets a um workflow_run originado de PR/fork.
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && startsWith(github.event.workflow_run.head_commit.message, 'Consolida a navegação persistente, recuperação e Picture-in-Picture'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

@@ -13,7 +13,7 @@ import { SessaoNavegacaoProvider } from '../contexts/SessaoNavegacaoContext';
 
 function RootLayoutNav() {
     useThemeRevision();
-    const { user, isLoading, sessionError, retrySession, signOut } = useAuth();
+    const { user, isLoading, sessionError, retrySession, signOut,sessionGeneration } = useAuth();
     if (isLoading) return <AsyncState loading />;
     if (sessionError) return (
         <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -23,7 +23,7 @@ function RootLayoutNav() {
     );
     const signedIn = Boolean(user.id);
     return (
-        <SessaoNavegacaoProvider key={user.id??'anonimo'} uid={signedIn&&user.tipo==='MOTORISTA'?user.id:null}><View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
+        <SessaoNavegacaoProvider key={`${user.id??'anonimo'}:${user.tipo??''}:${sessionGeneration}`} uid={signedIn&&user.tipo==='MOTORISTA'?user.id:null}><View style={{flex:1}}><AberturaPush/><Stack screenOptions={{ headerShown: false, orientation: 'default', contentStyle: { backgroundColor: theme.colors.background } }}>
             <Stack.Screen name="index" />
             <Stack.Protected guard={!signedIn}>
                 <Stack.Screen name="(auth)" />

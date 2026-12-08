@@ -1,8 +1,8 @@
 import type { ExecucaoRoteiro } from './roteiroNavegacao';
 
 export type ParametrosNavegacao = { sentido?: string; turmaId?: string; rotaId?: string; viagemId?: string; modalidade?: string };
-export type PedidoSessao = { id: number; parametros: ParametrosNavegacao };
-type Identidade = { uid: string; parametros: ParametrosNavegacao };
+export type PedidoSessao = { id: number; parametros: ParametrosNavegacao; restaurada:boolean; compactoPreferido:boolean };
+type Identidade = { uid: string; parametros: ParametrosNavegacao; compacto?:boolean };
 const campos = ['sentido','turmaId','rotaId','viagemId','modalidade'] as const;
 export function normalizarParametros(raw: ParametrosNavegacao): ParametrosNavegacao {
     const p: ParametrosNavegacao = {};
@@ -45,10 +45,11 @@ export function criarSessaoNavegacao<T>(uid:string) {
         if(antes!==!!foco)for(const fn of focoListeners)fn(!!foco);
         notificar(apresentacao);
     }
-    function abrir(p:ParametrosNavegacao) {
-        pedido={id:++sequencia,parametros:p};identidade=null;vista=null;
+    function abrir(p:ParametrosNavegacao,restaurada=false,compactoPreferido=false) {
+        pedido={id:++sequencia,parametros:p,restaurada,compactoPreferido};identidade=null;vista=null;
         notificar(ciclo);notificar(apresentacao);
     }
+    function encerrar(p:PedidoSessao){if(pedido!==p)return false;pedido=null;identidade=null;vista=null;mudarFoco(null);notificar(ciclo);notificar(apresentacao);return true;}
     return {
         consultar:()=>pedido,
         assinar(fn:()=>void){ciclo.add(fn);return()=>{ciclo.delete(fn);};},
@@ -62,19 +63,30 @@ export function criarSessaoNavegacao<T>(uid:string) {
             if(!pedido)abrir(p);
             mudarFoco(owner);return true;
         },
-        desanexar(owner:object){if(foco===owner)mudarFoco(null);},
+        desanexar(owner:object){
+            if(foco!==owner)return;
+            mudarFoco(null);
+            // Pedido não autorizado e abandonado não mantém GPS nem bloqueia outra viagem.
+            if(pedido&&!identidade&&!pedido.restaurada)encerrar(pedido);
+        },
         focada:()=>!!foco,
         assinarFoco(fn:(visivel:boolean)=>void){focoListeners.add(fn);fn(!!foco);return()=>{focoListeners.delete(fn);};},
         publicar(p:PedidoSessao,elemento:T){if(pedido!==p)return;vista=elemento;notificar(apresentacao);},
         lerVista(owner:object){return foco===owner?vista:null;},
         confirmar(p:PedidoSessao,exec:ExecucaoRoteiro){
             if(pedido!==p||exec.usuarioId!==uid)return null;
-            identidade=identidadeConfirmada(uid,exec);
+            const pAtivo=pedido.parametros;
+            if((pAtivo.viagemId&&pAtivo.viagemId!==String(exec.viagemId))||(pAtivo.turmaId&&pAtivo.turmaId!==String(exec.turmaId)))return null;
+            identidade={...identidadeConfirmada(uid,exec),compacto:identidade?.compacto??pedido.compactoPreferido};
             return identidade;
         },
+        preferirCompacto(p:PedidoSessao,ativo:boolean){
+            if(pedido!==p||!identidade)return null;
+            identidade={...identidade,compacto:ativo};return identidade;
+        },
         parametrosAtivos(){return identidade?.parametros??pedido?.parametros??{};},
-        restaurar(raw:string|null){if(pedido)return false;const p=lerIdentidade(raw,uid);if(!p)return false;abrir(p);return true;},
-        encerrar(p:PedidoSessao){if(pedido!==p)return false;pedido=null;identidade=null;vista=null;mudarFoco(null);notificar(ciclo);notificar(apresentacao);return true;},
+        restaurar(raw:string|null){if(pedido)return false;const p=lerIdentidade(raw,uid);if(!p)return false;abrir(p,true,JSON.parse(raw!).compacto===true);return true;},
+        encerrar,
     };
 }
 /** Serializa persistência e remoção: uma gravação lenta não pode ressuscitar uma sessão encerrada. */
@@ -82,7 +94,12 @@ export function criarFilaIdentidade(){
     let fila:Promise<unknown>=Promise.resolve();
     return { executar<T>(fn:()=>Promise<T>):Promise<T>{const proximo=fila.catch(()=>{}).then(fn);fila=proximo;return proximo;} };
 }
+export const persistenciaIdentidade=criarFilaIdentidade();
+export const chaveIdentidadeNavegacao=(uid:string)=>'@bevans:sessao-navegacao:v1:'+uid;
 export type CicloMotor = {
+    restaurada?:boolean;
+    compactoPreferido?:boolean;
+    preferirCompacto?(ativo:boolean):void;
     assinarFoco(fn:(visivel:boolean)=>void):()=>void;
     confirmar(exec:ExecucaoRoteiro):void;
     encerrar():void;

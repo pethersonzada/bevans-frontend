@@ -73,3 +73,27 @@ test('identidade restaurada que não corresponde ao status atual não consulta D
  try{h.render();await flush();h.render();assert.equal(h.direcoes.length,0);assert.equal(h.gps().mutacoesOperacionais.length,0);}
  finally{h.unmount();}
 });
+
+test('pedido abandonado antes do snapshot não conserva proprietário de GPS',()=>{
+ const s=criarSessaoNavegacao('driver'),a={},b={};
+ s.anexar(a,{turmaId:'7'});const antiga=s.consultar();s.desanexar(a);
+ assert.equal(s.consultar(),null);assert.equal(s.anexar(b,{turmaId:'9'}),true);
+ assert.equal(s.confirmar(antiga,exec),null);assert.notEqual(s.consultar(),antiga);
+});
+test('preferência compacta é preservada sem recuperar manobra ou coordenada',()=>{
+ const s=criarSessaoNavegacao('driver'),a={};s.anexar(a,{turmaId:'7'});const p=s.consultar();
+ assert.equal(s.preferirCompacto(p,true),null);s.confirmar(p,exec);const raw=JSON.stringify(s.preferirCompacto(p,true));
+ const nova=criarSessaoNavegacao('driver');assert.equal(nova.restaurar(raw),true);
+ assert.equal(nova.consultar().compactoPreferido,true);assert.equal(nova.consultar().restaurada,true);
+ assert.equal(nova.lerVista(a),null);
+ assert.equal(nova.preferirCompacto(nova.consultar(),false),null);
+});
+test('recriação do motor não abre GPS antes de confirmar snapshot oficial',async()=>{
+ let liberar;const h=harness({restaurada:true,primeiraAmostra:false,params:{viagemId:'42'},panelHandler:p=>new Promise(resolve=>{liberar=()=>resolve(Response.json(p));})});
+ try{
+ h.render();await flush();assert.equal(h.gps().inscricoesGps,0);assert.equal(h.direcoes.length,0);
+ assert.equal(typeof liberar,'function');liberar();await flush();h.render();await flush();
+ assert.equal(h.gps().inscricoesGps,1);h.tick({latitude:-8.6,longitude:-35.6});await flush();
+ assert.equal(h.direcoes.length,1);assert.equal(h.gps().mutacoesOperacionais.length,0);
+ }finally{h.unmount();}
+});

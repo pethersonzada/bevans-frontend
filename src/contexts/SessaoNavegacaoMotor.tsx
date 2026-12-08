@@ -179,6 +179,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     const { user } = useAuth();
     const donoCompacto = useRef<object>({});
     const compactoRef = useRef(false);
+    const restaurarCompactoRef=useRef(ciclo.compactoPreferido===true);
     const [compacto,setCompacto] = useState(false);
     const [mapaDuplicado,setMapaDuplicado] = useState(false);
     const [pipDisponivel,setPipDisponivel] = useState(false);
@@ -193,6 +194,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     function encerrarCompacto() {
         const possui=navegacaoCompacta.possui(donoCompacto.current);
         compactoRef.current=false;setCompacto(false);resumoCompactoRef.current=null;
+        ciclo.preferirCompacto?.(false);
         navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null});
         if(possui)void pipNativo.configurar(false,null);
     }
@@ -200,6 +202,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         if(!navegacaoCompacta.possui(donoCompacto.current)||!execucaoRef.current||!viagemAtivaRef.current||terminalRef.current)return;
         if(compactoRef.current){encerrarCompacto();return;}
         compactoRef.current=true;setCompacto(true);
+        ciclo.preferirCompacto?.(true);
         navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:true,emMapa:focadaRef.current,resumo:resumoCompactoRef.current,online:onlineRef.current});
         void pipNativo.configurar(true,resumoCompactoRef.current,onlineRef.current);
     }
@@ -247,6 +250,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     const [loading, setLoading] = useState(true);
     const recarregarSnapshotRef = useRef<(() => void) | null>(null);
     const gpsRef = useRef<ReturnType<typeof iniciarLocalizacaoNavegacao> | null>(null);
+    const iniciarGpsRef=useRef<(()=>void)|null>(null);
     const [viagemAtiva, setViagemAtiva] = useState(false);
     const viagemAtivaRef = useRef(false);
     const onlineRef = useRef(true);
@@ -1462,7 +1466,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             return amostra.precisao <= PRECISAO_DIRECOES_METROS ? 'navegacao' : 'visual';
         }
 
-        const gps = iniciarLocalizacaoNavegacao({
+        let gps:ReturnType<typeof iniciarLocalizacaoNavegacao>|null=null;
+        function iniciarGps(){
+            if(gps||!ativo||terminalRef.current)return;
+            gps = iniciarLocalizacaoNavegacao({
             aoReceber: receber,
             aoMudarAquisicao: estado => {
                 setAquisicaoGps(estado);
@@ -1506,8 +1513,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 if (direcoesRef.current) rearmarConsulta();
                 direcoesRef.current?.abort();
             },
-        });
-        gpsRef.current = gps;
+            });
+            gpsRef.current = gps;
+        }
+        iniciarGpsRef.current=iniciarGps;
+        // Identidade de disco não autoriza iniciar GPS. Só após snapshot oficial.
+        if(!ciclo.restaurada)iniciarGps();
         const removerAmostras=assinarAmostrasSegundoPlano(({uid,tipo,id,loc})=>{
             const execucao=execucaoRef.current;
             if(appAtivoRef.current||!ativo||terminalRef.current||encerrandoRef.current||!continuarNavegacao()||!execucao||
@@ -1533,8 +1544,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             ativo = false;
             montadoRef.current = false;
             appAtivoRef.current = false;
-            gps.remover();
-            gpsRef.current = null;
+            gps?.remover();
+            gpsRef.current = null;iniciarGpsRef.current=null;
             recarregarSnapshotRef.current = null;
             clearTimeout(timerSinal);
             clearTimeout(timerVisual);
@@ -1743,6 +1754,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         setDirecaoAtual(direcaoUsada);
 
         if (montadoRef.current && vigente()) {
+            iniciarGpsRef.current?.();
+            if(restaurarCompactoRef.current){restaurarCompactoRef.current=false;if(!compactoRef.current)alternarCompacto();}
             setLoading(false);
             solicitarRotaSeNecessaria(null);
         }

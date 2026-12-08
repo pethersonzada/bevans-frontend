@@ -8,6 +8,7 @@ import { EMPTY_USER, SESSION_KEYS, fetchSessionUser, type SessionUser } from '..
 import { definirSessaoPush, prepararSessaoPush, encerrarSessaoPush } from '../services/push';
 import { definirSessaoConvites } from '../services/convitesCompartilhamento';
 import { pararPublicacaoNativa, limparPublicacaoDeOutraConta } from '../services/navigationLocation';
+import { chaveIdentidadeNavegacao, persistenciaIdentidade } from '../services/sessaoNavegacao';
 
 type AuthContextData = {
     user: SessionUser;
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseOwnerRef.current=null;
         setSessionGeneration(value=>value+1);
         const gpsCleanup=pararPublicacaoNativa().catch(()=>{});
+        const navCleanup=owner?persistenciaIdentidade.executar(()=>AsyncStorage.removeItem(chaveIdentidadeNavegacao(owner))).catch(()=>{}):Promise.resolve();
         definirSessaoPush(null);
         definirSessaoConvites(null);
         currentUserRef.current=EMPTY_USER;
@@ -55,7 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSessionError(null);
         setIsLoading(false);
         const task=(async()=>{
-            await gpsCleanup;
+            await Promise.all([gpsCleanup,navCleanup]);
             if(owner&&firebaseOwner&&auth.currentUser===firebaseOwner){
                 try { await encerrarSessaoPush(owner,revokePush); } catch { /* Keep pending cleanup; the next account cannot register until native deletion succeeds. */ }
             }

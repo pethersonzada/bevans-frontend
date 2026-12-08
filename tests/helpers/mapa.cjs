@@ -6,7 +6,7 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, agoraInicial = 100000 } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, agoraInicial = 100000, restaurada=false } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     const quadrosPendentes = new Map();
     let proximoQuadro = 0;
@@ -218,7 +218,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
         ...relogio, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { const id = ++proximoQuadro; quadrosPendentes.set(id, fn); return id; }, cancelAnimationFrame: id => { quadrosPendentes.delete(id); } });
-    const ciclo={assinarFoco(fn){focusTask=()=>{fn(true);return()=>fn(false);};focusCleanup=focusTask();return()=>{focusTask=undefined;focusCleanup=undefined;};},confirmar(){},encerrar(){}};
+    const ciclo={restaurada,assinarFoco(fn){focusTask=()=>{fn(true);return()=>fn(false);};focusCleanup=focusTask();return()=>{focusTask=undefined;focusCleanup=undefined;};},confirmar(){},encerrar(){}};
     const render = () => { cursor = 0; effects = []; const tree = module.useMotorNavegacao({turmaId:'7',sentido:'ida',...params},ciclo); const node = nodes(tree).find(n => n.type === 'Camera'); if (node?.props.ref) node.props.ref.current = camera; effects.forEach(fn => fn()); return expandControls(tree); };
     const detalhes = () => { const tela = render(); const abrir = nodes(tela).find(n => n.props.accessibilityLabel === 'Ver detalhes da parada'); if (!nodes(tela).some(n => n.type === 'Modal') && abrir) { abrir.props.onPress(); return render(); } return tela; };
     const botaoConclusao = () => { const tela = render(); return nodes(tela).find(n => n.props.accessibilityLabel === 'Concluir parada') || nodes(detalhes()).find(n => n.props.accessibilityLabel === 'Concluir parada'); };
