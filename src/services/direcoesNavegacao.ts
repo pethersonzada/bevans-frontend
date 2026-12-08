@@ -21,7 +21,21 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
-    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'Revisao' | 'TrechoLocal';
+    'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'ReplayIndisponivel' | 'RequestIdConflitante' | 'Revisao' | 'TrechoLocal';
+export type PoliticaDirecoes = 'sucesso' | 'alternativa' | 'novo-intento' | 'aguardar' | 'contexto' | 'configuracao' | 'revisao' | 'fim';
+export function politicaDirecoes(codigo: CodigoDirecoes): PoliticaDirecoes {
+    switch(codigo) {
+        case 'Ok': return 'sucesso';
+        case 'NoRoute': case 'NoSegment': return 'alternativa';
+        case 'Rede': case 'Servidor': case 'RespostaInvalida': case 'ReplayIndisponivel':
+        case 'RequestIdConflitante': case 'ContadorIndisponivel': case 'Cancelada': return 'novo-intento';
+        case 'EmCurso': case 'Limite': case 'OrcamentoGlobal': case 'SemGps': return 'aguardar';
+        case 'InvalidInput': case 'TrechoLocal': return 'contexto';
+        case 'SemAcesso': case 'Desativado': return 'configuracao';
+        case 'Revisao': return 'revisao';
+        case 'Orcamento': return 'fim';
+    }
+}
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 
@@ -40,6 +54,8 @@ export class ErroDirecoes extends Error {
             SemGps: 'Aguardando uma posição GPS validada pelo servidor.',
             Desativado: 'Roteamento viário indisponível. Continue com os pontos oficiais.',
             ContadorIndisponivel: 'Roteamento temporariamente indisponível.',
+            RequestIdConflitante: 'Identidade da consulta incompatível. Atualizando a partir do GPS.',
+            ReplayIndisponivel: 'Resultado anterior indisponível nesta instância. Atualizando a partir do GPS.',
             TrechoLocal: 'Trecho fora do limite do gateway. Continue com as paradas oficiais.',
             Revisao: 'Roteiro alterado. Atualize os pontos oficiais.',
             OrcamentoGlobal: 'Orçamento compartilhado de rotas temporariamente indisponível. Continue com os pontos oficiais.',
@@ -87,9 +103,9 @@ function novoRequestId() {
 }
 function origemValida(o?: OrigemGateway | null): OrigemGateway | undefined {
     if (!o || !Number.isFinite(o.latitude) || !Number.isFinite(o.longitude) || Math.abs(o.latitude) > 90 || Math.abs(o.longitude) > 180 ||
-        !Number.isFinite(o.accuracy) || o.accuracy < 0 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
+        !Number.isFinite(o.accuracy) || o.accuracy <= 0 || o.accuracy > 55 || typeof o.observadoEm !== 'string' || !Number.isFinite(Date.parse(o.observadoEm))) return undefined;
     const rumo = o.heading !== null && Number.isFinite(o.heading) && o.heading >= 0 && o.heading < 360 ? o.heading : null;
-    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 ? o.speed : null;
+    const vel = o.speed !== null && Number.isFinite(o.speed) && o.speed >= 0 && o.speed <= 45 ? o.speed : null;
     return { latitude: o.latitude, longitude: o.longitude, accuracy: o.accuracy, heading: rumo, speed: vel, observadoEm: o.observadoEm };
 }
 type Requisitar = (path: string, options: RequestInit & { timeoutMs?: number; affectsData?: boolean }) => Promise<Response>;
@@ -152,8 +168,8 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
     // EmCurso é o bucket do servidor: a espera exata vale (sem piso de 15 s). Demais códigos mantêm o piso.
     const prazo=envelope.estado==='LOCAL'&&envelope.codigo==='EmCurso'?Math.max(espera,servidorMs):Math.max(15000,espera,servidorMs);
     if(envelope.estado==='LOCAL'){
-        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','Revisao','TrechoLocal'];
-        const codigo=(conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
+        const conhecidos=['NoRoute','NoSegment','InvalidInput','SemAcesso','Limite','Servidor','RespostaInvalida','Rede','Orcamento','OrcamentoGlobal','EmCurso','SemGps','Desativado','ContadorIndisponivel','ReplayIndisponivel','RequestIdConflitante','Revisao','TrechoLocal'];
+        const codigo=(envelope.codigo==='Cancelada'?'Rede':conhecidos.includes(envelope.codigo)?envelope.codigo:'RespostaInvalida') as Exclude<CodigoDirecoes,'Ok'|'Cancelada'>;
         reportar(codigo);throw new ErroDirecoes(codigo,prazo);
     }
     try{
