@@ -22,6 +22,20 @@ export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: 
 export type EtapaDirecoes = 'rumo-e-raio' | 'raio' | 'padrao';
 export type CodigoDirecoes = 'Ok' | 'NoRoute' | 'NoSegment' | 'InvalidInput' | 'SemAcesso' |
     'Limite' | 'Servidor' | 'RespostaInvalida' | 'Rede' | 'Orcamento' | 'OrcamentoGlobal' | 'Cancelada' | 'EmCurso' | 'SemGps' | 'Desativado' | 'ContadorIndisponivel' | 'ReplayIndisponivel' | 'RequestIdConflitante' | 'Revisao' | 'TrechoLocal';
+export type PoliticaDirecoes = 'sucesso' | 'alternativa' | 'novo-intento' | 'aguardar' | 'contexto' | 'configuracao' | 'revisao' | 'fim';
+export function politicaDirecoes(codigo: CodigoDirecoes): PoliticaDirecoes {
+    switch(codigo) {
+        case 'Ok': return 'sucesso';
+        case 'NoRoute': case 'NoSegment': return 'alternativa';
+        case 'Rede': case 'Servidor': case 'RespostaInvalida': case 'ReplayIndisponivel':
+        case 'RequestIdConflitante': case 'ContadorIndisponivel': case 'Cancelada': return 'novo-intento';
+        case 'EmCurso': case 'Limite': case 'OrcamentoGlobal': case 'SemGps': return 'aguardar';
+        case 'InvalidInput': case 'TrechoLocal': return 'contexto';
+        case 'SemAcesso': case 'Desativado': return 'configuracao';
+        case 'Revisao': return 'revisao';
+        case 'Orcamento': return 'fim';
+    }
+}
 export type TentativaDirecoes = { etapa: EtapaDirecoes; codigo: CodigoDirecoes; http?: number; raio?: number; ms: number };
 type RegistrarTentativa = (tentativa: TentativaDirecoes) => void;
 

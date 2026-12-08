@@ -7,7 +7,7 @@ type Resultado = 'ok' | 'cancelada' | 'erro' | 'fora' | 'contramao' |
     'permissao-aproximada' | 'somente-cache' | 'cache-sessao' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
 type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number | null;
     velocidadeKmh?: number; orientacaoEstimada?: boolean; etapaDirecoes?: EtapaDirecoes; http?: number; raioM?: number; motivoDirecoes?: string; consultasDirecoes?: number; bloqueioDirecoes?: string; tentativasEpisodio?: number; primeiraTentativaMs?: number | null;
-    temDistancia?: boolean; temEta?: boolean; temManobra?: boolean };
+    temDistancia?: boolean; temEta?: boolean; temManobra?: boolean; tentativaId?: string; revisao?: number; esperaMs?: number };
 
 export function medirNavegacao(etapa: Etapa, duracaoMs: number, resultado: Resultado = 'ok', fonte?: FonteGps, detalhes?: Detalhes) {
     if (process.env.EXPO_PUBLIC_NAV_DIAGNOSTICS === '1') {
