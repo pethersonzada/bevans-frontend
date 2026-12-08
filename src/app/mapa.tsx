@@ -30,7 +30,7 @@ import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConcl
 import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
 import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
-import { buscarDirecoes, pedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, origemEfetivaCompativel, type Manobra } from '../services/direcoesNavegacao';
+import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, origemEfetivaCompativel, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
     iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, devolverEnvio, confirmarContador,
@@ -109,7 +109,7 @@ type GeometriaAtiva = {
 };
 
 type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada' | 'recuperacao' | 'resposta-obsoleta';
-type RetentativaPrivada = { requestId?: string; motivo: MotivoDirecoes; evento?: number };
+type RetentativaPrivada = { pedidoAnterior?: PedidoGateway; motivo: MotivoDirecoes; evento?: number };
 
 async function lerCache<T>(chave: string): Promise<T | null> {
     try {
@@ -1710,15 +1710,15 @@ export default function Mapa() {
         const chaveAlternativa = JSON.stringify([revisao,chaves]);
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
         setRecalculandoRota(true);
-        let requestId = retentativa?.requestId;
+        let pedidoEnviado: PedidoGateway | undefined;
         try {
             const tentativaPadrao = alternativaRef.current === chaveAlternativa;
-            const pedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
+            const novoPedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
                 tentativaPadrao ? 'PADRAO' : 'RAIO',
                 { latitude: origem.ponto.latitude, longitude: origem.ponto.longitude, accuracy: origem.precisao,
                     heading: bearing, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
-            requestId ??= pedido.requestId;
-            pedido.requestId = requestId;
+            const pedido = identidadeRetentativa(novoPedido, retentativa?.pedidoAnterior);
+            pedidoEnviado = pedido;
             const { coordenadas, manobras, indicesWaypoints, duracoes, origemEfetiva } = await buscarDirecoes(
                 pedido, apiFetch, controller.signal,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
@@ -1809,7 +1809,7 @@ export default function Mapa() {
                 sessao.esperaProvedor = Math.max(sessao.esperaProvedor, Date.now() + prazo);
                 devolverEnvio(sessao, Date.now());
                 retentativaRef.current = { falhas: 0, liberadaEm: Date.now() + prazo };
-                if (requestId) agendarRetentativaPrivada({ requestId, motivo, evento }, prazo);
+                if (pedidoEnviado) agendarRetentativaPrivada({ pedidoAnterior: pedidoEnviado, motivo, evento }, prazo);
                 return;
             }
             if (error instanceof ErroDirecoes && error.codigo === 'Orcamento') {
@@ -1827,7 +1827,13 @@ export default function Mapa() {
             const novoIntento = expirou || error instanceof ErroDirecoes &&
                 (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' ||
                  error.codigo === 'ContadorIndisponivel' || error.codigo === 'Servidor');
-            if (novoIntento) rearmarConsulta(evento);
+            // Recusas temporárias também devem preservar a intenção fora da modalidade
+            // privada. O próximo fix elegível respeita o mesmo backoff e orçamento.
+            const recusaTemporaria = error instanceof ErroDirecoes &&
+                (error.codigo === 'EmCurso' || error.codigo === 'Limite' ||
+                 error.codigo === 'OrcamentoGlobal' || error.codigo === 'SemGps' || fallbackPendente);
+            if (novoIntento || (!execucao.privadaConfirmada && medidasRotaRef.current && recusaTemporaria))
+                rearmarConsulta(evento);
             const falhas = retentativaRef.current.falhas + 1;
             const espera = Math.min(60000, 15000 * 2 ** (falhas - 1));
             const prazo = Math.max(espera, error instanceof ErroDirecoes ? error.tentarAposMs : 0);
@@ -1835,9 +1841,9 @@ export default function Mapa() {
             if (novoIntento && execucao.privadaConfirmada)
                 agendarRetentativaPrivada({ motivo: motivoPendenteRef.current === 'parada-confirmada' ?
                     'parada-confirmada' : 'resposta-obsoleta' }, prazo);
-            else if (execucao.privadaConfirmada && requestId && error instanceof ErroDirecoes &&
+            else if (execucao.privadaConfirmada && pedidoEnviado && error instanceof ErroDirecoes &&
                 (fallbackPendente || error.codigo === 'Limite' || error.codigo === 'OrcamentoGlobal' || error.codigo === 'SemGps'))
-                agendarRetentativaPrivada({ requestId, motivo, evento }, prazo);
+                agendarRetentativaPrivada({ pedidoAnterior: pedidoEnviado, motivo, evento }, prazo);
             erroDirecoesRef.current = true;
             medirNavegacao('directions', Date.now() - inicio, 'erro');
             setErroNavegacao(expirou ? 'O serviço de direções demorou. Tentando novamente.' :

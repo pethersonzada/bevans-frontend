@@ -108,6 +108,17 @@ export function pedidoGateway(viagemId: number, revisao: number, indices: number
     const o = origemValida(origem);
     return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa,requestId:novoRequestId(),...(o?{origem:o}:{}) };
 }
+// O UUID identifica um payload imutável. Uma retentativa com outro fix,
+// revisão, janela ou tentativa deve ter uma identidade própria, mesmo se o
+// servidor anterior tolerava reutilização. Não persistir coordenadas fora da sessão.
+export function identidadeRetentativa(pedido: PedidoGateway, anterior?: PedidoGateway): PedidoGateway {
+    const assinatura = (p: PedidoGateway) => JSON.stringify([
+        p.viagemId, p.revisao, p.inicio, p.fim, p.tentativa, p.origem ?? null,
+    ]);
+    return anterior?.requestId && assinatura(pedido) === assinatura(anterior)
+        ? { ...pedido, requestId: anterior.requestId } : pedido;
+}
+
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
     registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
     if(signal.aborted)throw new Error('Consulta cancelada.');
