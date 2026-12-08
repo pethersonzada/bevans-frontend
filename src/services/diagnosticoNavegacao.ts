@@ -11,7 +11,7 @@ type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number 
 
 export function medirNavegacao(etapa: Etapa, duracaoMs: number, resultado: Resultado = 'ok', fonte?: FonteGps, detalhes?: Detalhes) {
     if (process.env.EXPO_PUBLIC_NAV_DIAGNOSTICS === '1') {
-        console.info('[BeVans navegação]', { etapa, ms: Number.isFinite(duracaoMs) ? Math.max(0, Math.round(duracaoMs)) : null,
+        console.info('[BeVans navegação]', { build: process.env.EXPO_PUBLIC_NAV_REVISION || 'nao-identificado', etapa, ms: Number.isFinite(duracaoMs) ? Math.max(0, Math.round(duracaoMs)) : null,
             resultado, ...(fonte ? { fonte } : {}), ...detalhes });
     }
 }

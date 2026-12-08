@@ -8,6 +8,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    BackHandler,
     Linking,
     ScrollView,
 
@@ -18,7 +19,7 @@ import {
     useWindowDimensions,
     View,
 } from 'react-native';
-import { navegacaoCompacta, textoManobra, type ResumoCompacto } from '../services/navegacaoCompacta';
+import { navegacaoCompacta, textoManobra, criarCroquiCompacto, type ResumoCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
 import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
 import { useAppAlert } from '../contexts/AppAlertContext';
@@ -394,7 +395,12 @@ export default function Mapa() {
     useFocusEffect(useCallback(() => {
         focadaRef.current = true;
         navegacaoCompacta.atualizar(donoCompacto.current,{emMapa:true});
+        const back=BackHandler?.addEventListener('hardwareBackPress',()=>{
+            if(!compactoRef.current||!viagemAtivaRef.current||terminalRef.current)return false;
+            voltarInicio();return true;
+        });
         return () => {
+            back?.remove();
             focadaRef.current = false;
             limparEstimativaRef.current?.();
             navegacaoCompacta.atualizar(donoCompacto.current,{emMapa:false});
@@ -1349,7 +1355,13 @@ export default function Mapa() {
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
                 if (manobra && motivoOrientacao === 'alinhado' && !desvio && estado === 'alinhado') {
-                    resumoFix={instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
+                    const pontosCroqui: LatLng[] = [];
+                    if(compactoRef.current && Number.isFinite(fimProxima) && fimProxima>metros) {
+                        const fim=Math.min(fimProxima,metros+240);
+                        for(let m=metros;m<fim;m+=10)pontosCroqui.push(quadroNaRota(medidas,m,null).posicao);
+                        pontosCroqui.push(quadroNaRota(medidas,fim,null).posicao);
+                    }
+                    resumoFix={croqui:criarCroquiCompacto(pontosCroqui,amostra.ponto),instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
                         eta:completo?(segundos===null?null:Math.ceil(segundos/60)):(segundosProxima===null?null:Math.ceil(segundosProxima/60)),
                         destinoEta:completo?'viagem':'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
                 }

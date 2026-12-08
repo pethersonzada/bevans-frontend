@@ -1,6 +1,9 @@
 name: Android Preview APK
 
 on:
+  push:
+    branches: [main, integracao/navegacao-completa]
+    paths: ['.github/workflows/android-preview.yml']
   workflow_dispatch:
     inputs:
       diagnostico_navegacao:
@@ -21,7 +24,8 @@ jobs:
     timeout-minutes: 90
     env:
       CI: 'true'
-      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ inputs.diagnostico_navegacao && '1' || '0' }}
+      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name == 'push' || inputs.diagnostico_navegacao) && '1' || '0' }}
+      EXPO_PUBLIC_NAV_REVISION: ${{ github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -105,6 +109,13 @@ jobs:
           df -h / "$RUNNER_TEMP"
           df -i / "$RUNNER_TEMP"
           free -h
+      - name: Registrar integridade do APK
+        shell: bash
+        run: |
+          test -s "$RUNNER_TEMP/bevans-preview.apk"
+          sha256sum "$RUNNER_TEMP/bevans-preview.apk"
+          stat -c 'APK bytes: %s' "$RUNNER_TEMP/bevans-preview.apk"
+          echo "Revisão: $GITHUB_SHA; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {load,fixture}=require('./helpers/roteiro.cjs');
 const {harness,flush,nodes}=require('./helpers/mapa.cjs');
-const {criarControleCompacto,resumoVigente,textoManobra}=load('src/services/navegacaoCompacta.ts');
+const {criarControleCompacto,resumoVigente,textoManobra,criarCroquiCompacto}=load('src/services/navegacaoCompacta.ts');
 test('uma única tela possui navegação compacta e perde acesso ao liberar',()=>{
  const c=criarControleCompacto(),a={},b={};let eventos=0;const off=c.assinar(()=>eventos++);
  assert.equal(c.adquirir(a,'motorista'),true);assert.equal(c.adquirir(b,'motorista'),false);
@@ -34,4 +34,21 @@ test('ponte de segundo plano não retém amostras e rejeita segundo consumidor',
  const off=b.assinarAmostrasSegundoPlano(()=>a++);const outro=b.assinarAmostrasSegundoPlano(()=>z++);
  b.entregarAmostraSegundoPlano({});assert.equal(a,1);assert.equal(z,0);outro();
  off();b.entregarAmostraSegundoPlano({});assert.equal(a,1);assert.equal(b.existeMotorSegundoPlano(),false);
+});
+
+test('croqui compacto mantém somente projeção limitada e rejeita pontos inválidos',()=>{
+ const van={latitude:-8.6,longitude:-35.6};
+ const c=criarCroquiCompacto([van,{...van,longitude:-35.599}],van);
+ assert.ok(c);assert.equal(c.van[0],50);assert.equal(c.van[1],50);
+ assert.ok(c.linha[1][0]>50);assert.ok(c.linha.flat().every(v=>v>=0&&v<=100));
+ assert.equal(criarCroquiCompacto([van,{...van,latitude:NaN}],van),null);
+ assert.equal(criarCroquiCompacto(Array(33).fill(van),van),null);
+ assert.equal(criarCroquiCompacto([van,{...van,longitude:-34}],van),null);
+});
+test('expiração nativa não termina a Activity; encerramento explícito continua permitido',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const s=fs.readFileSync(path.join(__dirname,'../modules/bevans-navigation-pip/android/src/main/java/expo/modules/bevanspip/BevansNavigationPipModule.kt'),'utf8');
+ const refresh=s.slice(s.indexOf('private fun refresh()'),s.indexOf('fun configure('));
+ assert.match(refresh,/now>=allowedUntil/);assert.doesNotMatch(refresh,/\.finish\(/);
+ assert.match(s,/if\(!enabled\)[\s\S]*?activity\.finish\(/);
 });

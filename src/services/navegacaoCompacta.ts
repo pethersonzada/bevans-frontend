@@ -1,6 +1,19 @@
 // Registro em memória: uma tela proprietária, nenhuma coordenada, nome ou token.
+export type CroquiCompacto = { linha: [number, number][]; van: [number, number] };
+/** Projeção local limitada; não retém nem transmite coordenadas geográficas. */
+export function criarCroquiCompacto(pontos: {latitude:number;longitude:number}[], van: {latitude:number;longitude:number}): CroquiCompacto | null {
+    if(pontos.length<2 || pontos.length>32) return null;
+    const valido=(p:{latitude:number;longitude:number})=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180;
+    if(!valido(van)||!pontos.every(valido))return null;
+    const cos=Math.cos(van.latitude*Math.PI/180);
+    const relativos=pontos.map(p=>[( ((p.longitude-van.longitude+540)%360)-180)*111320*cos,(p.latitude-van.latitude)*111320] as [number,number]);
+    if(relativos.some(([x,y])=>Math.hypot(x,y)>1000))return null;
+    const escala=40/Math.max(25,...relativos.map(([x,y])=>Math.max(Math.abs(x),Math.abs(y))));
+    return {linha:relativos.map(([x,y])=>[50+x*escala,50-y*escala]),van:[50,50]};
+}
 export type ResumoCompacto = {
     instrucao: string; distanciaManobra: number | null; eta: number | null;
+    croqui?: CroquiCompacto | null;
     destinoEta: 'viagem' | 'parada'; paradasRestantes: number; online: boolean; validoAte: number;
 };
 export type EstadoCompacto = { uid: string; habilitado: boolean; emMapa: boolean; resumo: ResumoCompacto | null };

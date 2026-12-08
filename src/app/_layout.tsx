@@ -51,7 +51,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="editar-turma" />
                 <Stack.Screen name="configuracoes-turma" />
                 <Stack.Screen name="selecionar-rota-mapa" />
-                <Stack.Screen name="mapa" />
+                <Stack.Screen name="mapa" options={{freezeOnBlur:false}} />
             </Stack.Protected>
         </Stack>{user.id && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View>
     );
