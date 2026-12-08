@@ -56,7 +56,7 @@ object PipController {
         val now=SystemClock.elapsedRealtime()
         if(now>=allowedUntil) {
             cover?.text="Retorne ao BeVans para continuar"
-            if(active(a)) a.finish()
+            // A expiração invalida a orientação, não a sessão de navegação.
             return
         }
         cover?.text=if(now<validUntil) summary else "Recuperando orientação"

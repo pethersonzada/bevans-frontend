@@ -211,7 +211,7 @@ export default function Mapa() {
     }
     function voltarInicio() { if(compactoRef.current&&viagemAtivaRef.current&&!terminalRef.current)router.push('/(tabs)/home');else router.replace('/(tabs)/home'); }
     useEffect(()=>{let ativo=true;void pipNativo.disponivel().then(ok=>{if(ativo)setPipDisponivel(ok);});return()=>{ativo=false;};},[]);
-    useEffect(()=>pipNativo.assinar(ativo=>{setEmPip(ativo);gpsRef.current?.atualizarVisibilidade?.();}),[]);
+    useEffect(()=>pipNativo.assinar(setEmPip),[]);
 
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -615,6 +615,7 @@ export default function Mapa() {
     }
 
     function aplicarGeometria({ coordenadas, manobras, paradas, duracoes }: GeometriaAtiva) {
+        limparResumoCompacto();
         // Receber uma polilinha não encerra um episódio sem orientação.
         confirmacaoGeometria.receber(Date.now());
         episodio.candidata(Date.now());
@@ -672,6 +673,7 @@ export default function Mapa() {
     }
 
     function atualizarTrajetoPendente(pendentes: PontoNavegacao[], confirmadoEm: number) {
+        limparResumoCompacto();
         const antes = paradasRef.current, medidas = medidasRotaRef.current;
         reiniciarRecalculoPrivado();
         const deslocamento = antes.length - pendentes.length;
@@ -1448,7 +1450,6 @@ export default function Mapa() {
         }
 
         const gps = iniciarLocalizacaoNavegacao({
-            visivelExtra:()=>compactoRef.current && viagemAtivaRef.current && !terminalRef.current && pipNativo.ativo(),
             aoReceber: receber,
             aoMudarAquisicao: estado => {
                 setAquisicaoGps(estado);
