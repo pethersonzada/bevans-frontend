@@ -34,7 +34,7 @@ test('uma viagem privada admite três envios em rajada e repõe uma ficha a cada
     assert.equal(e.iniciarConsulta(s, 124000), true);
 });
 
-test('LOCAL EmCurso aguarda o Retry-After exato e repete com o mesmo requestId', async t => {
+test('LOCAL EmCurso aguarda Retry-After exato e usa nova identidade quando o fix mudou', async t => {
     const dados = [pontoRoteiro('ORIGEM', 'Origem sintética', ponto(0, 0).latitude, ponto(0, 0).longitude),
         pontoRoteiro('DESTINO', 'Destino sintético', ponto(600, 0).latitude, ponto(600, 0).longitude)];
     const pedidos = [];
@@ -69,8 +69,10 @@ test('LOCAL EmCurso aguarda o Retry-After exato e repete com o mesmo requestId',
     assert.equal(pedidos.length, 2);
     h.advance(1); await flush();
     assert.equal(pedidos.length, 3, 'A posição estava fresca no vencimento do Retry-After');
-    assert.equal(pedidos[2].requestId, pedidos[1].requestId);
+    assert.notEqual(pedidos[2].requestId, pedidos[1].requestId, 'Fix alterado não pode reutilizar a identidade anterior');
     assert.notEqual(pedidos[1].requestId, pedidos[0].requestId);
+    assert.ok(Date.parse(pedidos[2].origem.observadoEm) > Date.parse(pedidos[1].origem.observadoEm));
+    assert.notDeepEqual(pedidos[2].origem, pedidos[1].origem);
 });
 
 test('dois rumos opostos confirmam retorno mesmo com desvio lateral zero', async t => {
@@ -116,6 +118,32 @@ test('429 bloqueia a viagem até Retry-After mesmo após reconectar', async t =>
     assert.equal(pedidos.length, 1);
     h.advance(1); await flush();
     assert.equal(pedidos.length, 2);
-    assert.equal(pedidos[1].requestId, pedidos[0].requestId);
+    assert.notEqual(pedidos[1].requestId, pedidos[0].requestId, 'Reconexão com novo fix não reutiliza UUID');
     assert.ok(Date.parse(pedidos[1].origem.observadoEm) > Date.parse(pedidos[0].origem.observadoEm));
+    assert.notDeepEqual(pedidos[1].origem, pedidos[0].origem);
+});
+
+test('EmCurso com payload ainda fresco e idêntico conserva UUID sem antecipar Retry-After', async t => {
+    const pedidos = [];
+    const h = harness({
+        primeiraAmostra: false, statusCampos: { modalidade: 'PRIVADA' },
+        dados: [pontoRoteiro('ORIGEM', 'Origem sintética', ponto(0,0).latitude, ponto(0,0).longitude),
+            pontoRoteiro('DESTINO', 'Destino sintético', ponto(600,0).latitude, ponto(600,0).longitude)],
+        mapboxHandler: (coords,n,_url,pedido) => {
+            pedidos.push(pedido);
+            if(n===1)return Response.json({estado:'LOCAL',codigo:'EmCurso',revisao:0},
+                {headers:{'Retry-After':'2'}});
+            return Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},
+                legs:[{steps:[]}]}],waypoints:coords.map(location=>({location}))});
+        },
+    });
+    t.after(()=>h.unmount());
+    h.render();await flush();h.render();
+    h.tick(ponto(0,0),{advance:650,speed:0});await flush();
+    assert.equal(pedidos.length,1);
+    h.advance(1999);await flush();
+    assert.equal(pedidos.length,1);
+    h.advance(1);await flush();
+    assert.equal(pedidos.length,2);
+    assert.deepEqual(pedidos[1],pedidos[0],'mesmo payload ainda válido preserva a idempotência');
 });

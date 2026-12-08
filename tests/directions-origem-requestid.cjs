@@ -39,3 +39,21 @@ test('outros bloqueios locais mantêm o piso de 15 s',async()=>{
  const p=d.pedidoGateway(42,0,[1],'RAIO');
  await assert.rejects(d.buscarDirecoes(p,async()=>Response.json({estado:'LOCAL',codigo:'Orcamento',revisao:0,retryAfterSegundos:3}),new AbortController().signal),e=>e.codigo==='Orcamento'&&e.tentarAposMs===15000);
 });
+
+test('retentativa só reutiliza UUID com payload integralmente idêntico',()=>{
+ const anterior=d.pedidoGateway(42,0,[1,2],'RAIO',origem);
+ const novo=()=>d.pedidoGateway(42,0,[1,2],'RAIO',origem);
+ assert.equal(d.identidadeRetentativa(novo(),anterior).requestId,anterior.requestId);
+ for(const p of [
+  d.pedidoGateway(43,0,[1,2],'RAIO',origem),
+  d.pedidoGateway(42,1,[1,2],'RAIO',origem),
+  d.pedidoGateway(42,0,[2,3],'RAIO',origem),
+  d.pedidoGateway(42,0,[1,2],'PADRAO',origem),
+  ...[{latitude:-8.051},{longitude:-34.91},{accuracy:9},{heading:null},{speed:8},
+      {observadoEm:'2026-12-06T10:00:01.000Z'}].map(delta=>d.pedidoGateway(42,0,[1,2],'RAIO',{...origem,...delta}))
+ ]){
+  assert.equal(d.identidadeRetentativa(p,anterior).requestId,p.requestId);
+  assert.notEqual(p.requestId,anterior.requestId);
+ }
+ assert.equal(d.identidadeRetentativa(novo()).origem.observadoEm,origem.observadoEm);
+});

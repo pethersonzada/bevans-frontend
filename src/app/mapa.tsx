@@ -30,7 +30,7 @@ import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConcl
 import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
 import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
-import { buscarDirecoes, pedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, type Manobra } from '../services/direcoesNavegacao';
+import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, origemEfetivaCompativel, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
     iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, devolverEnvio, confirmarContador,
@@ -40,7 +40,7 @@ import {
     metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarRecuperacaoOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
+import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
 import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
@@ -108,8 +108,8 @@ type GeometriaAtiva = {
     duracoes: (number | null)[];
 };
 
-type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada' | 'recuperacao';
-type RetentativaPrivada = { requestId: string; motivo: MotivoDirecoes; evento?: number };
+type MotivoDirecoes = 'inicial' | 'fora' | 'contramao' | 'reconexao' | 'manual' | 'parada-confirmada' | 'recuperacao' | 'resposta-obsoleta';
+type RetentativaPrivada = { pedidoAnterior?: PedidoGateway; motivo: MotivoDirecoes; evento?: number };
 
 async function lerCache<T>(chave: string): Promise<T | null> {
     try {
@@ -285,6 +285,8 @@ export default function Mapa() {
     // Âncora física independente da posição visual interpolada ou projetada na rota.
     const ultimoGpsCameraRef = useRef<{coordenada:Coordenada;instante:number}|null>(null);
     const ultimoRumoConfiavelRef = useRef<number | null>(null);
+    // Rumo físico/visual não implica confiança para restringir a via no provedor.
+    const rumoDirecoesRef = useRef<{ instante: number; rumo: number | null } | null>(null);
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
@@ -298,8 +300,10 @@ export default function Mapa() {
     const chaveDesvioRef = useRef<number | null>(null);
     const detectorRecalculoRef = useRef<ReturnType<typeof criarDetectorRecalculo> | null>(null);
     const detectorRecalculo = detectorRecalculoRef.current ??= criarDetectorRecalculo();
-    const recuperacaoRef = useRef<ReturnType<typeof criarRecuperacaoOrientacao> | null>(null);
-    const recuperacao = recuperacaoRef.current ??= criarRecuperacaoOrientacao();
+    const recuperacaoRef = useRef<ReturnType<typeof criarWatchdogOrientacao> | null>(null);
+    const recuperacao = recuperacaoRef.current ??= criarWatchdogOrientacao();
+    const confirmacaoGeometriaRef = useRef<ReturnType<typeof criarConfirmacaoGeometria> | null>(null);
+    const confirmacaoGeometria = confirmacaoGeometriaRef.current ??= criarConfirmacaoGeometria();
     const eventoRecalculoRef = useRef<number | undefined>(undefined);
     const eventoSolicitadoRef = useRef<number | undefined>(undefined);
     const retentativaPrivadaRef = useRef<RetentativaPrivada | null>(null);
@@ -349,6 +353,7 @@ export default function Mapa() {
         return () => {
             focadaRef.current = false;
             limparEstimativaRef.current?.();
+            if (direcoesRef.current) rearmarConsulta();
             direcoesRef.current?.abort();
             publisherRef.current?.cancel();
             ++leituraOperacaoRef.current;
@@ -393,15 +398,16 @@ export default function Mapa() {
             onlineRef.current = available;
             setOnline(available);
             if (!available) {
+                if (direcoesRef.current) rearmarConsulta();
                 direcoesRef.current?.abort();
                 publisherRef.current?.cancel();
                 setErroRede('Sem conexão. O rastreamento será retomado quando a rede voltar.');
             } else {
                 if (reconectou) {
-                    retentativaRef.current = { liberadaEm: 0, falhas: 0 };
+                    // Reconexão acorda a intenção, mas não antecipa backoff ou Retry-After.
                     setErroRede(null);
                     if (erroSnapshotRef.current) recarregarSnapshotRef.current?.();
-                    else if (!medidasRotaRef.current || erroDirecoesRef.current || retentativaPrivadaRef.current)
+                    else if (!medidasRotaRef.current || erroDirecoesRef.current || retentativaPrivadaRef.current || motivoPendenteRef.current)
                         solicitarRotaSeNecessaria('reconexao');
                 }
             }
@@ -561,7 +567,9 @@ export default function Mapa() {
     }
 
     function aplicarGeometria({ coordenadas, manobras, paradas, duracoes }: GeometriaAtiva) {
-        recuperacao.interromper();
+        // Receber uma polilinha não encerra um episódio sem orientação.
+        confirmacaoGeometria.receber(Date.now());
+        medirNavegacao('geometria-candidata', 0);
         setTrajetoIncompativel(false);
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
         setCoordenadasRota(coordenadas);
@@ -663,7 +671,8 @@ export default function Mapa() {
 
     function posicaoUtilizavel() {
         const fix = ultimaValidadaRef.current;
-        return fix && fix.precisao <= PRECISAO_DIRECOES_METROS && Date.now() - fix.instante < GPS_EXPIRA_MS ? fix : null;
+        return fix && fix.precisao <= PRECISAO_DIRECOES_METROS && Date.now() - fix.instante < GPS_EXPIRA_MS &&
+            fix.instante <= Date.now() + 1000 ? fix : null;
     }
 
     function invalidarExecucao(execucao: ExecucaoRoteiro, error: unknown) {
@@ -1101,6 +1110,7 @@ export default function Mapa() {
             ultimaValidadaRef.current = null;
             ultimoGpsCameraRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             reiniciarRecalculoPrivado();
             motivoPendenteRef.current = null;
@@ -1133,6 +1143,7 @@ export default function Mapa() {
             historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             detectorRecalculo.interromperFixes();
             recuperacao.interromper();
@@ -1206,7 +1217,7 @@ export default function Mapa() {
                 return 'rejeitada';
             }
             const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde,
-                orientacao, motivoOrientacao, distanciaLateral, anguloComVia } = resultado;
+                orientacao, motivoOrientacao, distanciaLateral, anguloComVia, rumoDirecoes } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
                     precisaoM: amostra.precisao, lateralM: distanciaLateral, angulo: anguloComVia,
@@ -1222,6 +1233,7 @@ export default function Mapa() {
             projecaoDegradada.ancorar(amostra.ponto, amostra.instante);
             registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
+            rumoDirecoesRef.current = { instante: amostra.instante, rumo: rumoDirecoes };
             clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
             setEstadoGps(estado);
@@ -1264,6 +1276,12 @@ export default function Mapa() {
                 setManobraAtual(null);
             }
 
+            // Uma extrapolação de progresso antigo não confirma recuperação.
+            const orientacaoAtual = !!orientacao && (motivoOrientacao === 'alinhado' || motivoOrientacao === 'estimado');
+            const tempoConfirmacao = confirmacaoGeometria.avaliar(amostra.instante,
+                orientacaoAtual && !desvio && estado !== 'fora' && estado !== 'contramao', agora);
+            if (tempoConfirmacao !== null) medirNavegacao('orientacao-restaurada', tempoConfirmacao);
+
             if (!execucaoRef.current?.privadaConfirmada && desvio) setTrajetoIncompativel(true);
             else if (orientacao && medidas) setTrajetoIncompativel(false);
             if (!execucaoRef.current?.privadaConfirmada && desvio && evidenciasDesde !== null && chaveDesvioRef.current !== evidenciasDesde) {
@@ -1287,7 +1305,7 @@ export default function Mapa() {
                 const retentativa = retentativaPrivadaRef.current;
                 if (retentativa?.evento !== undefined && retentativa.evento !== evento?.desde)
                     limparRetentativaPrivada();
-                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora);
+                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 if (retentativaPrivadaRef.current?.motivo === 'recuperacao' && !recuperacao.ativa())
                     limparRetentativaPrivada();
                 // Não substitui a detecção original, nem a ordem do snapshot.
@@ -1297,7 +1315,8 @@ export default function Mapa() {
                 if (amostra.precisao <= PRECISAO_DIRECOES_METROS)
                     solicitarRotaSeNecessaria(causa);
             } else {
-                solicitarRotaSeNecessaria(desvio, !movimento.emMovimento, desvioEvidente);
+                const recuperar = recuperacao.avaliar(amostra, movimento, !!janela && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
+                solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
             if (amostra.precisao <= 35 && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
@@ -1356,6 +1375,7 @@ export default function Mapa() {
                 clearTimeout(timerSinal);
                 perderSinal();
                 publisher.cancel();
+                if (direcoesRef.current) rearmarConsulta();
                 direcoesRef.current?.abort();
             },
         });
@@ -1594,8 +1614,16 @@ export default function Mapa() {
     function reiniciarRecalculoPrivado() {
         detectorRecalculo.reiniciar();
         recuperacao.reiniciar();
+        confirmacaoGeometria.reiniciar();
         eventoRecalculoRef.current = eventoSolicitadoRef.current = undefined;
         limparRetentativaPrivada();
+    }
+
+    function rearmarConsulta(evento?: number) {
+        if (terminalRef.current || !execucaoRef.current || encerrandoRef.current) return;
+        if (evento === undefined || eventoSolicitadoRef.current === evento) eventoSolicitadoRef.current = undefined;
+        if (motivoPendenteRef.current !== 'parada-confirmada') motivoPendenteRef.current = 'resposta-obsoleta';
+        erroDirecoesRef.current = true;
     }
 
     function solicitarRotaSeNecessaria(motivo: MotivoDirecoes | null, parado = false, urgente = false) {
@@ -1631,11 +1659,12 @@ export default function Mapa() {
         const pendentes = rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave));
         if (!pendentes.length) return;
         const causa = motivoPendenteRef.current === 'parada-confirmada' ? 'parada-confirmada' :
-            retentativa?.motivo ?? motivo ?? motivoPendenteRef.current ?? 'inicial';
+            retentativa?.motivo ?? (motivoPendenteRef.current === 'resposta-obsoleta' ? 'resposta-obsoleta' :
+                motivo ?? motivoPendenteRef.current ?? 'inicial');
         const evento = execucaoRef.current.privadaConfirmada && (causa === 'fora' || causa === 'contramao')
             ? eventoRecalculoRef.current : undefined;
-        if (evento !== undefined && evento === eventoSolicitadoRef.current && !retentativa) return;
-        if (retentativa?.evento !== undefined && retentativa.evento !== evento) return;
+        if (evento !== undefined && evento === eventoSolicitadoRef.current && !retentativa) return bloqueio('evento-ja-enviado');
+        if (retentativa?.evento !== undefined && retentativa.evento !== evento) return bloqueio('evento-retentativa-obsoleto');
         const mudouOficial = causa === 'parada-confirmada';
         if (!podeConsultar(sessao, agora, urgente, mudouOficial)) return bloqueio('cooldown-viagem');
         if (causa === 'fora' && parado) {
@@ -1663,6 +1692,10 @@ export default function Mapa() {
         direcoesRef.current = controller;
         const inicio = Date.now();
         const chaves = pendentes.map(p => p.chave);
+        // Uma tentativa por resposta obsoleta também atende o desvio já
+        // detectado. Capturar a identidade no envio, nunca consumir evento
+        // novo que apareça enquanto a resposta estiver em trânsito.
+        const eventoCoberto = execucao.privadaConfirmada ? eventoRecalculoRef.current : undefined;
         // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
         // Os demais pontos continuam na fila e serão roteados ao avançar.
         const trecho = pendentes.slice(0,24);
@@ -1672,19 +1705,21 @@ export default function Mapa() {
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, 12000);
         const rumo = ultimoRumoConfiavelRef.current;
+        const evidenciaRumo = rumoDirecoesRef.current;
+        const bearing = evidenciaRumo?.instante === origem.instante ? evidenciaRumo.rumo : null;
         const chaveAlternativa = JSON.stringify([revisao,chaves]);
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
         setRecalculandoRota(true);
-        let requestId = retentativa?.requestId;
+        let pedidoEnviado: PedidoGateway | undefined;
         try {
             const tentativaPadrao = alternativaRef.current === chaveAlternativa;
-            const pedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
+            const novoPedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
                 tentativaPadrao ? 'PADRAO' : 'RAIO',
                 { latitude: origem.ponto.latitude, longitude: origem.ponto.longitude, accuracy: origem.precisao,
-                    heading: rumo, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
-            requestId ??= pedido.requestId;
-            pedido.requestId = requestId;
-            const { coordenadas, manobras, indicesWaypoints, duracoes } = await buscarDirecoes(
+                    heading: bearing, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
+            const pedido = identidadeRetentativa(novoPedido, retentativa?.pedidoAnterior);
+            pedidoEnviado = pedido;
+            const { coordenadas, manobras, indicesWaypoints, duracoes, origemEfetiva } = await buscarDirecoes(
                 pedido, apiFetch, controller.signal,
                 tentativa => medirNavegacao('directions-tentativa', tentativa.ms, tentativa.codigo, undefined,
                     { etapaDirecoes: tentativa.etapa, http: tentativa.http, raioM: tentativa.raio, motivoDirecoes: motivo,
@@ -1693,11 +1728,35 @@ export default function Mapa() {
                     if (!vigente() || controller.signal.aborted || !onlineRef.current) return false;
                     if (!reservarEnvio(sessao, Date.now())) return false;
                     recuperacao.registrarEnvio(origem, Date.now());
-                    if (evento !== undefined) eventoSolicitadoRef.current = evento;
+                    if (eventoCoberto !== undefined) eventoSolicitadoRef.current = eventoCoberto;
                     return true;
                 }, n=>confirmarContador(sessao,n));
             if (!vigente() || controller.signal.aborted) return;
             const agora = posicaoUtilizavel(), rumoAtual = ultimoRumoConfiavelRef.current;
+            // O fix do envio não comprova a posição na chegada da resposta.
+            // Não publicar nem guardar a candidata se o GPS expirou/degradou.
+            // Uma nova amostra roteável retomará automaticamente a tentativa.
+            if (!agora) {
+                rearmarConsulta(evento);
+                const falhas = retentativaRef.current.falhas + 1;
+                retentativaRef.current = { falhas, liberadaEm: falhas === 1 ? 0 :
+                    Date.now() + Math.min(60000, 5000 * 2 ** (falhas - 2)) };
+                medirNavegacao('directions-bloqueio', Date.now() - inicio, 'cancelada', undefined,
+                    { motivoDirecoes: motivo, bloqueioDirecoes: 'gps-inutilizavel-na-resposta' });
+                medirNavegacao('directions', Date.now() - inicio, 'cancelada');
+                return;
+            }
+            // Uma resposta de fallback/cache não é automaticamente ancorada no
+            // fix solicitado. Verificar a origem efetiva mesmo sem deslocamento.
+            if (!origemEfetivaCompativel(coordenadas, origemEfetiva, origem, agora)) {
+                rearmarConsulta(evento);
+                const falhas = retentativaRef.current.falhas + 1;
+                retentativaRef.current = { falhas, liberadaEm: Date.now() + Math.min(60000, 5000 * 2 ** (falhas - 1)) };
+                medirNavegacao('directions-bloqueio', Date.now() - inicio, 'cancelada', undefined,
+                    { motivoDirecoes: motivo, bloqueioDirecoes: 'origem-efetiva-incompativel' });
+                medirNavegacao('directions', Date.now() - inicio, 'cancelada');
+                return;
+            }
             if (agora) {
                 const deslocamento = distanciaMetros(agora.ponto, origem.ponto);
                 const mudouSentido = deslocamento > 12 && rumo !== null && rumoAtual !== null &&
@@ -1705,6 +1764,15 @@ export default function Mapa() {
                 const saiuDaGeometria = deslocamento > 45 && !posicaoPertoDoInicio(coordenadas, agora.ponto,
                     deslocamento, Math.max(14, agora.precisao * 1.5));
                 if (mudouSentido || saiuDaGeometria) {
+                    // O servidor respondeu, mas a van já saiu da origem da geometria.
+                    // Não consuma definitivamente o evento nem reutilize o requestId:
+                    // o próximo fix válido deve solicitar a geometria da posição atual.
+                    rearmarConsulta(evento);
+                    const falhas = retentativaRef.current.falhas + 1;
+                    // A primeira obsolescência pode ser recuperada já no próximo fix.
+                    // Evitar tempestade em provedor continuamente atrasado.
+                    retentativaRef.current = { falhas, liberadaEm: falhas === 1 ? 0 :
+                        Date.now() + Math.min(60000, 5000 * 2 ** (falhas - 2)) };
                     medirNavegacao('directions', Date.now() - inicio, 'cancelada');
                     return;
                 }
@@ -1715,6 +1783,7 @@ export default function Mapa() {
             }));
             aplicarGeometria({ coordenadas, manobras, paradas, duracoes });
             guardarTrajetoEmMemoria();
+            // Cooldown de transporte, não confirmação de orientação (registrada por fix).
             sessao.ultimoSucesso = Date.now();
             motivoPendenteRef.current = null;
             erroDirecoesRef.current = false;
@@ -1731,6 +1800,7 @@ export default function Mapa() {
             }
             if (!vigente() || !onlineRef.current) return;
             if (controller.signal.aborted && !expirou) {
+                rearmarConsulta(evento);
                 medirNavegacao('directions', Date.now() - inicio, 'cancelada');
                 return;
             }
@@ -1739,7 +1809,7 @@ export default function Mapa() {
                 sessao.esperaProvedor = Math.max(sessao.esperaProvedor, Date.now() + prazo);
                 devolverEnvio(sessao, Date.now());
                 retentativaRef.current = { falhas: 0, liberadaEm: Date.now() + prazo };
-                if (requestId) agendarRetentativaPrivada({ requestId, motivo, evento }, prazo);
+                if (pedidoEnviado) agendarRetentativaPrivada({ pedidoAnterior: pedidoEnviado, motivo, evento }, prazo);
                 return;
             }
             if (error instanceof ErroDirecoes && error.codigo === 'Orcamento') {
@@ -1751,14 +1821,29 @@ export default function Mapa() {
             const fallbackPendente = semVia && alternativaRef.current !== chaveAlternativa;
             if (semVia) alternativaRef.current = chaveAlternativa;
             if(error instanceof ErroDirecoes && error.codigo==='TrechoLocal') {setErroNavegacao(error.message);retentativaRef.current={falhas:0,liberadaEm:Date.now()+15000};return;}
+            // Falhas sem resposta utilizável podem ter chegado ao servidor.
+            // Novo intento usa novo UUID e a posição atual; recusa explícita
+            // (EmCurso, Limite, SemGps) conserva a semântica de retry existente.
+            const novoIntento = expirou || error instanceof ErroDirecoes &&
+                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' ||
+                 error.codigo === 'ContadorIndisponivel' || error.codigo === 'Servidor');
+            // Recusas temporárias também devem preservar a intenção fora da modalidade
+            // privada. O próximo fix elegível respeita o mesmo backoff e orçamento.
+            const recusaTemporaria = error instanceof ErroDirecoes &&
+                (error.codigo === 'EmCurso' || error.codigo === 'Limite' ||
+                 error.codigo === 'OrcamentoGlobal' || error.codigo === 'SemGps' || fallbackPendente);
+            if (novoIntento || (!execucao.privadaConfirmada && medidasRotaRef.current && recusaTemporaria))
+                rearmarConsulta(evento);
             const falhas = retentativaRef.current.falhas + 1;
             const espera = Math.min(60000, 15000 * 2 ** (falhas - 1));
             const prazo = Math.max(espera, error instanceof ErroDirecoes ? error.tentarAposMs : 0);
             retentativaRef.current = { falhas, liberadaEm: Date.now() + prazo };
-            if (execucao.privadaConfirmada && requestId && error instanceof ErroDirecoes &&
-                (fallbackPendente || error.codigo === 'Limite' || error.codigo === 'OrcamentoGlobal' ||
-                    error.codigo === 'Servidor' || error.codigo === 'SemGps'))
-                agendarRetentativaPrivada({ requestId, motivo, evento }, prazo);
+            if (novoIntento && execucao.privadaConfirmada)
+                agendarRetentativaPrivada({ motivo: motivoPendenteRef.current === 'parada-confirmada' ?
+                    'parada-confirmada' : 'resposta-obsoleta' }, prazo);
+            else if (execucao.privadaConfirmada && pedidoEnviado && error instanceof ErroDirecoes &&
+                (fallbackPendente || error.codigo === 'Limite' || error.codigo === 'OrcamentoGlobal' || error.codigo === 'SemGps'))
+                agendarRetentativaPrivada({ pedidoAnterior: pedidoEnviado, motivo, evento }, prazo);
             erroDirecoesRef.current = true;
             medirNavegacao('directions', Date.now() - inicio, 'erro');
             setErroNavegacao(expirou ? 'O serviço de direções demorou. Tentando novamente.' :

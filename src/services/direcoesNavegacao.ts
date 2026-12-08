@@ -8,11 +8,13 @@ export type Manobra = {
     indiceRota: number;
 };
 
+export type OrigemEfetivaDirecoes = LatLng & { precisao: number; heading?: number | null };
 export type Direcoes = {
     coordenadas: Coordenada[];
     manobras: Manobra[];
     indicesWaypoints: number[];
     duracoes: (number | null)[];
+    origemEfetiva?: OrigemEfetivaDirecoes;
 };
 
 export type OrigemDirecoes = { rumo: number | null; precisao: number; conexao?: boolean };
@@ -106,6 +108,17 @@ export function pedidoGateway(viagemId: number, revisao: number, indices: number
     const o = origemValida(origem);
     return { viagemId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa,requestId:novoRequestId(),...(o?{origem:o}:{}) };
 }
+// O UUID identifica um payload imutável. Uma retentativa com outro fix,
+// revisão, janela ou tentativa deve ter uma identidade própria, mesmo se o
+// servidor anterior tolerava reutilização. Não persistir coordenadas fora da sessão.
+export function identidadeRetentativa(pedido: PedidoGateway, anterior?: PedidoGateway): PedidoGateway {
+    const assinatura = (p: PedidoGateway) => JSON.stringify([
+        p.viagemId, p.revisao, p.inicio, p.fim, p.tentativa, p.origem ?? null,
+    ]);
+    return anterior?.requestId && assinatura(pedido) === assinatura(anterior)
+        ? { ...pedido, requestId: anterior.requestId } : pedido;
+}
+
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
     registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
     if(signal.aborted)throw new Error('Consulta cancelada.');
@@ -147,6 +160,14 @@ export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisit
         if(envelope.estado!=='VIARIA'||envelope.codigo!=='Ok')throw new Error();
         validarRespostaDirecoes(envelope.dados,pedido.fim-pedido.inicio+2);
         const resultado=interpretarGeometria(envelope.dados);
+        const efetiva = envelope.origemEfetiva;
+        if (efetiva != null) {
+            if (!coordenadaValida([efetiva.longitude, efetiva.latitude]) || !Number.isFinite(efetiva.precisao) ||
+                efetiva.precisao < 0 || efetiva.precisao > 55 || (efetiva.heading != null &&
+                    (!Number.isFinite(efetiva.heading) || efetiva.heading < 0 || efetiva.heading >= 360))) throw new Error();
+            resultado.origemEfetiva = { latitude: efetiva.latitude, longitude: efetiva.longitude,
+                precisao: efetiva.precisao, heading: efetiva.heading ?? null };
+        }
         reportar('Ok');return resultado;
     }catch{reportar('RespostaInvalida');throw new ErroDirecoes('RespostaInvalida',30000);}
 }
@@ -216,14 +237,32 @@ function interpretarGeometria(dados: { routes: { geometry: { coordinates: Coorde
 
 export function posicaoPertoDoInicio(coordenadas: Coordenada[], posicao: LatLng, metrosPercorridos: number, raio: number) {
     let distancia = 0;
-    for (let i = 0; i < coordenadas.length - 1 && distancia <= metrosPercorridos * 2 + 30; i++) {
+    const limite = Math.max(0, metrosPercorridos) * 2 + 30;
+    for (let i = 0; i < coordenadas.length - 1 && distancia <= limite; i++) {
         const [lngA, latA] = coordenadas[i], [lngB, latB] = coordenadas[i + 1];
         const inicio = { longitude: lngA, latitude: latA }, fim = { longitude: lngB, latitude: latB };
-        const projecao = projetarNoSegmento(posicao, inicio, fim);
+        const comprimento = distanciaMetros(inicio, fim);
+        // A primeira aresta também pode ser quilométrica. Limitar o ponto
+        // projetável ao prefixo fisicamente alcançável, não só seu índice.
+        const t = comprimento > 0 ? Math.min(1, Math.max(0, (limite - distancia) / comprimento)) : 1;
+        const fimAlcancavel = { latitude: inicio.latitude + (fim.latitude - inicio.latitude) * t,
+            longitude: inicio.longitude + (fim.longitude - inicio.longitude) * t };
+        const projecao = projetarNoSegmento(posicao, inicio, fimAlcancavel);
         if (projecao.distancia <= raio) return true;
-        distancia += distanciaMetros(inicio, fim);
+        distancia += comprimento;
     }
     return false;
+}
+
+/** Compatibilidade de fallback/cache com o pedido e o prefixo alcançável. */
+export function origemEfetivaCompativel(coordenadas: Coordenada[], efetiva: OrigemEfetivaDirecoes | undefined,
+    solicitada: { ponto: LatLng; precisao: number }, atual: { ponto: LatLng; precisao: number }) {
+    if (!efetiva) return true; // backend anterior: manter guardas existentes e watchdog
+    const divergencia = distanciaMetros(efetiva, solicitada.ponto);
+    const tolerancia = Math.max(20, Math.min(55, solicitada.precisao + efetiva.precisao));
+    if (divergencia <= tolerancia) return true;
+    const deslocamento = distanciaMetros(solicitada.ponto, atual.ponto);
+    return posicaoPertoDoInicio(coordenadas, atual.ponto, deslocamento, Math.max(14, Math.min(32, atual.precisao)));
 }
 
 export function estimarSegundosRestantes(duracoes: (number | null)[], limites: number[], acumuladas: number[], metros: number) {
