@@ -1,0 +1,34 @@
+name: Validação nativa da navegação compacta
+on:
+  push:
+    branches: ['operacao/validar-apk-pip-73294f0']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Disparar Android Preview para a revisão candidata
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=integracao/navegacao-completa
+          sha=73294f0465b8236a737145d5406a9d9d005a5dec
+          test "$(gh api "repos/$GH_REPO/commits/$ref" --jq .sha)" = "$sha"
+          gh workflow run android-preview.yml --ref "$ref" -f diagnostico_navegacao=true
+          for i in $(seq 1 30); do
+            run=$(gh run list --workflow android-preview.yml --commit "$sha" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
+            if [[ -n "$run" ]]; then break; fi
+            sleep 5
+          done
+          test -n "${run:-}"
+          echo "Android Preview: $run"
+          gh run watch "$run" --exit-status
+          gh run download "$run" -n bevans-preview -D "$RUNNER_TEMP/apk-verificado"
+          sha256sum "$RUNNER_TEMP/apk-verificado/bevans-preview.apk"
+          echo "Commit compilado: $sha"
