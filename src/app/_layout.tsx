@@ -53,7 +53,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="selecionar-rota-mapa" />
                 <Stack.Screen name="mapa" />
             </Stack.Protected>
-        </Stack>{signedIn && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View>
+        </Stack>{user.id && user.tipo==='MOTORISTA' && <NavegacaoCompactaFlutuante uid={user.id}/>}</View>
     );
 }
 
