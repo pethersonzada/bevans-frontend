@@ -187,8 +187,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     function continuarNavegacao() { return focadaRef.current || (viagemAtivaRef.current && !!execucaoRef.current && !terminalRef.current); }
     function limparResumoCompacto() {
         resumoCompactoRef.current=null;
-        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null});
-        if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null);
+        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,online:onlineRef.current});
+        if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null,onlineRef.current);
     }
     function encerrarCompacto() {
         const possui=navegacaoCompacta.possui(donoCompacto.current);
@@ -200,8 +200,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         if(!navegacaoCompacta.possui(donoCompacto.current)||!execucaoRef.current||!viagemAtivaRef.current||terminalRef.current)return;
         if(compactoRef.current){encerrarCompacto();return;}
         compactoRef.current=true;setCompacto(true);
-        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:true,emMapa:focadaRef.current,resumo:resumoCompactoRef.current});
-        void pipNativo.configurar(true,resumoCompactoRef.current);
+        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:true,emMapa:focadaRef.current,resumo:resumoCompactoRef.current,online:onlineRef.current});
+        void pipNativo.configurar(true,resumoCompactoRef.current,onlineRef.current);
     }
     function voltarInicio() { router.replace('/(tabs)/home'); }
     useEffect(()=>{let ativo=true;void pipNativo.disponivel().then(ok=>{if(ativo)setPipDisponivel(ok);});return()=>{ativo=false;};},[]);
@@ -442,6 +442,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             const reconectou = available && !onlineRef.current;
             onlineRef.current = available;
             setOnline(available);
+            navegacaoCompacta.atualizar(donoCompacto.current,{online:available});
             if (!available) {
                 limparResumoCompacto();
                 if (direcoesRef.current) rearmarConsulta();
@@ -1358,9 +1359,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                         for(let m=metros;m<fim;m+=10)pontosCroqui.push(quadroNaRota(medidas,m,null).posicao);
                         pontosCroqui.push(quadroNaRota(medidas,fim,null).posicao);
                     }
-                    resumoFix={croqui:criarCroquiCompacto(pontosCroqui,amostra.ponto),instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
-                        eta:completo?(segundos===null?null:Math.ceil(segundos/60)):(segundosProxima===null?null:Math.ceil(segundosProxima/60)),
-                        destinoEta:completo?'viagem':'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
+                    const indiceOficial=rotaRef.current.findIndex(p=>p.chave===parada.chave);
+                    const numero=rotaRef.current.slice(0,indiceOficial+1).filter(p=>p.tipo!=='ORIGEM').length;
+                    const paradaOficial=rotaRef.current[indiceOficial]?.tipo==='DESTINO'?'Destino oficial':numero>0?'Parada oficial '+numero:'Próxima parada oficial';
+                    resumoFix={croqui:criarCroquiCompacto(pontosCroqui,amostra.ponto),paradaOficial,instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
+                        eta:segundosProxima===null?null:Math.ceil(segundosProxima/60),
+                        destinoEta:'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
                 }
             } else {
                 setDistanciaRestante(null); setEstimativaProxima(null);
@@ -1434,8 +1438,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             }
             if (viagemAtivaRef.current && navegacaoCompacta.possui(donoCompacto.current)) {
                 resumoCompactoRef.current=resumoFix;
-                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix});
-                if(compactoRef.current)void pipNativo.configurar(true,resumoFix);
+                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,online:onlineRef.current});
+                if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current);
             }
             if (fonte !== 'segundo-plano' && amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&

@@ -1,4 +1,4 @@
-// Registro em memória: uma tela proprietária, nenhuma coordenada, nome ou token.
+// Registro em memória: um motor proprietário; não contém nome, token ou posição geográfica.
 export type CroquiCompacto = { linha: [number, number][]; van: [number, number] };
 /** Projeção local limitada; não retém nem transmite coordenadas geográficas. */
 export function criarCroquiCompacto(pontos: {latitude:number;longitude:number}[], van: {latitude:number;longitude:number}): CroquiCompacto | null {
@@ -9,22 +9,26 @@ export function criarCroquiCompacto(pontos: {latitude:number;longitude:number}[]
     const relativos=pontos.map(p=>[( ((p.longitude-van.longitude+540)%360)-180)*111320*cos,(p.latitude-van.latitude)*111320] as [number,number]);
     if(relativos.some(([x,y])=>Math.hypot(x,y)>1000))return null;
     const escala=40/Math.max(25,...relativos.map(([x,y])=>Math.max(Math.abs(x),Math.abs(y))));
-    return {linha:relativos.map(([x,y])=>[50+x*escala,50-y*escala]),van:[50,50]};
+    return {linha:relativos.map(([x,y])=>[Math.round(50+x*escala),Math.round(50-y*escala)]),van:[50,50]};
 }
 export type ResumoCompacto = {
     instrucao: string; distanciaManobra: number | null; eta: number | null;
     croqui?: CroquiCompacto | null;
+    paradaOficial?: string;
     destinoEta: 'viagem' | 'parada'; paradasRestantes: number; online: boolean; validoAte: number;
 };
-export type EstadoCompacto = { uid: string; habilitado: boolean; emMapa: boolean; resumo: ResumoCompacto | null };
+export type EstadoCompacto = { uid: string; habilitado: boolean; emMapa: boolean; resumo: ResumoCompacto | null; online:boolean };
 export const RECUPERANDO = 'Recuperando orientação';
 export function textoManobra(tipo: string): string {
     if (tipo.startsWith('arrive')) return 'Chegue à próxima parada';
     if (tipo.includes('uturn')) return 'Faça o retorno';
-    if (tipo.includes('roundabout') || tipo.includes('rotary')) return 'Siga pela rotatória';
-    if (tipo.includes('left')) return 'Vire à esquerda';
-    if (tipo.includes('right')) return 'Vire à direita';
-    if (tipo.includes('straight') || tipo.startsWith('continue')) return 'Siga em frente';
+    if (tipo.startsWith('roundabout') || tipo.startsWith('rotary')) return 'Siga pela rotatória';
+    if (tipo.startsWith('turn_') || tipo.startsWith('end of road_')) {
+        if(tipo.includes('left'))return 'Vire à esquerda';
+        if(tipo.includes('right'))return 'Vire à direita';
+    }
+    if (tipo.startsWith('fork_')) return tipo.includes('left')?'Mantenha à esquerda':tipo.includes('right')?'Mantenha à direita':'Confira o trajeto no mapa';
+    if (tipo==='turn_straight'||tipo==='continue_straight'||tipo==='continue') return 'Siga em frente';
     return 'Confira o trajeto no mapa';
 }
 export function resumoVigente(resumo: ResumoCompacto | null, agora: number) {
@@ -39,7 +43,7 @@ export function criarControleCompacto() {
     return {
         adquirir(owner: object, uid: string) {
             if (proprietario && proprietario !== owner) return false;
-            proprietario = owner; estado = { uid, habilitado: false, emMapa: true, resumo: null }; notificar();
+            proprietario = owner; estado = { uid, habilitado: false, emMapa: true, resumo: null, online:true }; notificar();
             return true;
         },
         possui(owner: object) { return proprietario === owner; },

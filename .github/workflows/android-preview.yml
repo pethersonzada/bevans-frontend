@@ -2,8 +2,12 @@ name: Android Preview APK
 
 on:
   push:
-    branches: [main, integracao/navegacao-completa]
+    branches: [integracao/navegacao-completa]
     paths: ['.github/workflows/android-preview.yml']
+  workflow_run:
+    workflows: ['Validação do frontend']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       diagnostico_navegacao:
@@ -20,12 +24,14 @@ concurrency:
 
 jobs:
   build:
+    # Nunca entregar secrets a um workflow_run originado de PR/fork.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CI: 'true'
-      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name == 'push' || inputs.diagnostico_navegacao) && '1' || '0' }}
-      EXPO_PUBLIC_NAV_REVISION: ${{ github.sha }}
+      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name != 'workflow_dispatch' || inputs.diagnostico_navegacao) && '1' || '0' }}
+      EXPO_PUBLIC_NAV_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -40,6 +46,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
@@ -115,7 +122,11 @@ jobs:
           test -s "$RUNNER_TEMP/bevans-preview.apk"
           sha256sum "$RUNNER_TEMP/bevans-preview.apk"
           stat -c 'APK bytes: %s' "$RUNNER_TEMP/bevans-preview.apk"
-          echo "Revisão: $GITHUB_SHA; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
+          test "$(git rev-parse HEAD)" = "$EXPO_PUBLIC_NAV_REVISION"
+          echo "Revisão: $EXPO_PUBLIC_NAV_REVISION; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
+          apksigner=$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$apksigner"
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/bevans-preview.apk"
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:

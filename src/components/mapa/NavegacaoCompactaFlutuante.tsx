@@ -30,8 +30,8 @@ export function NavegacaoCompactaFlutuante({uid}:{uid:string}) {
                 <Circle cx={r.croqui.van[0]} cy={r.croqui.van[1]} r={5} fill="#fff"/>
             </Svg>}
             <Text style={{color:'#fff',marginTop:4}}>{r?.instrucao ?? RECUPERANDO}{r?.distanciaManobra!=null?' · '+Math.round(r.distanciaManobra)+' m':''}</Text>
-            {!recolhida && r && <Text style={{color:'#fff',fontSize:12}}>Próxima parada oficial · {r.paradasRestantes} restantes{r.eta!=null?' · ETA '+r.destinoEta+': '+r.eta+' min':''} · {r.online?'Conectado':'Sem conexão'}</Text>}
-            <Text style={{color:'#bedcff',fontSize:12,marginTop:5}}>Abrir mapa</Text>
+            {!recolhida && r && <Text style={{color:'#fff',fontSize:12}}>{r.paradaOficial??'Próxima parada oficial'} · {r.paradasRestantes} restantes{r.eta!=null?' · ETA '+r.destinoEta+': '+r.eta+' min':''}</Text>}
+            <Text style={{color:'#bedcff',fontSize:12,marginTop:5}}>{estado.online?'Conectado':'Sem conexão'} · Abrir mapa</Text>
         </TouchableOpacity>
     </View>;
 }

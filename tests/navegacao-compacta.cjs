@@ -52,3 +52,17 @@ test('expiração nativa não termina a Activity; encerramento explícito contin
  assert.match(refresh,/now>=allowedUntil/);assert.doesNotMatch(refresh,/\.finish\(/);
  assert.match(s,/if\(!enabled\)[\s\S]*?activity\.finish\(/);
 });
+
+test('instruções compactas não confundem acesso à via com conversão',()=>{
+ assert.equal(textoManobra('merge_left'),'Confira o trajeto no mapa');
+ assert.equal(textoManobra('fork_right'),'Mantenha à direita');
+ assert.equal(textoManobra('turn_left'),'Vire à esquerda');
+ assert.equal(textoManobra('off ramp_right'),'Confira o trajeto no mapa');
+});
+test('PiP descarta croqui ao expirar orientação e ao encerrar',()=>{
+ const fs=require('node:fs');
+ const s=fs.readFileSync('modules/bevans-navigation-pip/android/src/main/java/expo/modules/bevanspip/BevansNavigationPipModule.kt','utf8');
+ assert.match(s,/croquiView\?\.atualizar\(if\(now<validUntil\)croqui else ""\)/);
+ assert.match(s,/if\(now>=allowedUntil\)[\s\S]*?croquiView\?\.atualizar\(""\)/);
+ assert.match(s,/require\(a\.length\(\) in 2\.\.32\)/);
+});
