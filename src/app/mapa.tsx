@@ -1877,7 +1877,7 @@ export default function Mapa() {
             // Novo intento usa novo UUID e a posição atual; recusa explícita
             // (EmCurso, Limite, SemGps) conserva a semântica de retry existente.
             const novoIntento = expirou || error instanceof ErroDirecoes &&
-                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' || error.codigo === 'ReplayIndisponivel' ||
+                (error.codigo === 'Rede' || error.codigo === 'RespostaInvalida' || error.codigo === 'ReplayIndisponivel' || error.codigo === 'RequestIdConflitante' ||
                  error.codigo === 'ContadorIndisponivel' || error.codigo === 'Servidor');
             // Recusas temporárias também devem preservar a intenção fora da modalidade
             // privada. O próximo fix elegível respeita o mesmo backoff e orçamento.
