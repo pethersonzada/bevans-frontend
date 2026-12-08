@@ -318,6 +318,7 @@ export function criarMotorNavegacao() {
                         distanciaMetros(suspeita.ponto, amostra.ponto) <= alcanceFisico(suspeita, amostra);
                     if (!recuperou) {
                         movimentoLento.reiniciar();
+                        ultimoRumoMedido = null;
                         suspeita = amostra;
                         return 'salto';
                     }

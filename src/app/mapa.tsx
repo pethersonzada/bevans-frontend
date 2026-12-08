@@ -285,6 +285,8 @@ export default function Mapa() {
     // Âncora física independente da posição visual interpolada ou projetada na rota.
     const ultimoGpsCameraRef = useRef<{coordenada:Coordenada;instante:number}|null>(null);
     const ultimoRumoConfiavelRef = useRef<number | null>(null);
+    // Rumo físico/visual não implica confiança para restringir a via no provedor.
+    const rumoDirecoesRef = useRef<{ instante: number; rumo: number | null } | null>(null);
     const estimativaRef = useRef<{ duracoes: (number | null)[]; limites: number[] } | null>(null);
     const direcoesRef = useRef<AbortController | null>(null);
     const recalculoOrigemRef = useRef<{ ponto: LatLng; rumo: number | null } | null>(null);
@@ -1108,6 +1110,7 @@ export default function Mapa() {
             ultimaValidadaRef.current = null;
             ultimoGpsCameraRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             reiniciarRecalculoPrivado();
             motivoPendenteRef.current = null;
@@ -1140,6 +1143,7 @@ export default function Mapa() {
             historicoRef.current={...historicoRef.current,ultimo:null};
             ultimaValidadaRef.current = null;
             ultimoRumoConfiavelRef.current = null;
+            rumoDirecoesRef.current = null;
             chaveDesvioRef.current = null;
             detectorRecalculo.interromperFixes();
             recuperacao.interromper();
@@ -1213,7 +1217,7 @@ export default function Mapa() {
                 return 'rejeitada';
             }
             const { amostra, pontoFiltrado, movimento, projecao, estado, desvio, desvioEvidente, evidenciasDesde,
-                orientacao, motivoOrientacao, distanciaLateral, anguloComVia } = resultado;
+                orientacao, motivoOrientacao, distanciaLateral, anguloComVia, rumoDirecoes } = resultado;
             if (!ultimoDiagnostico || ultimoDiagnostico.motivo !== motivoOrientacao || agora - ultimoDiagnostico.instante >= 5000) {
                 medirNavegacao('confianca', idade, motivoOrientacao, fonte, {
                     precisaoM: amostra.precisao, lateralM: distanciaLateral, angulo: anguloComVia,
@@ -1229,6 +1233,7 @@ export default function Mapa() {
             projecaoDegradada.ancorar(amostra.ponto, amostra.instante);
             registrarGpsCamera(amostra.ponto,amostra.instante);
             ultimoRumoConfiavelRef.current = movimento.emMovimento ? movimento.rumo : null;
+            rumoDirecoesRef.current = { instante: amostra.instante, rumo: rumoDirecoes };
             clearTimeout(timerSinal);
             timerSinal = setTimeout(perderSinal, Math.max(0, GPS_EXPIRA_MS - (agora - amostra.instante)));
             setEstadoGps(estado);
@@ -1696,6 +1701,8 @@ export default function Mapa() {
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, 12000);
         const rumo = ultimoRumoConfiavelRef.current;
+        const evidenciaRumo = rumoDirecoesRef.current;
+        const bearing = evidenciaRumo?.instante === origem.instante ? evidenciaRumo.rumo : null;
         const chaveAlternativa = JSON.stringify([revisao,chaves]);
         recalculoOrigemRef.current = { ponto: origem.ponto, rumo };
         setRecalculandoRota(true);
@@ -1705,7 +1712,7 @@ export default function Mapa() {
             const pedido = pedidoGateway(execucao.viagemId,revisao,trecho.map(p=>rotaRef.current.findIndex(q=>q.chave===p.chave)),
                 tentativaPadrao ? 'PADRAO' : 'RAIO',
                 { latitude: origem.ponto.latitude, longitude: origem.ponto.longitude, accuracy: origem.precisao,
-                    heading: rumo, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
+                    heading: bearing, speed: origem.velocidade, observadoEm: new Date(origem.instante).toISOString() });
             requestId ??= pedido.requestId;
             pedido.requestId = requestId;
             const { coordenadas, manobras, indicesWaypoints, duracoes, origemEfetiva } = await buscarDirecoes(
