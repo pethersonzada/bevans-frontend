@@ -2,7 +2,7 @@ import type { MotivoGps, MotivoOrientacao } from './motorNavegacao';
 import type { FonteGps } from './navigationLocation';
 import type { CodigoDirecoes, EtapaDirecoes } from './direcoesNavegacao';
 
-type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'directions-tentativa' | 'confianca' | 'publicacao' | 'transicao-parada' | 'directions-bloqueio';
+type Etapa = 'amostra' | 'apresentacao' | 'desvio' | 'directions' | 'directions-tentativa' | 'confianca' | 'publicacao' | 'transicao-parada' | 'directions-bloqueio' | 'geometria-candidata' | 'orientacao-restaurada';
 type Resultado = 'ok' | 'cancelada' | 'erro' | 'fora' | 'contramao' |
     'permissao-aproximada' | 'somente-cache' | 'cache-sessao' | MotivoGps | MotivoOrientacao | CodigoDirecoes;
 type Detalhes = { precisaoM?: number; lateralM?: number | null; angulo?: number | null;

@@ -763,3 +763,46 @@ test('recuperação mantém intervalo entre consultas mesmo quando uma geometria
     r.reiniciar();
     assert.equal(r.ativa(),false);
 });
+
+test('recuperação com GPS moderado exige deslocamento maior que a incerteza por vinte segundos', () => {
+    const r = motor.criarRecuperacaoOrientacao();
+    const movimento = { rumo: 90, velocidade: 5, emMovimento: true };
+    const fix = (x, instante, precisao = 45) => ({ ponto: ponto(x, 0), instante, precisao, velocidade: 5, rumoSensor: 90 });
+    for (let i=0;i<20;i++) assert.equal(r.avaliar(fix(i*5,100000+i*1000),movimento,true,100000+i*1000),false);
+    assert.equal(r.avaliar(fix(100,120000),movimento,true,120000),true);
+    r.reiniciar();
+    for (let i=0;i<40;i++) assert.equal(r.avaliar(fix(i%2*35,200000+i*1000),movimento,true,200000+i*1000),false);
+    for (let i=0;i<40;i++) assert.equal(r.avaliar(fix(i*5,300000+i*1000,55),movimento,true,300000+i*1000),false);
+});
+
+test('tela privada reconsulta automaticamente após resposta de desvio ficar para trás', async () => {
+    const dados = fixture('PORTA_A_PORTA','IDA');
+    Object.assign(dados[0], ponto(0,0));
+    Object.assign(dados[1], ponto(500,0));
+    Object.assign(dados[2], ponto(750,0));
+    let concluir;
+    const h = harness({dados, primeiraAmostra:false, statusCampos:{modalidade:'PRIVADA'},
+        mapboxHandler:(coordenadas,n)=>n===2 ? new Promise(resolve=>{concluir=()=>resolve(Response.json(viaSimples(coordenadas)));})
+            : Response.json(viaSimples(coordenadas))});
+    h.render(); await flush(); h.render();
+    h.tick(ponto(0,0),{advance:1000,accuracy:5,speed:0}); await flush();
+    assert.equal(h.direcoes.length,1);
+    for(let y=20;y<=80 && h.direcoes.length<2;y+=20){
+        h.tick(ponto(0,y),{advance:2000,accuracy:5,speed:10,heading:0}); await flush();
+    }
+    assert.equal(h.direcoes.length,2);
+    assert.equal(typeof concluir,'function');
+    const origem=h.direcoes[1][0];
+    const norte=(origem[1]-ponto(0,0).latitude)*111120;
+    for(let i=1;i<=4;i++){
+        h.tick(ponto(0,norte+i*20),{advance:2000,accuracy:5,speed:10,heading:0}); await flush();
+    }
+    concluir(); await flush();
+    assert.ok(h.gps().diagnosticosGps.some(d=>d[0]==='directions'&&d[2]==='cancelada'));
+    h.tick(ponto(0,norte+100),{advance:2000,accuracy:5,speed:10,heading:0}); await flush();
+    assert.equal(h.direcoes.length,3);
+    assert.deepEqual(h.direcoes[2].slice(1),h.direcoes[0].slice(1));
+    assert.ok(h.gps().diagnosticosGps.some(d=>d[0]==='directions-tentativa'&&d[4]?.motivoDirecoes==='resposta-obsoleta'));
+    assert.equal(h.gps().mutacoesOperacionais.length,0);
+    h.unmount();
+});
