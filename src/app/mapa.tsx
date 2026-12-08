@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { navegacaoCompacta, textoManobra, type ResumoCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
+import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
 import { useAppAlert } from '../contexts/AppAlertContext';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
@@ -344,6 +345,12 @@ export default function Mapa() {
     const retentativaPrivadaRef = useRef<RetentativaPrivada | null>(null);
     const timerRetentativaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const appAtivoRef = useRef(true);
+    const fixSegundoPlanoRef = useRef(-Infinity);
+    function podeNavegarAgora() {
+        if(appAtivoRef.current)return true;
+        const execucao=execucaoRef.current,idade=Date.now()-fixSegundoPlanoRef.current;
+        return !!execucao && idade>=0 && idade<GPS_EXPIRA_MS && publicacaoNativaVigente('VIAGEM',String(execucao.viagemId));
+    }
 
     const animFrameRef = useRef<number | null>(null);
     const movimentoVisualRef = useRef<ReturnType<typeof criarMovimentoVisual> | null>(null);
@@ -719,9 +726,9 @@ export default function Mapa() {
     }
 
     function invalidarExecucao(execucao: ExecucaoRoteiro, error: unknown) {
-        encerrarCompacto();
         if (terminalRef.current || !montadoRef.current || execucaoRef.current !== execucao ||
             usuarioAtualRef.current !== execucao.usuarioId || escopoAtualRef.current !== chaveEscopo) return;
+        encerrarCompacto();
         terminalRef.current=true;
         limparEstimativaRef.current?.();
         ++leituraOperacaoRef.current;
@@ -1188,6 +1195,7 @@ export default function Mapa() {
         }
 
         function perderSinal() {
+            fixSegundoPlanoRef.current=-Infinity;
             limparResumoCompacto();
             if (execucaoRef.current) episodio.degradar(Date.now());
             setEstimativaProxima(null);
@@ -1296,13 +1304,13 @@ export default function Mapa() {
             velocidadeCameraRef.current=velocidadeKmh;
             distanciaCameraRef.current=parada?distanciaMetros(amostra.ponto,parada.ponto):null;
             if(execucaoRef.current&&viagemAtivaRef.current){const h=adicionarHistorico(historicoRef.current,amostra);if(h!==historicoRef.current){historicoRef.current=h;setHistorico(h);}}
-            if (parada && focadaRef.current) {
+            if (parada && focadaRef.current && appAtivoRef.current && fonte !== 'segundo-plano') {
                 chegadaRef.current = atualizarChegada(chegadaRef.current, parada.chave, distanciaMetros(amostra.ponto, parada.ponto),
                     amostra.precisao, amostra.velocidade === null ? Infinity : amostra.velocidade * 3.6, amostra.instante, agora);
                 setChegada(chegadaRef.current);
             }
             const naTrajetoria = estado !== 'fora' && estado !== 'contramao' && motivoOrientacao !== 'desvio-lateral';
-            animarParaNovaPosicao(naTrajetoria ? pontoFiltrado : amostra.ponto,
+            if (appAtivoRef.current) animarParaNovaPosicao(naTrajetoria ? pontoFiltrado : amostra.ponto,
                 histereseVisualRef.current.avaliar(!!projecao, naTrajetoria) ? projecao : null,
                 movimento.rumo, { ...amostra, velocidade: movimento.velocidade }, leituraIsolada);
             if (posicaoEstimada && !retomandoMarcador) {
@@ -1416,7 +1424,7 @@ export default function Mapa() {
                 navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix});
                 if(compactoRef.current)void pipNativo.configurar(true,resumoFix);
             }
-            if (amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
+            if (fonte !== 'segundo-plano' && amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
                 (ultimaEnviada > agora + 1000 || amostra.instante > ultimaEnviada)) {
                 const execucao=execucaoRef.current;
@@ -1466,12 +1474,16 @@ export default function Mapa() {
             aoMudarVisibilidade: visivel => {
                 appAtivoRef.current = visivel;
                 if (visivel) {
+                    fixSegundoPlanoRef.current=-Infinity;
                     movimentoVisual.retomar();
                     tentarGpsNativo();
                     return;
                 }
                 limparEstimativa();
                 movimentoVisual.suspender();
+                // A publicação nativa continua responsável pelo GPS. O motor
+                // montado aceita a próxima amostra dessa mesma tarefa, sem
+                // criar outro watcher ou restaurar estado de processo morto.
                 clearTimeout(timerSinal);
                 perderSinal();
                 publisher.cancel();
@@ -1480,6 +1492,16 @@ export default function Mapa() {
             },
         });
         gpsRef.current = gps;
+        const removerAmostras=assinarAmostrasSegundoPlano(({uid,tipo,id,loc})=>{
+            const execucao=execucaoRef.current;
+            if(appAtivoRef.current||!ativo||terminalRef.current||encerrandoRef.current||!continuarNavegacao()||!execucao||
+                !viagemAtivaRef.current||tipo!=='VIAGEM'||id!==String(execucao.viagemId)||uid!==apiAccountUid?.()||
+                !publicacaoNativaVigente(tipo,id))return;
+            const idade=Date.now()-loc.timestamp;
+            if(idade<0||idade>=GPS_EXPIRA_MS)return;
+            fixSegundoPlanoRef.current=loc.timestamp;
+            if(receber(loc,'segundo-plano','precisa')==='rejeitada')fixSegundoPlanoRef.current=-Infinity;
+        });
         const removerTerminal=onResourceUnavailable?.(error=>{
             const execucao=execucaoRef.current;
             if(ativo && execucao && error.resource==='viagem' && error.resourceId===String(execucao.viagemId)) invalidarExecucao(execucao,error);
@@ -1490,6 +1512,7 @@ export default function Mapa() {
                 compactoRef.current=false;resumoCompactoRef.current=null;void pipNativo.configurar(false,null);
                 navegacaoCompacta.liberar(donoCompacto.current);
             }
+            removerAmostras();
             removerTerminal?.();
             ativo = false;
             montadoRef.current = false;
@@ -1754,7 +1777,7 @@ export default function Mapa() {
                 motivoDirecoes: motivo ?? motivoPendenteRef.current ?? 'inicial', bloqueioDirecoes: razao,
             });
         };
-        if (!onlineRef.current || !appAtivoRef.current || !continuarNavegacao()) return bloqueio('sem-conexao-ou-app-inativo');
+        if (!onlineRef.current || !podeNavegarAgora() || !continuarNavegacao()) return bloqueio('sem-conexao-ou-app-inativo');
         const sessao = sessaoDirecoesRef.current;
         if (!sessao) return;
         if (sessao.orcamentoEsgotado) {
@@ -1794,7 +1817,7 @@ export default function Mapa() {
         const execucao = execucaoRef.current;
         const assinatura = assinaturaRef.current;
         const revisao = ordemRevisaoRef.current;
-        if (!execucao || !pendentes.length || !onlineRef.current || !appAtivoRef.current || !continuarNavegacao() ||
+        if (!execucao || !pendentes.length || !onlineRef.current || !podeNavegarAgora() || !continuarNavegacao() ||
                 !iniciarConsulta(sessao, Date.now(), urgente, mudouOficial)) return;
         limparRetentativaPrivada();
         if (mudouOficial) motivoPendenteRef.current = null;
@@ -1809,7 +1832,7 @@ export default function Mapa() {
         // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
         // Os demais pontos continuam na fila e serão roteados ao avançar.
         const trecho = pendentes.slice(0,24);
-        const vigente = () => montadoRef.current && appAtivoRef.current && continuarNavegacao() && direcoesRef.current === controller &&
+        const vigente = () => montadoRef.current && podeNavegarAgora() && continuarNavegacao() && direcoesRef.current === controller &&
             execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
             rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
         let expirou = false;

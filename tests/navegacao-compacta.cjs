@@ -28,3 +28,10 @@ test('miniatura opt-in conserva motor ao perder foco, sem nova consulta inicial'
   assert.equal(h.gps().mutacoesOperacionais.length,0);
  }finally{h.unmount();}
 });
+
+test('ponte de segundo plano não retém amostras e rejeita segundo consumidor',()=>{
+ const b=load('src/services/amostrasSegundoPlano.ts');let a=0,z=0;
+ const off=b.assinarAmostrasSegundoPlano(()=>a++);const outro=b.assinarAmostrasSegundoPlano(()=>z++);
+ b.entregarAmostraSegundoPlano({});assert.equal(a,1);assert.equal(z,0);outro();
+ off();b.entregarAmostraSegundoPlano({});assert.equal(a,1);assert.equal(b.existeMotorSegundoPlano(),false);
+});

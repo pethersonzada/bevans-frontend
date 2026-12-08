@@ -4,7 +4,8 @@ import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { auth } from '../config/firebase';
 import { ApiError, ResourceUnavailableError, notifyResourceUnavailable, getApiSession, isApiSessionActive } from '../config/api';
-import { criarMotorNavegacao, PRECISAO_PUBLICACAO_METROS } from './motorNavegacao';
+import { entregarAmostraSegundoPlano, existeMotorSegundoPlano } from './amostrasSegundoPlano';
+import { criarMotorNavegacao, PRECISAO_PUBLICACAO_METROS, GPS_EXPIRA_MS } from './motorNavegacao';
 import { consultarGps, publicarGps } from './rastreamento';
 
 export const TAREFA_GPS = 'bevans-gps-viagem-v1';
@@ -131,7 +132,8 @@ export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolea
                 if (!vigente()) { await limparInterno(); return false; }
                 await Location.startLocationUpdatesAsync(TAREFA_GPS, {
                     accuracy: Location.Accuracy.High,
-                    timeInterval: 6000,
+                    // A frequência do GPS não altera o limite HTTP de 5 s.
+                    timeInterval: tipo === 'VIAGEM' ? 2000 : 6000,
                     distanceInterval: 0,
                     deferredUpdatesInterval: 0,
                     foregroundService: {
@@ -152,9 +154,9 @@ export function iniciarGpsSegundoPlano(tipo: string, id: string): Promise<boolea
 }
 
 if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TAREFA_GPS, async ({ data, error }) => {
-    if (suspenso || executando || error || !data?.locations?.length) return;
-    executando = true;
+    if (suspenso || error || !data?.locations?.length) return;
     let controller: AbortController | undefined;
+    let donoEnvio=false;
     try {
         const versao = geracao;
         const atual = await lerSessao();
@@ -168,7 +170,17 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
             return;
         }
         const agora = Date.now();
-        if (agora >= ultimoEnvio && agora - ultimoEnvio < 5000) return;
+        if (AppState.currentState !== 'active' && existeMotorSegundoPlano()) {
+            const fg=await Location.getForegroundPermissionsAsync();
+            const bg=await Location.getBackgroundPermissionsAsync();
+            if(!vigente())return;
+            if(!fg.granted||fg.android?.accuracy==='coarse'||!bg.granted){await pararGpsSegundoPlano(atual.tipo,atual.id,atual.uid);return;}
+            const loc=[...data.locations].sort((a,b)=>b.timestamp-a.timestamp).find(l=>l.timestamp>=atual.inicio &&
+                Date.now()-l.timestamp>=0&&Date.now()-l.timestamp<GPS_EXPIRA_MS);
+            if(loc)entregarAmostraSegundoPlano({uid:atual.uid,tipo:atual.tipo,id:atual.id,loc});
+        }
+        if (executando || (agora >= ultimoEnvio && agora - ultimoEnvio < 5000)) return;
+        executando=true;donoEnvio=true;
         // Nunca reproduzir fila antiga: apenas a amostra recente de maior timestamp.
         const loc = [...data.locations].sort((a, b) => b.timestamp - a.timestamp).find(l =>
             l.timestamp >= atual.inicio && l.timestamp > ultimoFix && agora - l.timestamp >= -5000 && agora - l.timestamp < 30000);
@@ -206,6 +218,6 @@ if (Platform.OS === 'android') TaskManager.defineTask<{ locations: Location.Loca
     } catch { /* Sem rede, sem fila de coordenadas e sem log de dados pessoais. */ }
     finally {
         if (controller && envio === controller) { envio = null; ultimoEnvio = Date.now(); }
-        executando = false;
+        if(donoEnvio)executando = false;
     }
 });

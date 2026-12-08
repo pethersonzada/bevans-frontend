@@ -13,7 +13,7 @@ export class NavigationLocationError extends Error {
 }
 
 export type PermissaoGps = 'precisa' | 'aproximada';
-export type FonteGps = 'assinatura' | 'leitura-atual' | 'cache';
+export type FonteGps = 'assinatura' | 'leitura-atual' | 'cache' | 'segundo-plano';
 export type AquisicaoGps = 'autorizando' | 'buscando' | 'recuperando' | 'recebendo' |
     'denied' | 'blocked' | 'services';
 

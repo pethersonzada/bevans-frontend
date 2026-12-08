@@ -9,6 +9,7 @@ function harness({granted=true,post,estado='ATUALIZADA'}={}){
     const isApiSessionActive=s=>!!s&&getApiSession()===s;
     const app={currentState:'active'};
     class ApiError extends Error{constructor(status,kind='http'){super('falha');this.status=status;this.kind=kind;}}
+    const amostras=load('src/services/amostrasSegundoPlano.ts');
     const mod=load('src/services/gpsSegundoPlano.ts',{
         '@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>storage.set(k,v),removeItem:async k=>storage.delete(k)}},
         'expo-location':{
@@ -20,11 +21,12 @@ function harness({granted=true,post,estado='ATUALIZADA'}={}){
         },
         'expo-task-manager':{isAvailableAsync:async()=>true,defineTask:(name,fn)=>{tarefa=fn;}},
         'react-native':{Platform:{OS:'android'},AppState:app},'../config/firebase':{auth},'../config/api':{ApiError,getApiSession,isApiSessionActive},
+        './amostrasSegundoPlano':amostras,
         './motorNavegacao':load('src/services/motorNavegacao.ts',{'./geometriaNavegacao':load('src/services/geometriaNavegacao.ts')}),
         './rastreamento':{consultarGps:async()=>({estado}),publicarGps:async(tipo,id,dados,signal)=>{envios.push({tipo,id,dados,signal});if(post)await post(signal);}},
     },{Date:class extends Date{static now(){return agora;}}});
     const sample=(timestamp=agora,accuracy=5)=>({timestamp,coords:{latitude:-8,longitude:-35,accuracy,speed:0}});
-    return {mod,app,auth,storage,envios,ApiError,sample,advance:ms=>{agora+=ms;},event:(...locations)=>tarefa({data:{locations}}),setEstado:x=>{estado=x;},started:()=>started,options:()=>options,stops:()=>stops,bgPedidos:()=>bgPedidos};
+    return {mod,amostras,app,auth,storage,envios,ApiError,sample,advance:ms=>{agora+=ms;},event:(...locations)=>tarefa({data:{locations}}),setEstado:x=>{estado=x;},started:()=>started,options:()=>options,stops:()=>stops,bgPedidos:()=>bgPedidos};
 }
 test('foreground service publica com tela bloqueada, descarta amostras antigas e limita envios',async()=>{
     const h=harness();assert.equal(await h.mod.iniciarGpsSegundoPlano('VIAGEM','42'),true);
@@ -73,4 +75,15 @@ test('404 na publicação encerra GPS, limpa somente a execução e mantém Fire
     const owner=h.auth.currentUser;await h.mod.iniciarGpsSegundoPlano('VIAGEM','42');
     h.advance(6000);await h.event(h.sample());assert.equal(h.started(),false);assert.equal(h.storage.size,0);
     h.advance(6000);await h.event(h.sample());assert.equal(h.envios.length,1);assert.equal(h.auth.currentUser,owner);
+});
+
+test('a mesma tarefa entrega GPS atual ao motor montado sem multiplicar publicação HTTP',async()=>{
+ const h=harness(),recebidas=[];const off=h.amostras.assinarAmostrasSegundoPlano(a=>recebidas.push(a));
+ await h.mod.iniciarGpsSegundoPlano('VIAGEM','42');assert.equal(h.options().timeInterval,2000);
+ h.app.currentState='background';h.advance(2000);await h.event(h.sample());
+ h.advance(2000);await h.event(h.sample());h.advance(2000);await h.event(h.sample());
+ assert.equal(recebidas.length,3);assert.equal(h.envios.length,1);
+ assert.ok(recebidas.every(a=>a.id==='42'&&a.uid==='motorista-a'));
+ off();h.advance(2000);await h.event(h.sample());assert.equal(recebidas.length,3);
+ await h.mod.pararGpsSegundoPlano();
 });

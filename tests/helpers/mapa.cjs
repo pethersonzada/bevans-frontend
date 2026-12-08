@@ -189,6 +189,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/AppModal': { AppModal: 'Modal' },
         '../services/navigationLocation': gpsModule,
         '../services/navegacaoCompacta': load('src/services/navegacaoCompacta.ts'),
+        '../services/amostrasSegundoPlano': load('src/services/amostrasSegundoPlano.ts'),
         '../services/pipNativo': {pipNativo:{disponivel:async()=>false,ativo:()=>false,assinar:()=>()=>{},configurar:async()=>true,entrar:async()=>false}},
         '../services/viagens': { ...viagens, encerrarViagemConferida: async () => {} },
         '../services/direcoesNavegacao': load('src/services/direcoesNavegacao.ts', {
