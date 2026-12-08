@@ -344,8 +344,8 @@ export function criarMotorNavegacao() {
             const rumoDeslocamento = deslocou ? rumoEntre(ancora.ponto, amostra.ponto) : null;
             const velocidade = amostra.velocidade ?? (deslocou ? distAncora / segundos : null);
             const lentoComprovado = movimentoLento.avaliar(amostra);
-            const emMovimento = precisa && ((amostra.velocidade ?? 0) >= 1.7 || deslocou || lentoComprovado);
-            const rumoSensor = emMovimento && ((amostra.velocidade ?? 0) >= 2 || lentoComprovado) ? amostra.rumoSensor : null;
+            const emMovimento = precisa && ((amostra.velocidade ?? 0) >= 1.7 || deslocou);
+            const rumoSensor = emMovimento && (amostra.velocidade ?? 0) >= 2 ? amostra.rumoSensor : null;
             const rumoMedido = rumoDeslocamento !== null && rumoSensor !== null &&
                 amostra.precisao <= 15 && segundos <= 1.6 && diferencaAngular(rumoSensor, rumoDeslocamento) > 65
                 ? rumoDeslocamento : rumoSensor ?? rumoDeslocamento;
@@ -375,7 +375,12 @@ export function criarMotorNavegacao() {
             anterior = amostra;
             const movimento = { rumo: rumoMedido, velocidade, emMovimento };
             const recente = progresso && amostra.instante - progresso.instante <= PRAZO_CONTINUIDADE_MS ? progresso : null;
-            const analise = rota ? analisarRota(rota, amostra, movimento, recente) : null;
+            // Evidência lenta é restrita à orientação de rota. Não muda
+            // movimento físico, bearing de Directions, detector ou chegada.
+            const movimentoOrientacao = lentoComprovado
+                ? { ...movimento, emMovimento: true, rumo: amostra.rumoSensor }
+                : movimento;
+            const analise = rota ? analisarRota(rota, amostra, movimentoOrientacao, recente) : null;
             let estado = analise?.estado ?? (precisa ? 'incerto' : 'degradado');
             let motivoOrientacao: MotivoOrientacao = analise?.motivo ?? 'sem-geometria';
             const candidato = analise?.candidato ?? null;
@@ -385,7 +390,7 @@ export function criarMotorNavegacao() {
                     (amostra.instante - candidatoAnterior.instante) / 1000 + amostra.precisao);
             let orientacao: Orientacao | null = null;
             let projecao: Projecao | null = null;
-            if (candidato && (analise?.exato || (compativel && (emMovimento || recente)))) {
+            if (candidato && (analise?.exato || (compativel && (movimentoOrientacao.emMovimento || recente)))) {
                 const metros = Math.max(recente?.metros ?? 0, candidato.metros);
                 progresso = { metros, instante: amostra.instante };
                 orientacao = { metros, aproximada: !analise?.exato };

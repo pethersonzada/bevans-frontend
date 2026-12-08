@@ -24,6 +24,8 @@ test('motor recupera orientação aproximada em trânsito lento após receber ro
             assert.equal(r.orientacao.aproximada,true);
             assert.equal(r.projecao,null);
             assert.equal(r.rumoDirecoes,null);
+            assert.equal(r.movimento.emMovimento,false);
+            assert.equal(r.movimento.rumo,null);
         }
     }
     assert.ok(recuperou!==null&&recuperou<=34,'restaurada em '+recuperou);
@@ -57,8 +59,10 @@ test('tela real: perda de orientação a 5 km/h, Directions automático e restau
         h.render();await flush();h.render();
         h.tick(ponto(0,0),{advance:1000,accuracy:5,speed:0});await flush();
         h.tick(ponto(0,0),{advance:1000,accuracy:5,speed:0});await flush();
+        h.tick(ponto(0,0),{advance:1000,accuracy:5,speed:0});await flush();
         assert.equal(h.direcoes.length,1);
         assert.ok(tela().controles.etaMinutos>0);
+        assert.equal(h.gps().diagnosticosGps.filter(d=>d[0]==='orientacao-restaurada').length,1);
         let perda=null, envio=null, restaurada=null;
         for(let t=1;t<=95;t++){
             h.tick(ponto(t*speed,40),{advance:1000,accuracy:45,speed,heading:90});await flush();
