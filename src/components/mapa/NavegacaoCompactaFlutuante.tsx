@@ -23,7 +23,7 @@ export function NavegacaoCompactaFlutuante({uid}:{uid:string}) {
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={recolhida?'Expandir navegação':'Recolher navegação'} onPress={()=>setRecolhida(v=>!v)}><Text style={{color:'#bedcff',padding:8}}>{recolhida?'Expandir':'Recolher'}</Text></TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mover miniatura para o outro lado" onPress={()=>setEsquerda(v=>!v)}><Text style={{color:'#bedcff',padding:8}}>Mover</Text></TouchableOpacity>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retornar à navegação em andamento" onPress={()=>router.push('/mapa')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retornar à navegação em andamento" onPress={()=>router.navigate('/mapa')}>
             <Text style={{color:'#fff',fontWeight:'700'}}>Navegação em andamento</Text>
             {!recolhida && r?.croqui && <Svg width="100%" height={86} viewBox="0 0 100 100" accessibilityLabel="Croqui local do trecho, sem mapa base">
                 <Polyline points={r.croqui.linha.map(p=>p.join(',')).join(' ')} stroke="#69c4ff" strokeWidth={4} fill="none" strokeLinejoin="round"/>

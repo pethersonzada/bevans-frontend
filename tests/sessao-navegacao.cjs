@@ -1,6 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {load}=require('./helpers/roteiro.cjs');const {harness,flush}=require('./helpers/mapa.cjs');
-const {criarSessaoNavegacao,lerIdentidade}=load('src/services/sessaoNavegacao.ts');
+const {criarSessaoNavegacao,lerIdentidade,criarFilaIdentidade}=load('src/services/sessaoNavegacao.ts');
 const exec={usuarioId:'driver',turmaId:7,viagemId:42,sentido:'IDA',privadaConfirmada:true};
 test('desmontar e remontar rota preserva identidade, motor e consulta em curso',()=>{
  const s=criarSessaoNavegacao('driver'),a={},b={};let ciclos=0;const off=s.assinar(()=>ciclos++);
@@ -34,4 +34,42 @@ test('motor mantém a mesma inscrição e rota durante remoção e retorno da ap
  h.focus();h.render();await flush();assert.equal(h.gps().inscricoesGps,antes);assert.equal(h.direcoes.length,n);
  assert.equal(h.gps().mutacoesOperacionais.length,0);
  }finally{h.unmount();}
+});
+
+test('persistência lenta não ressuscita identidade encerrada',async()=>{
+ const fila=criarFilaIdentidade();let liberar;let salvo;
+ const gravar=fila.executar(async()=>{await new Promise(r=>{liberar=r});salvo='42';});
+ const remover=fila.executar(async()=>{salvo=null;});await flush();assert.equal(typeof liberar,'function');
+ liberar();await gravar;await remover;assert.equal(salvo,null);
+});
+test('resposta Directions em voo sobrevive à desmontagem da tela sem novo pedido',async()=>{
+ let entregar;const h=harness({primeiraAmostra:false,mapboxHandler:coords=>new Promise(resolve=>{
+ entregar=()=>resolve(Response.json({code:'Ok',routes:[{geometry:{type:'LineString',coordinates:coords},legs:coords.slice(1).map(()=>({steps:[]}))}],waypoints:coords.map(location=>({location}))}));
+ })});
+ try{
+ h.render();await flush();h.tick({latitude:-8.6,longitude:-35.6});await flush();
+ assert.equal(h.direcoes.length,1);assert.equal(typeof entregar,'function');h.blur();entregar();await flush();
+ h.focus();h.render();h.tick({latitude:-8.6,longitude:-35.59999},{advance:1000,speed:3});await flush();
+ assert.equal(h.direcoes.length,1);assert.equal(h.gps().inscricoesGps,1);assert.equal(h.gps().mutacoesOperacionais.length,0);
+ }finally{h.unmount();}
+});
+test('a sessão destacada do mapa recebe fix de background e retoma sem assinatura duplicada',async()=>{
+ const h=harness({primeiraAmostra:false,gpsNativo:{background:true}});
+ try{
+ h.render();await flush();h.tick({latitude:-8.6,longitude:-35.6});await flush();h.render();
+ assert.equal(h.direcoes.length,1);h.blur();h.appState('background');await flush();
+ const antes=h.gps().diagnosticosGps.length;
+ h.backgroundFix({latitude:-8.6,longitude:-35.5999},{uid:'outra-conta'});
+ assert.equal(h.gps().diagnosticosGps.length,antes);
+ h.backgroundFix({latitude:-8.6,longitude:-35.5998});await flush();
+ assert.ok(h.gps().diagnosticosGps.some(d=>d[0]==='amostra'&&d[3]==='segundo-plano'));
+ assert.equal(h.gps().inscricoesGps,1);assert.equal(h.gps().remocoesGps,1);
+ h.appState('active');await flush();h.focus();h.render();assert.equal(h.gps().inscricoesGps,2);
+ assert.equal(h.direcoes.length,1);assert.equal(h.gps().mutacoesOperacionais.length,0);
+ }finally{h.unmount();}
+});
+test('identidade restaurada que não corresponde ao status atual não consulta Directions',async()=>{
+ const h=harness({params:{viagemId:'99'},primeiraAmostra:false});
+ try{h.render();await flush();h.render();assert.equal(h.direcoes.length,0);assert.equal(h.gps().mutacoesOperacionais.length,0);}
+ finally{h.unmount();}
 });

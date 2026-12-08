@@ -391,6 +391,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         navegacaoCompacta.atualizar(donoCompacto.current,{emMapa:visivel});
         if (visivel) {
             tentarGpsNativo();
+            // A primeira fix recente reancora a nova vista; não reutiliza movimento visual em voo.
             return;
         }
         limparEstimativaRef.current?.();
@@ -898,6 +899,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                     setDestino(null);
                     setErroNavegacao(error.message);
                     gpsRef.current?.remover();
+                    if(focadaRef.current)router.replace('/(tabs)/home');
                     ciclo.encerrar();
                 } else setFeedbackParada(mensagemErroOperacao(error, 'consulta'));
             }
@@ -1616,9 +1618,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 : null;
 
             if (!turmaAtual || turmaIdAtiva !== Number(turmaAtual.id) || viagemIdAtiva === null) {
+                if(viagemId)throw new ExecucaoDesatualizada();
                 throw new Error('Não há viagem ativa confirmada para esta turma.');
             }
-            if (viagemId && (!/^[1-9]\d*$/.test(viagemId) || Number(viagemId)!==viagemIdAtiva)) throw new Error('A viagem selecionada não está mais ativa. Volte à gestão e abra a execução atual.');
+            if (viagemId && (!/^[1-9]\d*$/.test(viagemId) || Number(viagemId)!==viagemIdAtiva)) throw new ExecucaoDesatualizada();
             if (publicacaoAtiva !== undefined) {
                 const rotas=await apiRequest<{id:number;turmaId:number}[]>('/rotas-publicas/minhas');
                 if(!Array.isArray(rotas)||!rotas.some(r=>r.id===publicacaoAtiva&&r.turmaId===Number(turmaAtual.id)))throw new Error('Esta execução não pertence à rota pública selecionada.');
@@ -1675,6 +1678,13 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
 
         } catch (e) {
             if (!vigente()) return;
+            if (e instanceof ExecucaoDesatualizada) {
+                terminalRef.current=true; recarregarSnapshotRef.current=null;
+                viagemAtivaRef.current=false;setViagemAtiva(false);gpsRef.current?.remover();
+                encerrarCompacto();publisherRef.current?.cancel();direcoesRef.current?.abort();limparRetentativaPrivada();
+                setErroNavegacao(errorMessage(e));setLoading(false);
+                if(focadaRef.current)router.replace('/(tabs)/home');ciclo.encerrar();return;
+            }
             if ((e as {status?:number})?.status===404 && (alvo || consultaDeTurma)) {
                 if(alvo){execucaoRef.current=alvo;invalidarExecucao(alvo,e);}
                 else {

@@ -56,7 +56,9 @@ export function criarSessaoNavegacao<T>(uid:string) {
         anexar(owner:object,raw:ParametrosNavegacao) {
             const p=normalizarParametros(raw);
             // Reabrir sem parâmetros significa retomar a sessão já autorizada.
-            if(pedido && Object.keys(p).length && !iguais(p,pedido.parametros) && !(identidade&&corresponde(identidade.parametros,p)))return false;
+            if(pedido && Object.keys(p).length && !iguais(p,pedido.parametros) &&
+                !(identidade&&corresponde(identidade.parametros,p)) &&
+                !(pedido.parametros.viagemId&&corresponde(pedido.parametros,p)))return false;
             if(!pedido)abrir(p);
             mudarFoco(owner);return true;
         },
@@ -74,6 +76,11 @@ export function criarSessaoNavegacao<T>(uid:string) {
         restaurar(raw:string|null){if(pedido)return false;const p=lerIdentidade(raw,uid);if(!p)return false;abrir(p);return true;},
         encerrar(p:PedidoSessao){if(pedido!==p)return false;pedido=null;identidade=null;vista=null;mudarFoco(null);notificar(ciclo);notificar(apresentacao);return true;},
     };
+}
+/** Serializa persistência e remoção: uma gravação lenta não pode ressuscitar uma sessão encerrada. */
+export function criarFilaIdentidade(){
+    let fila:Promise<unknown>=Promise.resolve();
+    return { executar<T>(fn:()=>Promise<T>):Promise<T>{const proximo=fila.catch(()=>{}).then(fn);fila=proximo;return proximo;} };
 }
 export type CicloMotor = {
     assinarFoco(fn:(visivel:boolean)=>void):()=>void;

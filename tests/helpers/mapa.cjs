@@ -111,7 +111,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         throw Error('Consulta indevida: ' + url);
     };
     const api = load('src/config/api.ts', {
-        './config': { API_URL: 'https://api.test' }, './firebase': { auth: { authStateReady: async () => {}, currentUser: { getIdToken: async () => 'token-teste' } } },
+        './config': { API_URL: 'https://api.test' }, './firebase': { auth: { authStateReady: async () => {}, currentUser: { uid:'driver',getIdToken: async () => 'token-teste' } } },
     }, { fetch: request });
     const service = load('src/services/roteiroOperacional.ts', { '../config/api': api, './roteiroNavegacao': r });
     const conclusao = load('src/services/conclusaoParada.ts', { './roteiroNavegacao': r });
@@ -165,9 +165,10 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     };
     const gpsModule = load('src/services/navigationLocation.ts', {
         'react-native': { AppState, Platform: { OS: 'android' } }, 'expo-location': expoLocation, './motorNavegacao': motor,
-        './gpsSegundoPlano': { iniciarGpsSegundoPlano: async () => false, gpsSegundoPlanoVigente: () => false, pararGpsSegundoPlano: async () => {} },
+        './gpsSegundoPlano': { iniciarGpsSegundoPlano: async () => !!gpsNativo.background, gpsSegundoPlanoVigente: () => !!gpsNativo.background, pararGpsSegundoPlano: async () => {} },
     }, relogio);
     const viagens = load('src/services/viagens.ts', { '../config/api': api }, relogio);
+    const amostrasSegundoPlano=load('src/services/amostrasSegundoPlano.ts');
     const module = load('src/contexts/SessaoNavegacaoMotor.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         '../components/EditorOrdemRoteiro': { EditorOrdemRoteiro: 'EditorOrdem' },
@@ -189,7 +190,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../components/AppModal': { AppModal: 'Modal' },
         '../services/navigationLocation': gpsModule,
         '../services/navegacaoCompacta': load('src/services/navegacaoCompacta.ts'),
-        '../services/amostrasSegundoPlano': load('src/services/amostrasSegundoPlano.ts'),
+        '../services/amostrasSegundoPlano': amostrasSegundoPlano,
         '../services/pipNativo': {pipNativo:{disponivel:async()=>false,ativo:()=>false,assinar:()=>()=>{},configurar:async()=>true,entrar:async()=>false}},
         '../services/viagens': { ...viagens, encerrarViagemConferida: async () => {} },
         '../services/direcoesNavegacao': load('src/services/direcoesNavegacao.ts', {
@@ -232,6 +233,9 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     return { storage, requests, direcoes, alerts, paths, official, oficiais, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
         rotacionar: (width, height, insets = {}) => { dimensoes = { width, height }; margens = { top: 0, bottom: 0, left: 0, right: 0, ...insets }; return render(); },
         appState: value => { estadoApp = value; appStateListener(value); },
+        backgroundFix: (p,{advance=2000,accuracy=5,speed=0,heading,uid='driver',id=String(viagemId)}={})=>{
+            now+=advance;ultimoPonto=p;amostrasSegundoPlano.entregarAmostraSegundoPlano({uid,tipo:'VIAGEM',id,loc:{timestamp:now,coords:{...p,accuracy,speed,heading}}});
+        },
         gps: () => ({ inscricoesGps, remocoesGps, pedidosGps, leiturasAtuais, watchers, diagnosticosGps, enviosGps, mutacoesOperacionais }),
         frame: ms => {
             now += ms;
