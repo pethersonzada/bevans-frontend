@@ -1,0 +1,47 @@
+name: Disparo único do APK de homologação
+on:
+  push:
+    branches:
+      - operacao/gerar-apk-5bdcf69
+permissions:
+  contents: read
+  actions: write
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT_APK: '5bdcf69c70136a6b76f0dad10eeea720874773fa'
+    steps:
+      - name: Disparar o Android Preview existente na revisão consolidada
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$COMMIT_APK"
+          anteriores="$(gh run list --workflow android-preview.yml --commit "$COMMIT_APK" --event workflow_dispatch --limit 100 --json databaseId | jq -c '[.[].databaseId]')"
+          gh workflow run android-preview.yml --ref main -f diagnostico_navegacao=true
+          run_id=""
+          for i in $(seq 1 60); do
+            novos="$(gh run list --workflow android-preview.yml --commit "$COMMIT_APK" --event workflow_dispatch --limit 100 --json databaseId,headSha | jq -r --argjson anteriores "$anteriores" '.[] | select(.databaseId as $id | ($anteriores | index($id) | not)) | .databaseId')"
+            if [ "$(printf '%s\n' "$novos" | grep -c '^[0-9]' || true)" -gt 1 ]; then
+              echo "::error::Mais de uma execução nova; não selecionar por suposição"
+              exit 1
+            fi
+            if [ -n "$novos" ]; then run_id="$novos"; break; fi
+            sleep 5
+          done
+          test -n "$run_id"
+          printf 'ANDROID_PREVIEW_RUN=%s\n' "$run_id"
+          echo "ANDROID_PREVIEW_RUN=$run_id" >> "$GITHUB_ENV"
+          test "$(gh run view "$run_id" --json headSha --jq .headSha)" = "$COMMIT_APK"
+      - name: Verificar resultado e calcular SHA-256 do APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run watch "$ANDROID_PREVIEW_RUN" --interval 15 --exit-status
+          gh run download "$ANDROID_PREVIEW_RUN" -n bevans-preview -D "$RUNNER_TEMP/apk-verificado"
+          test -f "$RUNNER_TEMP/apk-verificado/bevans-preview.apk"
+          sha256sum "$RUNNER_TEMP/apk-verificado/bevans-preview.apk"
+          printf 'Commit do APK: %s\n' "$COMMIT_APK"
