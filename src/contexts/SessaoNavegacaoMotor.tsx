@@ -22,7 +22,7 @@ import {
 import { navegacaoCompacta, textoManobra, type ResumoCompacto, type MapaCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
 import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
-import { useAppAlert } from '../contexts/AppAlertContext';
+import { useAppAlert, AppAlertModalLayer } from '../contexts/AppAlertContext';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 
@@ -2329,6 +2329,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         if (privada && passageiroUnico && registroRodape &&
             (registroRodape.estado === 'AGUARDANDO' || (!idaPrivada && registroRodape.estado === 'EMBARCADO'))) {
             return {
+                chave: `${proximoPonto.chave}:${passageiroUnico.id}`,
                 label: idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
                 deslize: idaPrivada ? 'Deslize para confirmar embarque' : 'Deslize para confirmar desembarque',
                 processando: confirmandoParada,
@@ -2338,6 +2339,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         }
         if (podeConcluir && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
             return {
+                chave: proximoPonto.chave,
                 label: 'Concluir parada',
                 deslize: 'Deslize para concluir parada',
                 processando: confirmandoParada,
@@ -2469,6 +2471,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 animationType="fade"
                 onRequestClose={() => setPainelAberto(false)}
             >
+                <AppAlertModalLayer>
                 <View style={[styles.detalhesOverlay, layout.paisagem && {
                     paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8,
                     paddingLeft: insets.left + 12, paddingRight: insets.right + 12,
@@ -2516,7 +2519,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                             <Text style={[styles.paradaSecundario, resolvido && { color: theme.colors.map.success }]}>{rotuloRegistro(registro)}</Text>
                                         </View>}
                                         {privada && <View style={styles.paradaAcoes}>
-                                            {acaoDisponivel && <DeslizarConfirmacao label={idaPrivada?'Deslize para confirmar embarque':'Deslize para confirmar desembarque'}
+                                            {acaoDisponivel && <DeslizarConfirmacao key={`${proximoPonto.chave}:${p.id}`} label={idaPrivada?'Deslize para confirmar embarque':'Deslize para confirmar desembarque'}
                                                 accessibilityLabel={`${acao}: ${p.nome}`} disabled={!online || confirmandoParada}
                                                 processando={confirmandoParada}
                                                 onConfirm={()=>confirmarPessoaNoMapa(proximoPonto.chave,p.id)}/>} 
@@ -2545,7 +2548,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                                 <Text style={styles.paradaSecundarioTexto}>{privada ? 'Configurações' : 'Embarques'}</Text>
                                             </TouchableOpacity>}
                                         {!destinoIda && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
-                                            <DeslizarConfirmacao label="Deslize para concluir parada" accessibilityLabel="Concluir parada"
+                                            <DeslizarConfirmacao key={proximoPonto.chave} label="Deslize para concluir parada" accessibilityLabel="Concluir parada"
                                                 disabled={!podeConcluir || confirmandoParada} processando={confirmandoParada}
                                                 onConfirm={()=>registrarParadaVisitada(proximoPonto.chave)}/>} 
                                     </View>
@@ -2555,6 +2558,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                         </ScrollView>
                     </View>
                 </View>
+                </AppAlertModalLayer>
             </Modal>
 
             <MapboxGL.MapView
