@@ -6,7 +6,7 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, agoraInicial = 100000, restaurada=false } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, confirmacaoTransacional=false, perderRespostaConfirmacao=false, agoraInicial = 100000, restaurada=false } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     const quadrosPendentes = new Map();
     let proximoQuadro = 0;
@@ -106,7 +106,21 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             const body = JSON.parse(options.body), registro = official.registros.find(r => r.id === Number(registroId));
             if (body.versao !== registro.versao) return Response.json({ erro: 'Versão alterada' }, { status: 409 });
             if (body.estado === 'DESEMBARCADO' && registro.estado === 'AGUARDANDO' && !(sentido === 'VOLTA' && statusCampos.modalidade === 'PRIVADA')) return Response.json({ erro: 'Desembarque exige embarque anterior' }, { status: 409 });
-            registro.estado = body.estado; registro.versao++; return Response.json(registro);
+            const ponto=confirmacaoTransacional && body.chaveParada
+                ? r.validarRoteiroOperacional(dados).slice(1)[oficiais?.length??0] : null;
+            if(confirmacaoTransacional && body.chaveParada){
+                assert.ok(oficiais);
+                assert.equal(body.revisaoRoteiro,official.ordemRevisao??0);
+                assert.equal(body.chaveParada,ponto?.chave);
+                assert.ok(ponto.passageiros.some(p=>p.id===registro.alunoId));
+            }
+            registro.estado = body.estado; registro.versao++;
+            if(ponto&&ponto.passageiros.every(p=>{
+                const estado=official.registros.find(reg=>reg.alunoId===p.id)?.estado;
+                return estado==='NAO_EMBARCOU'||estado==='DESEMBARCADO'||(sentido==='IDA'&&estado==='EMBARCADO');
+            }))oficiais.push(ponto.chave);
+            if(perderRespostaConfirmacao&&ponto){perderRespostaConfirmacao=false;return Response.json({erro:'Resposta perdida após confirmação'},{status:503});}
+            return Response.json(registro);
         }
         throw Error('Consulta indevida: ' + url);
     };
