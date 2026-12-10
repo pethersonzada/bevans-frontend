@@ -19,7 +19,7 @@ import {
     useWindowDimensions,
     View,
 } from 'react-native';
-import { navegacaoCompacta, textoManobra, criarCroquiCompacto, type ResumoCompacto } from '../services/navegacaoCompacta';
+import { navegacaoCompacta, textoManobra, type ResumoCompacto, type MapaCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
 import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
 import { useAppAlert } from '../contexts/AppAlertContext';
@@ -188,14 +188,14 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     function continuarNavegacao() { return focadaRef.current || (viagemAtivaRef.current && !!execucaoRef.current && !terminalRef.current); }
     function limparResumoCompacto() {
         resumoCompactoRef.current=null;
-        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,online:onlineRef.current});
+        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,mapa:null,online:onlineRef.current});
         if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null,onlineRef.current);
     }
     function encerrarCompacto() {
         const possui=navegacaoCompacta.possui(donoCompacto.current);
         compactoRef.current=false;setCompacto(false);resumoCompactoRef.current=null;
         ciclo.preferirCompacto?.(false);
-        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null});
+        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null,mapa:null,emPip:false});
         if(possui)void pipNativo.configurar(false,null);
     }
     function alternarCompacto() {
@@ -208,7 +208,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
     function voltarInicio() { router.replace('/(tabs)/home'); }
     useEffect(()=>{let ativo=true;void pipNativo.disponivel().then(ok=>{if(ativo)setPipDisponivel(ok);});return()=>{ativo=false;};},[]);
-    useEffect(()=>pipNativo.assinar(setEmPip),[]);
+    useEffect(()=>pipNativo.assinar(ativo=>{
+        setEmPip(ativo);
+        navegacaoCompacta.atualizar(donoCompacto.current,{emPip:ativo});
+    }),[]);
 
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -625,6 +628,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         medirNavegacao('geometria-candidata', 0);
         setTrajetoIncompativel(false);
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
+        cancelarAnimacaoVisual();
         setCoordenadasRota(coordenadas);
         coordenadasRotaRef.current = coordenadas;
         medidasRotaRef.current = medirRota(coordenadas);
@@ -1365,16 +1369,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
                 if (manobra && motivoOrientacao === 'alinhado' && !desvio && estado === 'alinhado') {
-                    const pontosCroqui: LatLng[] = [];
-                    if(compactoRef.current && Number.isFinite(fimProxima) && fimProxima>metros) {
-                        const fim=Math.min(fimProxima,metros+240);
-                        for(let m=metros;m<fim;m+=10)pontosCroqui.push(quadroNaRota(medidas,m,null).posicao);
-                        pontosCroqui.push(quadroNaRota(medidas,fim,null).posicao);
-                    }
                     const indiceOficial=rotaRef.current.findIndex(p=>p.chave===parada.chave);
                     const numero=rotaRef.current.slice(0,indiceOficial+1).filter(p=>p.tipo!=='ORIGEM').length;
                     const paradaOficial=rotaRef.current[indiceOficial]?.tipo==='DESTINO'?'Destino oficial':numero>0?'Parada oficial '+numero:'Próxima parada oficial';
-                    resumoFix={croqui:criarCroquiCompacto(pontosCroqui,amostra.ponto),paradaOficial,instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
+                    resumoFix={paradaOficial,instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
                         eta:segundosProxima===null?null:Math.ceil(segundosProxima/60),
                         destinoEta:'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
                 }
@@ -1450,7 +1448,17 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             }
             if (viagemAtivaRef.current && navegacaoCompacta.possui(donoCompacto.current)) {
                 resumoCompactoRef.current=resumoFix;
-                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,online:onlineRef.current});
+                let mapa: MapaCompacto | null = null;
+                if (compactoRef.current) {
+                    const encaixe = medidas && projecao && estado === 'alinhado' && motivoOrientacao === 'alinhado' && !desvio
+                        ? quadroNaRota(medidas, metrosProjetados(medidas, projecao), movimento.rumo) : null;
+                    const posicao = encaixe?.posicao ?? amostra.ponto;
+                    mapa = {posicao:[posicao.longitude,posicao.latitude], rumo:movimento.rumo,
+                        linha: encaixe?.progresso && medidas && parada
+                            ? coordenadasRestantesDoTrecho(medidas.coordenadas,encaixe.progresso,parada.indiceRota).slice(0,256) : [],
+                        validoAte:amostra.instante+GPS_EXPIRA_MS, conectado:!!encaixe};
+                }
+                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,mapa,online:onlineRef.current});
                 if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current);
             }
             if (fonte !== 'segundo-plano' && amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
@@ -2238,6 +2246,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         estadoGps === 'incerto' && motivoOrientacao !== 'sem-geometria' ? 'Conferindo a posição na rota.' : null);
     const deveAbrirConfiguracoes = aquisicaoGps === 'blocked' || permissaoGps === 'aproximada';
 
+    // A Activity em PiP apresenta o mapa compacto no layout autenticado, não dois mapas.
+    if(emPip) return <View style={styles.fullScreenContainer}/>;
     if(mapaDuplicado) return <View style={styles.loadingContainer}><Text style={styles.paradaAviso}>Já existe uma navegação ativa.</Text><TouchableOpacity accessibilityRole="button" onPress={()=>router.back()}><Text style={styles.paradaAviso}>Voltar à navegação</Text></TouchableOpacity></View>;
     if (loading && !temPosicao && !temAncoraCamera) {
         return (
