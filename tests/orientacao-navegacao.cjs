@@ -287,7 +287,7 @@ test('recálculo circular está acima da velocidade nos dois modos, com destaque
     const {ControlesViagem}=load('src/components/mapa/ControlesViagem.tsx',{
         'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Text:'Text',TouchableOpacity:'Button',ActivityIndicator:'Spinner',StyleSheet:{create:x=>x,hairlineWidth:1}},
         '@expo/vector-icons':{Ionicons:'Icon'},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:8,bottom:16,left:24,right:8})},
-        '../../styles/theme':load('src/styles/theme.ts'),'../../services/cameraNavegacao':load('src/services/cameraNavegacao.ts')
+        '../../styles/theme':load('src/styles/theme.ts'),'../../services/cameraNavegacao':load('src/services/cameraNavegacao.ts'),'./DeslizarConfirmacao':{DeslizarConfirmacao:'Swipe'}
     });
     let calls=0;
     const base={distanciaRestante:100,etaMinutos:2,viagemAtiva:true,onIniciarViagem(){},onEncerrarViagem(){},velocidadeAtual:0,onRecalcularTrajeto:()=>calls++};

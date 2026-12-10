@@ -19,10 +19,10 @@ import {
     useWindowDimensions,
     View,
 } from 'react-native';
-import { navegacaoCompacta, textoManobra, criarCroquiCompacto, type ResumoCompacto } from '../services/navegacaoCompacta';
+import { navegacaoCompacta, textoManobra, type ResumoCompacto, type MapaCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
 import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
-import { useAppAlert } from '../contexts/AppAlertContext';
+import { useAppAlert, AppAlertModalLayer } from '../contexts/AppAlertContext';
 import { useThemeRevision } from '../hooks/useThemeRevision';
 import { themedStyles } from '../styles/themedStyles';
 
@@ -41,13 +41,13 @@ import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeomet
     type SessaoDirecoes } from '../services/economiaDirecoes';
 import {
     coordenadasRestantesDoTrecho, distanciaMetros, linhaNavegacao, medirRota,
-    metrosProjetados, quadroNaRota, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
+    metrosProjetados, quadroNaRota, quadroVisualCoerente, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
 import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, criarEpisodioOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS, PRECISAO_PUBLICACAO_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
-import { adicionarHistorico, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
+import { adicionarHistoricoViario, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
 import { acaoAlternarCamera, coordenadaCameraValida, zoomVisaoGeralAncorada, perfilCamera, ZOOM_MIN_VISAO_GERAL, ZOOM_RETORNO_GPS, type ModoCamera, type PerfilCamera } from '../services/cameraNavegacao';
 import { consultarSnapshotOperacional, registrarConclusaoOficial } from '../services/roteiroOperacional';
 import { createPositionSender } from '../services/telemetria';
@@ -57,6 +57,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { layoutNavegacao } from '../styles/layoutNavegacao';
 
 import { ControlesViagem } from '../components/mapa/ControlesViagem';
+import { DeslizarConfirmacao } from '../components/mapa/DeslizarConfirmacao';
 import { PainelManobra } from '../components/mapa/PainelManobra';
 import { AlteracoesViagemMotorista } from '../components/motorista/AlteracoesViagemMotorista';
 
@@ -188,14 +189,14 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     function continuarNavegacao() { return focadaRef.current || (viagemAtivaRef.current && !!execucaoRef.current && !terminalRef.current); }
     function limparResumoCompacto() {
         resumoCompactoRef.current=null;
-        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,online:onlineRef.current});
+        navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,mapa:null,online:onlineRef.current});
         if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null,onlineRef.current);
     }
     function encerrarCompacto() {
         const possui=navegacaoCompacta.possui(donoCompacto.current);
         compactoRef.current=false;setCompacto(false);resumoCompactoRef.current=null;
         ciclo.preferirCompacto?.(false);
-        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null});
+        navegacaoCompacta.atualizar(donoCompacto.current,{habilitado:false,resumo:null,mapa:null,emPip:false});
         if(possui)void pipNativo.configurar(false,null);
     }
     function alternarCompacto() {
@@ -208,7 +209,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
     function voltarInicio() { router.replace('/(tabs)/home'); }
     useEffect(()=>{let ativo=true;void pipNativo.disponivel().then(ok=>{if(ativo)setPipDisponivel(ok);});return()=>{ativo=false;};},[]);
-    useEffect(()=>pipNativo.assinar(setEmPip),[]);
+    useEffect(()=>pipNativo.assinar(ativo=>{
+        setEmPip(ativo);
+        navegacaoCompacta.atualizar(donoCompacto.current,{emPip:ativo});
+    }),[]);
 
     const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
@@ -625,6 +629,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         medirNavegacao('geometria-candidata', 0);
         setTrajetoIncompativel(false);
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
+        // Mantém a extrapolação física durante a troca de geometria; o progresso antigo perde validade pela identidade da rota.
         setCoordenadasRota(coordenadas);
         coordenadasRotaRef.current = coordenadas;
         medidasRotaRef.current = medirRota(coordenadas);
@@ -924,7 +929,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
 
     // IDA confirma embarque; VOLTA privada confirma diretamente a entrega.
-    async function confirmarPessoaNoMapa(chave: string, alunoId: number) {
+    async function confirmarPessoaNoMapa(chave: string, alunoId: number, ausencia = false) {
         const execucao = execucaoRef.current;
         if (!execucao?.privadaConfirmada || confirmandoParadaRef.current || encerrandoRef.current ||
             !onlineRef.current || paradasRef.current[0]?.chave !== chave) return;
@@ -939,9 +944,11 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 leitura !== leituraOperacaoRef.current || paradasRef.current[0]?.chave !== chave || !onlineRef.current) return;
             const registro = painel.registros.find(r => r.alunoId === alunoId);
             const embarque = execucao.sentido === 'IDA';
-            if (registro && (registro.estado === 'AGUARDANDO' || (!embarque && registro.estado === 'EMBARCADO'))) {
+            if (registro && (registro.estado === 'AGUARDANDO' || (!ausencia && !embarque && registro.estado === 'EMBARCADO'))) {
                 await alterarEstadoOperacional('VIAGEM', String(execucao.viagemId), registro, true,
-                    embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal);
+                    ausencia ? 'NAO_EMBARCOU' : embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal,
+                    conclusoesOficiaisRef.current && ponto.tipo !== 'DESTINO'
+                        ? {revisaoRoteiro:ordemRevisaoRef.current,chaveParada:chave} : undefined);
             }
         } catch (error) {
             if (await verificar404Execucao(error,execucao,controller.signal)) return;
@@ -1315,7 +1322,13 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             setVelocidadeAtual(Math.round(velocidadeKmh));
             velocidadeCameraRef.current=velocidadeKmh;
             distanciaCameraRef.current=parada?distanciaMetros(amostra.ponto,parada.ponto):null;
-            if(execucaoRef.current&&viagemAtivaRef.current){const h=adicionarHistorico(historicoRef.current,amostra);if(h!==historicoRef.current){historicoRef.current=h;setHistorico(h);}}
+            if (execucaoRef.current && viagemAtivaRef.current) {
+                const confirmado = medidas && projecao && estado === 'alinhado' && motivoOrientacao === 'alinhado' &&
+                    !desvio && projecao.distancia <= Math.min(15, Math.max(6, amostra.precisao))
+                    ? quadroNaRota(medidas, metrosProjetados(medidas, projecao), null).progresso : null;
+                const h = adicionarHistoricoViario(historicoRef.current, amostra, confirmado);
+                if (h !== historicoRef.current) { historicoRef.current = h; setHistorico(h); }
+            }
             if (parada && focadaRef.current && appAtivoRef.current && fonte !== 'segundo-plano') {
                 chegadaRef.current = atualizarChegada(chegadaRef.current, parada.chave, distanciaMetros(amostra.ponto, parada.ponto),
                     amostra.precisao, amostra.velocidade === null ? Infinity : amostra.velocidade * 3.6, amostra.instante, agora);
@@ -1357,16 +1370,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
                 if (manobra && motivoOrientacao === 'alinhado' && !desvio && estado === 'alinhado') {
-                    const pontosCroqui: LatLng[] = [];
-                    if(compactoRef.current && Number.isFinite(fimProxima) && fimProxima>metros) {
-                        const fim=Math.min(fimProxima,metros+240);
-                        for(let m=metros;m<fim;m+=10)pontosCroqui.push(quadroNaRota(medidas,m,null).posicao);
-                        pontosCroqui.push(quadroNaRota(medidas,fim,null).posicao);
-                    }
                     const indiceOficial=rotaRef.current.findIndex(p=>p.chave===parada.chave);
                     const numero=rotaRef.current.slice(0,indiceOficial+1).filter(p=>p.tipo!=='ORIGEM').length;
                     const paradaOficial=rotaRef.current[indiceOficial]?.tipo==='DESTINO'?'Destino oficial':numero>0?'Parada oficial '+numero:'Próxima parada oficial';
-                    resumoFix={croqui:criarCroquiCompacto(pontosCroqui,amostra.ponto),paradaOficial,instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
+                    resumoFix={paradaOficial,instrucao:textoManobra(manobra.tipo),distanciaManobra:Math.max(0,medidas.acumuladas[manobra.indiceRota]-metros),
                         eta:segundosProxima===null?null:Math.ceil(segundosProxima/60),
                         destinoEta:'parada',paradasRestantes:paradasRef.current.length,online:onlineRef.current,validoAte:amostra.instante+GPS_EXPIRA_MS};
                 }
@@ -1442,8 +1449,18 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             }
             if (viagemAtivaRef.current && navegacaoCompacta.possui(donoCompacto.current)) {
                 resumoCompactoRef.current=resumoFix;
-                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,online:onlineRef.current});
-                if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current);
+                let mapa: MapaCompacto | null = null;
+                if (compactoRef.current) {
+                    const encaixe = medidas && projecao && estado === 'alinhado' && motivoOrientacao === 'alinhado' && !desvio
+                        ? quadroNaRota(medidas, metrosProjetados(medidas, projecao), movimento.rumo) : null;
+                    const posicao = encaixe?.posicao ?? amostra.ponto;
+                    mapa = {posicao:[posicao.longitude,posicao.latitude], rumo:movimento.rumo,
+                        linha: encaixe?.progresso && medidas && parada
+                            ? coordenadasRestantesDoTrecho(medidas.coordenadas,encaixe.progresso,parada.indiceRota).slice(0,256) : [],
+                        validoAte:amostra.instante+GPS_EXPIRA_MS, conectado:!!encaixe};
+                }
+                navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,mapa,online:onlineRef.current});
+                if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current,mapa);
             }
             if (fonte !== 'segundo-plano' && amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&
@@ -2192,12 +2209,16 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         limiteVisual === null ? [] : coordenadasRota.slice(limiteVisual), 'rota-futura'
     ), [coordenadasRota, limiteVisual]);
 
-    const progressoVisual = quadroVisual?.progresso ?? progressoLinhaRef.current;
+    // A interpolação mantém sua dinâmica física; apenas o quadro apresentado pode aderir à linha.
+    const quadroApresentado = quadroVisual ? quadroVisualCoerente(quadroVisual, medidasRotaRef.current, 0.12) : null;
+    const linhaConectada = !estimativaVisivel && qualidadeVisual === 'atual' &&
+        !!quadroApresentado?.progresso && quadroApresentado.progresso.medidas.coordenadas === coordenadasRota;
+    const progressoVisual = linhaConectada ? quadroApresentado.progresso : progressoLinhaRef.current;
     const linhaAtual = useMemo(() => linhaNavegacao(
         coordenadasRestantesDoTrecho(coordenadasRota, progressoVisual, limiteVisual), 'rota-atual'
     ), [coordenadasRota, progressoVisual, limiteVisual]);
     const navegacaoGeoJSON = useMemo(() => {
-        const posicao = estimativaVisivel?.ponto ?? quadroVisual?.posicao;
+        const posicao = estimativaVisivel?.ponto ?? quadroApresentado?.posicao;
         const heading = estimativaVisivel ? null : quadroVisual?.heading;
         const van = posicao ? [{
             type: 'Feature' as const, properties: { tipo: heading == null ? 'van-sem-rumo' : 'van', heading: heading ?? 0,
@@ -2205,7 +2226,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             geometry: { type: 'Point' as const, coordinates: [posicao.longitude, posicao.latitude] },
         }] : [];
         return { type: 'FeatureCollection' as const, features: [...linhaAtual.features, ...van] };
-    }, [linhaAtual, quadroVisual, qualidadeVisual, estimativaVisivel]);
+    }, [linhaAtual, quadroApresentado, qualidadeVisual, estimativaVisivel]);
 
     const erroGps = aquisicaoGps === 'blocked' || aquisicaoGps === 'denied' || aquisicaoGps === 'services'
         ? new NavigationLocationError(aquisicaoGps).message : null;
@@ -2228,6 +2249,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         estadoGps === 'incerto' && motivoOrientacao !== 'sem-geometria' ? 'Conferindo a posição na rota.' : null);
     const deveAbrirConfiguracoes = aquisicaoGps === 'blocked' || permissaoGps === 'aproximada';
 
+    // A Activity em PiP apresenta o mapa compacto no layout autenticado, não dois mapas.
+    if(emPip) return <View style={styles.fullScreenContainer}/>;
     if(mapaDuplicado) return <View style={styles.loadingContainer}><Text style={styles.paradaAviso}>Já existe uma navegação ativa.</Text><TouchableOpacity accessibilityRole="button" onPress={()=>router.back()}><Text style={styles.paradaAviso}>Voltar à navegação</Text></TouchableOpacity></View>;
     if (loading && !temPosicao && !temAncoraCamera) {
         return (
@@ -2308,16 +2331,22 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         if (privada && passageiroUnico && registroRodape &&
             (registroRodape.estado === 'AGUARDANDO' || (!idaPrivada && registroRodape.estado === 'EMBARCADO'))) {
             return {
-                label: confirmandoParada ? 'Confirmando…' : idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
+                chave: `${proximoPonto.chave}:${passageiroUnico.id}`,
+                label: idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
+                deslize: idaPrivada ? 'Deslize para confirmar embarque' : 'Deslize para confirmar desembarque',
+                processando: confirmandoParada,
                 disabled: !online || confirmandoParada || finalizando,
-                onPress: () => void confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
+                onPress: () => confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
             };
         }
         if (podeConcluir && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
             return {
-                label: confirmandoParada ? 'Conferindo…' : 'Concluir parada',
+                chave: proximoPonto.chave,
+                label: 'Concluir parada',
+                deslize: 'Deslize para concluir parada',
+                processando: confirmandoParada,
                 disabled: !online || confirmandoParada || finalizando,
-                onPress: () => void registrarParadaVisitada(proximoPonto.chave),
+                onPress: () => registrarParadaVisitada(proximoPonto.chave),
             };
         }
         return { label: 'Ver detalhes da parada', onPress: () => setPainelAberto(true) };
@@ -2339,16 +2368,17 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 online={online}
                 direcaoAtual={direcaoAtual}
                 manobraAtual={manobraAtual}
+                distanciaManobra={manobraAtual && quadroVisual?.progresso?.medidas === medidasRotaRef.current && quadroVisual?.progresso ? Math.max(0,quadroVisual.progresso.medidas.acumuladas[manobraAtual.indiceRota]-quadroVisual.progresso.metros) : null}
                 mensagemSemManobra={estadoGps === 'alinhado' || orientacaoEstimada ? 'Siga até a próxima parada' :
                     recuperacaoPersistente ? 'Orientação indisponível. Recuperação automática' :
                     coordenadasRota.length ? 'Conferindo a posição na rota' : 'Aguardando trajeto viário'}
             >
                 {viagemAtiva && execucaoRef.current && <View style={{flexDirection:'row',gap:12,flexWrap:'wrap'}}>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={compacto?'Desativar navegação compacta':'Ativar navegação compacta'} onPress={alternarCompacto} style={styles.gpsAcao}>
-                        <Text style={styles.paradaAviso}>{compacto?'Desativar miniatura':'Ativar miniatura'}</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={compacto?'Desativar navegação compacta':'Ativar navegação compacta'} accessibilityState={{selected:compacto}} onPress={alternarCompacto} style={styles.gpsAcao}>
+                        <Ionicons name={compacto ? 'browsers' : 'browsers-outline'} size={22} color={theme.colors.map.text} />
                     </TouchableOpacity>
                     {compacto && pipDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir Picture-in-Picture" style={styles.gpsAcao}
-                        onPress={()=>{void pipNativo.entrar().then(ok=>{if(!ok)Alert.alert('Picture-in-Picture indisponível','Confira a configuração do Android. A miniatura interna continua disponível.');});}}><Text style={styles.paradaAviso}>Abrir PiP</Text></TouchableOpacity>}
+                        onPress={()=>{void pipNativo.entrar().then(ok=>{if(!ok)Alert.alert('Picture-in-Picture indisponível','Confira a configuração do Android. A miniatura interna continua disponível.');});}}><Ionicons name="open-outline" size={22} color={theme.colors.map.text} /></TouchableOpacity>}
                 </View>}
                 {(proximaParada || feedbackParada) && (
                     <View style={styles.paradaContainer}>
@@ -2381,12 +2411,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 {orcamentoEsgotado && <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                     Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local disponível.
                 </Text>}
-                {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede || avisoGpsSegundoPlano) && (
+                {(recalculandoRota || trajetoIncompativel || (avisoGps && (avisoGps !== 'Conferindo a posição na rota.' || !!manobraAtual)) || loading || erroNavegacao || erroRede || avisoGpsSegundoPlano) && (
                     <View style={styles.avisoInline}>
                         {loading && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                             {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota ? 'Atualizando trajeto. ' : trajetoIncompativel && !orcamentoEsgotado ? 'Trajeto incompatível. Aguardando condições para atualizar. ' : null}
-                            {avisoGps}
+                            {avisoGps === 'Conferindo a posição na rota.' && !manobraAtual ? null : avisoGps}
                             {(erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
                             {avisoGpsSegundoPlano && ` ${avisoGpsSegundoPlano}`}
                         </Text>
@@ -2443,6 +2473,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 animationType="fade"
                 onRequestClose={() => setPainelAberto(false)}
             >
+                <AppAlertModalLayer>
                 <View style={[styles.detalhesOverlay, layout.paisagem && {
                     paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8,
                     paddingLeft: insets.left + 12, paddingRight: insets.right + 12,
@@ -2490,17 +2521,18 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                             <Text style={[styles.paradaSecundario, resolvido && { color: theme.colors.map.success }]}>{rotuloRegistro(registro)}</Text>
                                         </View>}
                                         {privada && <View style={styles.paradaAcoes}>
-                                            {acaoDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${acao}: ${p.nome}`}
-                                                disabled={!online || confirmandoParada} activeOpacity={0.85}
-                                                style={[styles.paradaPrimario, { flex: 1 }, (!online || confirmandoParada) && styles.paradaDesabilitado]}
-                                                onPress={() => void confirmarPessoaNoMapa(proximoPonto.chave, p.id)}>
-                                                <Text style={styles.paradaPrimarioTexto}>{confirmandoParada ? 'Confirmando…' : acao}</Text>
-                                            </TouchableOpacity>}
+                                            {acaoDisponivel && <DeslizarConfirmacao key={`${proximoPonto.chave}:${p.id}`} label={idaPrivada?'Deslize para confirmar embarque':'Deslize para confirmar desembarque'}
+                                                accessibilityLabel={`${acao}: ${p.nome}`} disabled={!online || confirmandoParada}
+                                                processando={confirmandoParada}
+                                                onConfirm={()=>confirmarPessoaNoMapa(proximoPonto.chave,p.id)}/>} 
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Configurações: ${p.nome}`}
                                                 disabled={confirmandoParada} style={styles.paradaIconeBotao} onPress={abrirConfiguracoesPassageiros}>
                                                 <Ionicons name="settings-outline" size={20} color={theme.colors.map.text} />
                                             </TouchableOpacity>
                                         </View>}
+                                        {privada && registro?.estado === 'AGUARDANDO' && <DeslizarConfirmacao key={`${proximoPonto.chave}:${p.id}:ausencia`} label="Deslize para registrar ausência"
+                                            accessibilityLabel={`Não embarcou: ${p.nome}`} disabled={!online || confirmandoParada} processando={confirmandoParada}
+                                            onConfirm={()=>confirmarPessoaNoMapa(proximoPonto.chave,p.id,true)}/>}
                                     </View>;
                                 })}
 
@@ -2521,13 +2553,9 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                                 <Text style={styles.paradaSecundarioTexto}>{privada ? 'Configurações' : 'Embarques'}</Text>
                                             </TouchableOpacity>}
                                         {!destinoIda && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
-                                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Concluir parada"
-                                                accessibilityState={{ disabled: !podeConcluir || confirmandoParada, busy: confirmandoParada }}
-                                                disabled={!podeConcluir || confirmandoParada}
-                                                style={[styles.paradaPrimario, { flex: 1 }, (!podeConcluir || confirmandoParada) && styles.paradaDesabilitado]}
-                                                onPress={() => void registrarParadaVisitada(proximoPonto.chave)}>
-                                                <Text style={styles.paradaPrimarioTexto}>{confirmandoParada ? 'Conferindo…' : 'Concluir'}</Text>
-                                            </TouchableOpacity>}
+                                            <DeslizarConfirmacao key={proximoPonto.chave} label="Deslize para concluir parada" accessibilityLabel="Concluir parada"
+                                                disabled={!podeConcluir || confirmandoParada} processando={confirmandoParada}
+                                                onConfirm={()=>registrarParadaVisitada(proximoPonto.chave)}/>} 
                                     </View>
                                 )}
                             </>}
@@ -2535,6 +2563,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                         </ScrollView>
                     </View>
                 </View>
+                </AppAlertModalLayer>
             </Modal>
 
             <MapboxGL.MapView
@@ -2569,8 +2598,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 />
 
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
-                <MapboxGL.ShapeSource id="historicoFisicoSource" shape={{type:'FeatureCollection',features:historico.trechos.flatMap(t=>linhaNavegacao(t,'percorrido').features)}}>
-                    <MapboxGL.LineLayer id="historicoFisicoLine" style={{lineColor:'#9CA3AF',lineWidth:4,lineOpacity:0.65,lineCap:'round',lineJoin:'round'}} />
+                <MapboxGL.ShapeSource id="historicoFisicoSource" shape={{type:'FeatureCollection',features:[
+                    ...historico.trechos.flatMap(t=>linhaNavegacao(t,'percorrido').features),
+                    ...(historico.incertos??[]).map(coordinates=>({type:'Feature' as const,properties:{tipo:'incerto'},geometry:{type:'Point' as const,coordinates}})),
+                ]}}>
+                     <MapboxGL.LineLayer id="historicoFisicoLine" filter={['==',['get','tipo'],'percorrido']} style={{lineColor:'#9CA3AF',lineWidth:4,lineOpacity:0.65,lineCap:'round',lineJoin:'round'}} />
+                     <MapboxGL.CircleLayer id="historicoIncertos" filter={['==',['get','tipo'],'incerto']} style={{circleColor:'#9CA3AF',circleRadius:2,circleOpacity:0.4}}/>
                 </MapboxGL.ShapeSource>
                 <MapboxGL.ShapeSource id="rotaFuturaSource" shape={rotaFuturaGeoJSON}>
                     <MapboxGL.LineLayer id="rotaFuturaLine" style={{
@@ -2645,11 +2678,11 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                     <MapboxGL.LineLayer id="rotaAtualCasing" belowLayerID="pontosOperacionaisCirculo"
                         filter={FILTRO_ROTA_ATUAL as any} style={{
                             lineColor: theme.colors.map.routeCasing, lineEmissiveStrength: 1, lineWidth: 10, lineCap: 'round',
-                            lineJoin: 'round', lineOpacity: trajetoIncompativel ? 0.2 : 0.45,
+                            lineJoin: 'round', lineOpacity: trajetoIncompativel || !linhaConectada ? 0.15 : 0.45,
                         }} />
                     <MapboxGL.LineLayer id="rotaAtualLine" belowLayerID="pontosOperacionaisCirculo"
                         filter={FILTRO_ROTA_ATUAL as any} style={{
-                            lineColor: theme.colors.map.route, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round', lineOpacity: trajetoIncompativel ? 0.32 : 1,
+                            lineColor: linhaConectada && !trajetoIncompativel ? theme.colors.map.route : theme.colors.map.futureRoute, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round', lineOpacity: trajetoIncompativel ? 0.32 : !linhaConectada ? 0.4 : 1,
                         }} />
                     <MapboxGL.CircleLayer id="vanSemRumo" filter={FILTRO_VAN_SEM_RUMO as any}
                         style={{ circleRadius: 7, circleColor: ['case', ['get', 'incerta'], theme.colors.map.textLight, theme.colors.map.route],
