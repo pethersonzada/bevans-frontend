@@ -571,7 +571,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
 
     function publicarQuadro(proximo: QuadroNavegacao, forcarCamera = false) {
-        const quadro = quadroVisualCoerente({ ...proximo, heading: rumoVisual.avancar(Date.now()) }, medidasRotaRef.current,0.12);
+        const quadro = { ...proximo, heading: rumoVisual.avancar(Date.now()) };
         const anterior = quadroVisualRef.current;
         quadroVisualRef.current = quadro;
         if (quadro.progresso) progressoLinhaRef.current = quadro.progresso;
@@ -929,7 +929,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
 
     // IDA confirma embarque; VOLTA privada confirma diretamente a entrega.
-    async function confirmarPessoaNoMapa(chave: string, alunoId: number) {
+    async function confirmarPessoaNoMapa(chave: string, alunoId: number, ausencia = false) {
         const execucao = execucaoRef.current;
         if (!execucao?.privadaConfirmada || confirmandoParadaRef.current || encerrandoRef.current ||
             !onlineRef.current || paradasRef.current[0]?.chave !== chave) return;
@@ -944,9 +944,9 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 leitura !== leituraOperacaoRef.current || paradasRef.current[0]?.chave !== chave || !onlineRef.current) return;
             const registro = painel.registros.find(r => r.alunoId === alunoId);
             const embarque = execucao.sentido === 'IDA';
-            if (registro && (registro.estado === 'AGUARDANDO' || (!embarque && registro.estado === 'EMBARCADO'))) {
+            if (registro && (registro.estado === 'AGUARDANDO' || (!ausencia && !embarque && registro.estado === 'EMBARCADO'))) {
                 await alterarEstadoOperacional('VIAGEM', String(execucao.viagemId), registro, true,
-                    embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal,
+                    ausencia ? 'NAO_EMBARCOU' : embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal,
                     conclusoesOficiaisRef.current && ponto.tipo !== 'DESTINO'
                         ? {revisaoRoteiro:ordemRevisaoRef.current,chaveParada:chave} : undefined);
             }
@@ -2209,14 +2209,16 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         limiteVisual === null ? [] : coordenadasRota.slice(limiteVisual), 'rota-futura'
     ), [coordenadasRota, limiteVisual]);
 
+    // A interpolação mantém sua dinâmica física; apenas o quadro apresentado pode aderir à linha.
+    const quadroApresentado = quadroVisual ? quadroVisualCoerente(quadroVisual, medidasRotaRef.current, 0.12) : null;
     const linhaConectada = !estimativaVisivel && qualidadeVisual === 'atual' &&
-        !!quadroVisual?.progresso && quadroVisual.progresso.medidas.coordenadas === coordenadasRota;
-    const progressoVisual = linhaConectada ? quadroVisual.progresso : progressoLinhaRef.current;
+        !!quadroApresentado?.progresso && quadroApresentado.progresso.medidas.coordenadas === coordenadasRota;
+    const progressoVisual = linhaConectada ? quadroApresentado.progresso : progressoLinhaRef.current;
     const linhaAtual = useMemo(() => linhaNavegacao(
         coordenadasRestantesDoTrecho(coordenadasRota, progressoVisual, limiteVisual), 'rota-atual'
     ), [coordenadasRota, progressoVisual, limiteVisual]);
     const navegacaoGeoJSON = useMemo(() => {
-        const posicao = estimativaVisivel?.ponto ?? quadroVisual?.posicao;
+        const posicao = estimativaVisivel?.ponto ?? quadroApresentado?.posicao;
         const heading = estimativaVisivel ? null : quadroVisual?.heading;
         const van = posicao ? [{
             type: 'Feature' as const, properties: { tipo: heading == null ? 'van-sem-rumo' : 'van', heading: heading ?? 0,
@@ -2224,7 +2226,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             geometry: { type: 'Point' as const, coordinates: [posicao.longitude, posicao.latitude] },
         }] : [];
         return { type: 'FeatureCollection' as const, features: [...linhaAtual.features, ...van] };
-    }, [linhaAtual, quadroVisual, qualidadeVisual, estimativaVisivel]);
+    }, [linhaAtual, quadroApresentado, qualidadeVisual, estimativaVisivel]);
 
     const erroGps = aquisicaoGps === 'blocked' || aquisicaoGps === 'denied' || aquisicaoGps === 'services'
         ? new NavigationLocationError(aquisicaoGps).message : null;
@@ -2528,6 +2530,9 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                                 <Ionicons name="settings-outline" size={20} color={theme.colors.map.text} />
                                             </TouchableOpacity>
                                         </View>}
+                                        {privada && registro?.estado === 'AGUARDANDO' && <DeslizarConfirmacao key={`${proximoPonto.chave}:${p.id}:ausencia`} label="Deslize para registrar ausência"
+                                            accessibilityLabel={`Não embarcou: ${p.nome}`} disabled={!online || confirmandoParada} processando={confirmandoParada}
+                                            onConfirm={()=>confirmarPessoaNoMapa(proximoPonto.chave,p.id,true)}/>}
                                     </View>;
                                 })}
 
