@@ -1,20 +1,26 @@
 import { useRef, useState, useEffect } from 'react';
-import { ActivityIndicator, Alert, Animated, PanResponder, Text, View, Vibration } from 'react-native';
+import { ActivityIndicator, AppState, Animated, PanResponder, Text, View, Vibration } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../styles/theme';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
+import { useAppAlert } from '../../contexts/AppAlertContext';
 import { criarTravaConfirmacao, deslizeCompleto } from '../../services/deslizeConfirmacao';
 const INDICADOR=48;
 type Props={label:string;accessibilityLabel:string;disabled?:boolean;processando?:boolean;onConfirm:()=>void|Promise<void>};
 export function DeslizarConfirmacao(props:Props){
     useThemeRevision();
+    const Alert=useAppAlert();
     const atual=useRef(props);atual.current=props;
     const trilho=useRef(0),cancelado=useRef(false),iniciado=useRef(false),dialogo=useRef(false);
     const trava=useRef(criarTravaConfirmacao()).current;
     const x=useRef(new Animated.Value(0)).current;
     const [largura,setLargura]=useState(0),[ocupado,setOcupado]=useState(false);
     const montado=useRef(true);
-    useEffect(()=>{montado.current=true;return()=>{montado.current=false;x.stopAnimation();};},[x]);
+    useEffect(()=>{
+        montado.current=true;
+        const sub=AppState.addEventListener('change',estado=>{if(estado!=='active'){dialogo.current=false;cancelado.current=true;iniciado.current=false;x.setValue(0);}});
+        return()=>{montado.current=false;sub.remove();x.stopAnimation();};
+    },[x]);
     const voltar=()=>Animated.spring(x,{toValue:0,useNativeDriver:false,speed:18,bounciness:0}).start();
     async function confirmar(){
         if(!montado.current||atual.current.disabled||atual.current.processando||!trava.iniciar()){voltar();return;}
@@ -22,7 +28,7 @@ export function DeslizarConfirmacao(props:Props){
         x.setValue(trilho.current);
         // Feedback de início de processamento; sucesso continua vindo do servidor.
         try{Vibration.vibrate(25);}catch{}
-        try{await atual.current.onConfirm();}finally{
+        try{await atual.current.onConfirm();}catch(error){if(montado.current)Alert.alert('Não foi possível confirmar',error instanceof Error?error.message:'Confira o estado oficial antes de tentar novamente.');}finally{
             trava.finalizar();
             if(montado.current){setOcupado(false);voltar();}
         }
