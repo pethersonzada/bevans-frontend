@@ -4,6 +4,9 @@ on:
   push:
     branches: [integracao/navegacao-completa]
     paths: ['.github/workflows/android-preview.yml']
+  pull_request:
+    branches: [main]
+    types: [ready_for_review]
   workflow_run:
     workflows: ['Validação do frontend']
     branches: [main]
@@ -24,14 +27,24 @@ concurrency:
 
 jobs:
   build:
-    # Nunca entregar secrets a um workflow_run originado de PR/fork.
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && startsWith(github.event.workflow_run.head_commit.message, 'Consolida a navegação persistente, recuperação e Picture-in-Picture'))
+    # Valida apenas a branch de integração própria, nunca PR de fork.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.number == 139 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'melhoria/aderencia-visual-trajeto' &&
+      github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (startsWith(github.event.workflow_run.head_commit.message, 'Consolida a navegação persistente, recuperação e Picture-in-Picture') ||
+      startsWith(github.event.workflow_run.head_commit.message, 'Melhora a aderência visual do veículo e preserva o trajeto percorrido'))) ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CI: 'true'
       EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name != 'workflow_dispatch' || inputs.diagnostico_navegacao) && '1' || '0' }}
-      EXPO_PUBLIC_NAV_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+      EXPO_PUBLIC_NAV_REVISION: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -46,7 +59,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
@@ -120,7 +133,8 @@ jobs:
         shell: bash
         run: |
           test -s "$RUNNER_TEMP/bevans-preview.apk"
-          sha256sum "$RUNNER_TEMP/bevans-preview.apk"
+          (cd "$RUNNER_TEMP" && sha256sum bevans-preview.apk > bevans-preview.apk.sha256 && cat bevans-preview.apk.sha256)
+          printf '%s\n' "$EXPO_PUBLIC_NAV_REVISION" > "$RUNNER_TEMP/bevans-preview.revision"
           stat -c 'APK bytes: %s' "$RUNNER_TEMP/bevans-preview.apk"
           test "$(git rev-parse HEAD)" = "$EXPO_PUBLIC_NAV_REVISION"
           echo "Revisão: $EXPO_PUBLIC_NAV_REVISION; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
@@ -131,6 +145,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bevans-preview
-          path: ${{ runner.temp }}/bevans-preview.apk
+          path: |
+            ${{ runner.temp }}/bevans-preview.apk
+            ${{ runner.temp }}/bevans-preview.apk.sha256
+            ${{ runner.temp }}/bevans-preview.revision
           if-no-files-found: error
           retention-days: 7
