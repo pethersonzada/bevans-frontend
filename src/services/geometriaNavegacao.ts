@@ -173,3 +173,26 @@ export function posicaoCompativelComTrecho(medidas: MedidasRota, inicio: number,
     }
     return false;
 }
+
+/** Normaliza apenas quadros visuais já projetados pelo motor. Não procura outra via. */
+export function quadroVisualCoerente(quadro: QuadroNavegacao, medidas: MedidasRota | null, tolerancia=2): QuadroNavegacao {
+    const progresso = quadro.progresso;
+    if (!progresso) return quadro;
+    if (!medidas || progresso.medidas !== medidas || !Number.isFinite(progresso.metros) || medidas.coordenadas.length < 2)
+        return { ...quadro, progresso: null };
+    const naRota = quadroNaRota(medidas, progresso.metros, quadro.heading);
+    // Uma transição lateral maior continua livre: não teletransporta a van para a rota.
+    return distanciaMetros(quadro.posicao, naRota.posicao) <= tolerancia ? naRota : { ...quadro, progresso: null };
+}
+
+/** Intervalo efetivamente confirmado sobre uma mesma geometria, preservando curvas. */
+export function coordenadasPercorridas(medidas: MedidasRota, de: number, ate: number): Coordenada[] {
+    if (medidas.coordenadas.length < 2 || !Number.isFinite(de) || !Number.isFinite(ate) ||
+        de < 0 || ate <= de || ate > medidas.acumuladas[medidas.acumuladas.length - 1]) return [];
+    const a = quadroNaRota(medidas, de, null), b = quadroNaRota(medidas, ate, null);
+    if (!a.progresso || !b.progresso) return [];
+    const inicio: Coordenada = [a.posicao.longitude, a.posicao.latitude];
+    const fim: Coordenada = [b.posicao.longitude, b.posicao.latitude];
+    const pontos = [inicio, ...medidas.coordenadas.slice(a.progresso.indice + 1, b.progresso.indice + 1), fim];
+    return pontos.filter((p, i) => i === 0 || p[0] !== pontos[i - 1][0] || p[1] !== pontos[i - 1][1]);
+}

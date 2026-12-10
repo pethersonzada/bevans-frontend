@@ -6,7 +6,7 @@ const motor = load('src/services/motorNavegacao.ts', { './geometriaNavegacao': g
 const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal' && tree.props.visible === false) ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
-function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, agoraInicial = 100000, restaurada=false } = {}) {
+function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, confirmacaoTransacional=false, perderRespostaConfirmacao=false, agoraInicial = 100000, restaurada=false } = {}) {
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     const quadrosPendentes = new Map();
     let proximoQuadro = 0;
@@ -106,7 +106,21 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             const body = JSON.parse(options.body), registro = official.registros.find(r => r.id === Number(registroId));
             if (body.versao !== registro.versao) return Response.json({ erro: 'Versão alterada' }, { status: 409 });
             if (body.estado === 'DESEMBARCADO' && registro.estado === 'AGUARDANDO' && !(sentido === 'VOLTA' && statusCampos.modalidade === 'PRIVADA')) return Response.json({ erro: 'Desembarque exige embarque anterior' }, { status: 409 });
-            registro.estado = body.estado; registro.versao++; return Response.json(registro);
+            const ponto=confirmacaoTransacional && body.chaveParada
+                ? r.validarRoteiroOperacional(dados).slice(1)[oficiais?.length??0] : null;
+            if(confirmacaoTransacional && body.chaveParada){
+                assert.ok(oficiais);
+                assert.equal(body.revisaoRoteiro,official.ordemRevisao??0);
+                assert.equal(body.chaveParada,ponto?.chave);
+                assert.ok(ponto.passageiros.some(p=>p.id===registro.alunoId));
+            }
+            registro.estado = body.estado; registro.versao++;
+            if(ponto&&ponto.passageiros.every(p=>{
+                const estado=official.registros.find(reg=>reg.alunoId===p.id)?.estado;
+                return estado==='NAO_EMBARCOU'||estado==='DESEMBARCADO'||(sentido==='IDA'&&estado==='EMBARCADO');
+            }))oficiais.push(ponto.chave);
+            if(perderRespostaConfirmacao&&ponto){perderRespostaConfirmacao=false;return Response.json({erro:'Resposta perdida após confirmação'},{status:503});}
+            return Response.json(registro);
         }
         throw Error('Consulta indevida: ' + url);
     };
@@ -124,10 +138,13 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../../styles/theme': load('src/styles/theme.ts'),
         '../../services/cameraNavegacao': load('src/services/cameraNavegacao.ts'),
+        './DeslizarConfirmacao': {DeslizarConfirmacao:'Swipe'},
     });
     const expandControls = (tree) => {
         if (!tree || typeof tree !== 'object') return tree;
-        if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: controls.ControlesViagem(tree.props) } };
+        // Os testes operacionais exercitam a ação após um gesto completo; os gestos são testados separadamente.
+        if (tree.type === 'Swipe') return {...tree,props:{...tree.props,onPress:tree.props.onConfirm,accessibilityState:{busy:!!tree.props.processando,disabled:!!tree.props.disabled}}};
+        if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: expandControls(controls.ControlesViagem(tree.props)) } };
         const children = tree.props?.children;
         if (children === undefined) return tree;
         const expand = value => Array.isArray(value) ? value.map(expand) : expandControls(value);
@@ -169,6 +186,8 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     }, relogio);
     const viagens = load('src/services/viagens.ts', { '../config/api': api }, relogio);
     const amostrasSegundoPlano=load('src/services/amostrasSegundoPlano.ts');
+    const compacto=load('src/services/navegacaoCompacta.ts');
+    let modoPip;const configuracoesPip=[];
     const module = load('src/contexts/SessaoNavegacaoMotor.tsx', {
         react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         '../components/EditorOrdemRoteiro': { EditorOrdemRoteiro: 'EditorOrdem' },
@@ -183,15 +202,15 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
         'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace: p => paths.push(p), push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
-        '../contexts/AppAlertContext': { useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
+        '../contexts/AppAlertContext': { AppAlertModalLayer:'AlertLayer',useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'driver' } }) },
         '../config/config': { API_URL: 'https://api.test' }, '../config/api': api,
         '../components/AsyncState': { AsyncState: 'AsyncState' },
         '../components/AppModal': { AppModal: 'Modal' },
         '../services/navigationLocation': gpsModule,
-        '../services/navegacaoCompacta': load('src/services/navegacaoCompacta.ts'),
+        '../services/navegacaoCompacta': compacto,
         '../services/amostrasSegundoPlano': amostrasSegundoPlano,
-        '../services/pipNativo': {pipNativo:{disponivel:async()=>false,ativo:()=>false,assinar:()=>()=>{},configurar:async()=>true,entrar:async()=>false}},
+        '../services/pipNativo': {pipNativo:{disponivel:async()=>false,ativo:()=>false,assinar:fn=>{modoPip=fn;return ()=>{modoPip=undefined;}},configurar:async(...args)=>{configuracoesPip.push(args);return true;},entrar:async()=>false}},
         '../services/viagens': { ...viagens, encerrarViagemConferida: async () => {} },
         '../services/direcoesNavegacao': load('src/services/direcoesNavegacao.ts', {
             './geometriaNavegacao': geo, './roteiroNavegacao': r,
@@ -214,6 +233,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../styles/layoutNavegacao': load('src/styles/layoutNavegacao.ts'),
         '../components/mapa/CabecalhoMapa': { CabecalhoMapa: 'Header' },
         '../components/mapa/ControlesViagem': { ControlesViagem: 'Controls' },
+        '../components/mapa/DeslizarConfirmacao': { DeslizarConfirmacao: 'Swipe' },
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
         '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,
@@ -233,6 +253,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     return { storage, requests, direcoes, alerts, paths, official, oficiais, render, detalhes, botaoConclusao, confirmarEncerramento, tick, cameras, conclusoes, setDistanciaConclusao: value => { distanciaConclusao = value; },
         rotacionar: (width, height, insets = {}) => { dimensoes = { width, height }; margens = { top: 0, bottom: 0, left: 0, right: 0, ...insets }; return render(); },
         appState: value => { estadoApp = value; appStateListener(value); },
+        pip: value=>modoPip?.(value), compacto:()=>compacto.navegacaoCompacta.consultar(), configuracoesPip,
         backgroundFix: (p,{advance=2000,accuracy=5,speed=0,heading,uid='driver',id=String(viagemId)}={})=>{
             now+=advance;ultimoPonto=p;amostrasSegundoPlano.entregarAmostraSegundoPlano({uid,tipo:'VIAGEM',id,loc:{timestamp:now,coords:{...p,accuracy,speed,heading}}});
         },
