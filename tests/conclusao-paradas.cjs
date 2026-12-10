@@ -486,3 +486,38 @@ test('snapshot oficial vazio prevalece sobre cache antigo e rejeita prefixos adu
     p.paradasConcluidas=[pontos[2].chave];
     assert.throws(()=>c.restaurarConclusoes(null,'a',pontos,p),/incompatíveis/);
 });
+
+for(const sentido of ['IDA','VOLTA']) test(`gesto individual ${sentido} usa conclusão transacional e reconcilia resposta perdida`,async()=>{
+    const dados=fixture('PORTA_A_PORTA',sentido);
+    const h=await start({dados,sentido,statusCampos:{modalidade:'PRIVADA'},paradasOficiais:[],confirmacaoTransacional:true,perderRespostaConfirmacao:true});
+    const label=sentido==='IDA'?'Confirmar embarque':'Confirmar desembarque';
+    const botao=nodes(h.render()).find(n=>n.props.accessibilityLabel===label);
+    assert.ok(botao);await botao.props.onPress();await flush();await h.refresh();
+    assert.equal(h.official.registros[0].estado,sentido==='IDA'?'EMBARCADO':'DESEMBARCADO');
+    assert.match(texto(h),/Destino final:/);
+    assert.equal(h.requests.filter(url=>url.endsWith('/estado')).length,1);
+    assert.equal(h.requests.filter(url=>url.endsWith('/paradas/conclusao')).length,0);
+    await botao.props.onPress();await flush();
+    assert.equal(h.requests.filter(url=>url.endsWith('/estado')).length,1);
+    h.unmount();
+});
+test('gestos compartilhados resolvem embarque e ausência explicitamente antes do avanço oficial',async()=>{
+    const dados=fixture('PRIVADA_PARADAS','IDA');
+    const h=await start({dados,statusCampos:{modalidade:'PRIVADA'},paradasOficiais:[r.validarRoteiroOperacional(dados)[1].chave],confirmacaoTransacional:true});
+    const encontrar=label=>nodes(h.detalhes()).find(n=>n.props.accessibilityLabel===label);
+    const embarque=encontrar('Confirmar embarque: Pessoa 11');
+    assert.ok(embarque);await embarque.props.onPress();await flush();await h.refresh();
+    assert.equal(h.official.registros.find(x=>x.alunoId===33).estado,'AGUARDANDO');
+    assert.match(texto(h),/Próxima parada: Embarque compartilhado/);
+    h.setOnline(false);const ausente=encontrar('Não embarcou: Pessoa 33');assert.ok(ausente?.props.disabled);
+    await ausente.props.onPress();await flush();
+    assert.equal(h.official.registros.find(x=>x.alunoId===33).estado,'AGUARDANDO');
+    h.setOnline(true);await h.refresh();
+    const permitido=encontrar('Não embarcou: Pessoa 33');assert.ok(permitido&&!permitido.props.disabled);
+    await permitido.props.onPress();await flush();await h.refresh();
+    assert.equal(h.official.registros.find(x=>x.alunoId===33).estado,'NAO_EMBARCOU');
+    assert.match(texto(h),/Destino final:/);
+    assert.equal(h.requests.filter(url=>url.endsWith('/estado')).length,2);
+    assert.equal(h.requests.filter(url=>url.endsWith('/paradas/conclusao')).length,0);
+    h.unmount();
+});

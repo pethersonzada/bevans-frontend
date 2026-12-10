@@ -1,4 +1,4 @@
-// Registro em memória: um motor proprietário; não contém nome, token ou posição geográfica.
+// Registro autenticado e efêmero em memória: um motor proprietário. Coordenadas nunca são persistidas pelo PiP.
 export type CroquiCompacto = { linha: [number, number][]; van: [number, number] };
 /** Projeção local limitada; não retém nem transmite coordenadas geográficas. */
 export function criarCroquiCompacto(pontos: {latitude:number;longitude:number}[], van: {latitude:number;longitude:number}): CroquiCompacto | null {
@@ -17,7 +17,11 @@ export type ResumoCompacto = {
     paradaOficial?: string;
     destinoEta: 'viagem' | 'parada'; paradasRestantes: number; online: boolean; validoAte: number;
 };
-export type EstadoCompacto = { uid: string; habilitado: boolean; emMapa: boolean; resumo: ResumoCompacto | null; online:boolean };
+export type MapaCompacto = { posicao: [number,number]; linha: [number,number][]; rumo: number | null; validoAte: number; conectado: boolean };
+export function mapaCompactoVigente(mapa: MapaCompacto | null | undefined, agora: number) {
+    return mapa && Number.isFinite(mapa.validoAte) && agora < mapa.validoAte && mapa.validoAte - agora <= 15000 ? mapa : null;
+}
+export type EstadoCompacto = { uid: string; habilitado: boolean; emMapa: boolean; resumo: ResumoCompacto | null; online:boolean; mapa?: MapaCompacto | null; emPip?: boolean };
 export const RECUPERANDO = 'Recuperando orientação';
 export function textoManobra(tipo: string): string {
     if (tipo.startsWith('arrive')) return 'Chegue à próxima parada';

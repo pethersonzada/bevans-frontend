@@ -63,9 +63,10 @@ export async function consultarOperacao(tipo:string,id:string,motorista:boolean,
     if(motorista?painelValido(r,tipo,id):registroValido(r))return r as Operacao|RegistroOperacional;
     throw new Error('Estado operacional inválido. Atualize o controle da viagem.');
 }
-export async function alterarEstadoOperacional(tipo:string,id:string,registro:RegistroOperacional,motorista:boolean,estado:EstadoOperacional,motivo?:string,signal?:AbortSignal) {
+export async function alterarEstadoOperacional(tipo:string,id:string,registro:RegistroOperacional,motorista:boolean,estado:EstadoOperacional,motivo?:string,signal?:AbortSignal,parada?:{revisaoRoteiro:number;chaveParada:string}) {
     if(!motorista&&tipo==='EXCURSAO')throw new Error('Use a página da sua inscrição para confirmar o embarque nesta excursão.');
+    if(parada&&(!motorista||tipo!=='VIAGEM'||motivo||!Number.isSafeInteger(parada.revisaoRoteiro)||parada.revisaoRoteiro<0||!parada.chaveParada))throw new Error('Confirmação de parada inválida.');
     const r=await apiRequest<RegistroOperacional>(`${prefixoOperacao(tipo,id)}${motorista?`/passageiros/${recursoId(registro.id)}`:'/minha'}/estado`,{
-        method:'PUT',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({estado,versao:registro.versao,correcao:Boolean(motivo),...(motivo?{motivo}:{})})});
+        method:'PUT',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({estado,versao:registro.versao,correcao:Boolean(motivo),...(motivo?{motivo}:{}),...(parada??{})})});
     if(!r || r.id!==registro.id || r.estado!==estado)throw new Error('A confirmação não foi recebida. Atualize o estado antes de tentar novamente.');return r;
 }
