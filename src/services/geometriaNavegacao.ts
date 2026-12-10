@@ -175,14 +175,14 @@ export function posicaoCompativelComTrecho(medidas: MedidasRota, inicio: number,
 }
 
 /** Normaliza apenas quadros visuais já projetados pelo motor. Não procura outra via. */
-export function quadroVisualCoerente(quadro: QuadroNavegacao, medidas: MedidasRota | null): QuadroNavegacao {
+export function quadroVisualCoerente(quadro: QuadroNavegacao, medidas: MedidasRota | null, tolerancia=2): QuadroNavegacao {
     const progresso = quadro.progresso;
     if (!progresso) return quadro;
     if (!medidas || progresso.medidas !== medidas || !Number.isFinite(progresso.metros) || medidas.coordenadas.length < 2)
         return { ...quadro, progresso: null };
     const naRota = quadroNaRota(medidas, progresso.metros, quadro.heading);
     // Uma transição lateral maior continua livre: não teletransporta a van para a rota.
-    return distanciaMetros(quadro.posicao, naRota.posicao) <= 2 ? naRota : { ...quadro, progresso: null };
+    return distanciaMetros(quadro.posicao, naRota.posicao) <= tolerancia ? naRota : { ...quadro, progresso: null };
 }
 
 /** Intervalo efetivamente confirmado sobre uma mesma geometria, preservando curvas. */
