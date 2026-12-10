@@ -12,6 +12,7 @@ type AcaoPrincipal = {
     onPress: () => void | Promise<void>;
     disabled?: boolean;
     deslize?: string;
+    chave?: string;
     processando?: boolean;
 };
 
@@ -154,7 +155,7 @@ export function ControlesViagem({
                     </TouchableOpacity>
                 ) : (
                     <View style={styles.acoesRodape}>
-                        {acaoParada?.deslize ? <DeslizarConfirmacao label={acaoParada.deslize} accessibilityLabel={acaoParada.label}
+                        {acaoParada?.deslize ? <DeslizarConfirmacao key={acaoParada.chave} label={acaoParada.deslize} accessibilityLabel={acaoParada.label}
                             disabled={!!acaoParada.disabled || encerrando} processando={acaoParada.processando}
                             onConfirm={acaoParada.onPress}/> : acaoParada && <TouchableOpacity accessibilityRole="button" accessibilityLabel={acaoParada.label}
                             accessibilityState={{ disabled: !!acaoParada.disabled || encerrando }}

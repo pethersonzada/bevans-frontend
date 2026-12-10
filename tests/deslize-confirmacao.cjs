@@ -10,6 +10,6 @@ test('trava impede operação concorrente e permite reconciliação posterior',(
 });
 test('controle não possui ação de toque direto para confirmar',()=>{
  const s=require('node:fs').readFileSync('src/components/mapa/DeslizarConfirmacao.tsx','utf8');
- assert.match(s,/onPanResponderRelease/);assert.match(s,/onPanResponderTerminate/);assert.match(s,/Alert.alert/);
+ assert.match(s,/onPanResponderRelease/);assert.match(s,/onPanResponderTerminate/);assert.match(s,/useAppAlert/);assert.match(s,/Alert.alert/);
  assert.doesNotMatch(s,/onPress=\{confirmar\}/);
 });

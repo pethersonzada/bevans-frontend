@@ -186,7 +186,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../styles/mapaEscuroSemNomes.json': require('../../src/styles/mapaEscuroSemNomes.json'),
         'expo-router': { useLocalSearchParams: () => ({ turmaId: '7', sentido: 'ida', ...params }), useRouter: () => ({ replace: p => paths.push(p), push: p => paths.push(p) }), useFocusEffect: fn => { if (!focusTask) { focusTask = fn; focusCleanup = fn(); } } },
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
-        '../contexts/AppAlertContext': { useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
+        '../contexts/AppAlertContext': { AppAlertModalLayer:'AlertLayer',useAppAlert: () => ({ alert: (...args) => alerts.push(args) }) },
         '../contexts/AuthContext': { useAuth: () => ({ user: { id: 'driver' } }) },
         '../config/config': { API_URL: 'https://api.test' }, '../config/api': api,
         '../components/AsyncState': { AsyncState: 'AsyncState' },
