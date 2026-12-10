@@ -10,7 +10,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Rational
 import android.view.Gravity
-import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import expo.modules.kotlin.modules.Module
@@ -43,7 +42,8 @@ object PipController {
                 setTextColor(Color.WHITE);setBackgroundColor(Color.rgb(23,38,55))
                 gravity=Gravity.CENTER;setPadding(4,4,4,4);textSize=12f
             }
-            root.addView(label,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
+            // Quando JS está suspenso, não deixe o último marcador parecer atual.
+            root.addView(label,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
             warning=label
         }
         warning?.text=text
