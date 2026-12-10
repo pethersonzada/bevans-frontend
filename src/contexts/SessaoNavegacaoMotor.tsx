@@ -1460,7 +1460,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                         validoAte:amostra.instante+GPS_EXPIRA_MS, conectado:!!encaixe};
                 }
                 navegacaoCompacta.atualizar(donoCompacto.current,{resumo:resumoFix,mapa,online:onlineRef.current});
-                if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current);
+                if(compactoRef.current)void pipNativo.configurar(true,resumoFix,onlineRef.current,mapa);
             }
             if (fonte !== 'segundo-plano' && amostra.precisao <= PRECISAO_PUBLICACAO_METROS && execucaoRef.current &&
                 !publicacaoNativaVigente('VIAGEM', String(execucaoRef.current.viagemId)) &&

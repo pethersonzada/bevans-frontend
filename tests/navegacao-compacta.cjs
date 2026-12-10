@@ -77,3 +77,25 @@ test('mapa compacto descarta fix vencido e rejeita posição futura',()=>{
  assert.equal(mapaCompactoVigente(m,2000),null);
  assert.equal(mapaCompactoVigente(m,-15000),null);
 });
+
+test('PiP cartográfico recebe fixes atuais do produtor em segundo plano sem reiniciar o motor',async()=>{
+ const h=harness({primeiraAmostra:false,gpsNativo:{background:true}});
+ try{
+  h.render();await flush();h.tick({latitude:-8.6,longitude:-35.6});await flush();
+  const ativar=nodes(h.render()).find(n=>n.props.accessibilityLabel==='Ativar navegação compacta');assert.ok(ativar);
+  ativar.props.onPress();h.render();h.pip(true);h.appState('background');await flush();
+  const inscricoes=h.gps().inscricoesGps,consultas=h.direcoes.length;
+  h.backgroundFix({latitude:-8.59995,longitude:-35.59995},{speed:4,heading:45});await flush();
+  const a=h.compacto();assert.equal(a.emPip,true);assert.ok(a.mapa);assert.equal(a.mapa.validoAte>h.tempo(),true);
+  h.backgroundFix({latitude:-8.5999,longitude:-35.5999},{uid:'outra-conta',speed:4,heading:45});
+  assert.equal(h.compacto().mapa,a.mapa);
+  h.backgroundFix({latitude:-8.59985,longitude:-35.59985},{speed:4,heading:45});await flush();
+  const b=h.compacto();assert.ok(b.mapa);assert.ok(b.mapa.validoAte>a.mapa.validoAte);
+  assert.notDeepEqual(Array.from(b.mapa.posicao),Array.from(a.mapa.posicao));
+  assert.equal(h.configuracoesPip.at(-1)[3],b.mapa,'proteção nativa acompanha a validade do mapa');
+  assert.equal(h.gps().inscricoesGps,inscricoes);assert.equal(h.direcoes.length,consultas);
+  assert.equal(h.gps().mutacoesOperacionais.length,0);
+  h.pip(false);h.appState('active');await flush();
+ }finally{h.unmount();}
+ assert.equal(h.compacto(),null);
+});
