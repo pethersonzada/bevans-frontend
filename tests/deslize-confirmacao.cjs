@@ -15,10 +15,10 @@ test('controle não possui ação de toque direto para confirmar',()=>{
 });
 
 test('componente executa apenas a liberação válida e exige confirmação adicional na alternativa acessível',async()=>{
- let gesto,layout,acao,dialogo,calls=0,retorno;
+ let gesto,layout,acao,dialogo,calls=0,retorno,estadoApp;const ocupacoes=[];
  const jsx=(type,props)=>({type,props}),walk=n=>n&&typeof n==='object'?[n,...[n.props?.children].flat(Infinity).flatMap(walk)]:[];
- const rn={ActivityIndicator:'Spinner',AppState:{addEventListener:()=>({remove(){}})},Animated:{Value:class{setValue(){}stopAnimation(){}},add:()=>0,View:'AnimatedView',spring:()=>({start(){}})},PanResponder:{create:x=>(gesto=x,{panHandlers:{}})},Text:'Text',View:'View',Vibration:{vibrate(){}}};
- const hooks={useRef:current=>({current}),useState:x=>[x,()=>{}],useEffect:f=>f()};
+ const rn={ActivityIndicator:'Spinner',AppState:{addEventListener:(_e,fn)=>(estadoApp=fn,{remove(){}})},Animated:{Value:class{setValue(){}stopAnimation(){}},add:()=>0,View:'AnimatedView',spring:()=>({start(){}})},PanResponder:{create:x=>(gesto=x,{panHandlers:{}})},Text:'Text',View:'View',Vibration:{vibrate(){}}};
+ const hooks={useRef:current=>({current}),useState:x=>[x,v=>{if(typeof x==='boolean')ocupacoes.push(v);}],useEffect:f=>f()};
  const {DeslizarConfirmacao}=load('src/components/mapa/DeslizarConfirmacao.tsx',{
   'react':hooks,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':rn,'@expo/vector-icons':{Ionicons:'Icon'},
   '../../styles/theme':load('src/styles/theme.ts'),'../../hooks/useThemeRevision':{useThemeRevision(){}},
@@ -31,8 +31,22 @@ test('componente executa apenas a liberação válida e exige confirmação adic
  const liberar=(dx,dy=0)=>{gesto.onPanResponderGrant();gesto.onPanResponderMove(null,estado(dx,dy));gesto.onPanResponderRelease(null,estado(dx,dy));};
  liberar(0);liberar(120);assert.equal(calls,0);
  gesto.onPanResponderGrant();gesto.onPanResponderMove(null,estado(190));gesto.onPanResponderTerminate();gesto.onPanResponderRelease(null,estado(190));assert.equal(calls,0);
- liberar(180);liberar(180);assert.equal(calls,1);retorno();await Promise.resolve();await Promise.resolve();
  acao=walk(tree).find(n=>n.props?.onAccessibilityAction).props.onAccessibilityAction;
- acao({nativeEvent:{actionName:'activate'}});assert.equal(calls,1);assert.ok(dialogo);
- dialogo[1].onPress();assert.equal(calls,2);retorno();
+ const ativar=()=>acao({nativeEvent:{actionName:'activate'}});
+ liberar(180);liberar(180);assert.equal(calls,1);
+ ativar();assert.equal(dialogo,undefined,'não abre diálogo enquanto a operação está pendente');
+ assert.equal(ocupacoes.at(-1),true);
+ retorno();
+ // A Promise do callback pertence ao host; o componente transpilado usa outro
+ // contexto vm. Duas microtarefas do host não garantem o finally do componente.
+ await new Promise(setImmediate);
+ assert.equal(ocupacoes.at(-1),false,'finally liberou o estado ocupado');
+ assert.equal(gesto.onStartShouldSetPanResponder(),true,'finally liberou a trava');
+ ativar();assert.equal(calls,1);assert.ok(dialogo);
+ const antigo=dialogo[1].onPress;
+ estadoApp('background');antigo();assert.equal(calls,1,'diálogo obsoleto não confirma');
+ estadoApp('active');ativar();
+ const concluir=dialogo[1].onPress;
+ concluir();concluir();assert.equal(calls,2);retorno();await new Promise(setImmediate);
+ assert.equal(ocupacoes.at(-1),false);assert.equal(gesto.onStartShouldSetPanResponder(),true);
 });
