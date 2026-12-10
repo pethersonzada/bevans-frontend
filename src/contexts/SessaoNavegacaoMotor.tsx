@@ -57,6 +57,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { layoutNavegacao } from '../styles/layoutNavegacao';
 
 import { ControlesViagem } from '../components/mapa/ControlesViagem';
+import { DeslizarConfirmacao } from '../components/mapa/DeslizarConfirmacao';
 import { PainelManobra } from '../components/mapa/PainelManobra';
 import { AlteracoesViagemMotorista } from '../components/motorista/AlteracoesViagemMotorista';
 
@@ -2328,16 +2329,20 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         if (privada && passageiroUnico && registroRodape &&
             (registroRodape.estado === 'AGUARDANDO' || (!idaPrivada && registroRodape.estado === 'EMBARCADO'))) {
             return {
-                label: confirmandoParada ? 'Confirmando…' : idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
+                label: idaPrivada ? 'Confirmar embarque' : 'Confirmar desembarque',
+                deslize: idaPrivada ? 'Deslize para confirmar embarque' : 'Deslize para confirmar desembarque',
+                processando: confirmandoParada,
                 disabled: !online || confirmandoParada || finalizando,
-                onPress: () => void confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
+                onPress: () => confirmarPessoaNoMapa(proximoPonto.chave, passageiroUnico.id),
             };
         }
         if (podeConcluir && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO')) {
             return {
-                label: confirmandoParada ? 'Conferindo…' : 'Concluir parada',
+                label: 'Concluir parada',
+                deslize: 'Deslize para concluir parada',
+                processando: confirmandoParada,
                 disabled: !online || confirmandoParada || finalizando,
-                onPress: () => void registrarParadaVisitada(proximoPonto.chave),
+                onPress: () => registrarParadaVisitada(proximoPonto.chave),
             };
         }
         return { label: 'Ver detalhes da parada', onPress: () => setPainelAberto(true) };
@@ -2359,6 +2364,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 online={online}
                 direcaoAtual={direcaoAtual}
                 manobraAtual={manobraAtual}
+                distanciaManobra={manobraAtual && quadroVisual?.progresso?.medidas === medidasRotaRef.current && quadroVisual?.progresso ? Math.max(0,quadroVisual.progresso.medidas.acumuladas[manobraAtual.indiceRota]-quadroVisual.progresso.metros) : null}
                 mensagemSemManobra={estadoGps === 'alinhado' || orientacaoEstimada ? 'Siga até a próxima parada' :
                     recuperacaoPersistente ? 'Orientação indisponível. Recuperação automática' :
                     coordenadasRota.length ? 'Conferindo a posição na rota' : 'Aguardando trajeto viário'}
@@ -2401,12 +2407,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 {orcamentoEsgotado && <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                     Limite de consultas desta viagem atingido. Continue com os pontos oficiais e a orientação local disponível.
                 </Text>}
-                {(recalculandoRota || trajetoIncompativel || avisoGps || loading || erroNavegacao || erroRede || avisoGpsSegundoPlano) && (
+                {(recalculandoRota || trajetoIncompativel || (avisoGps && (avisoGps !== 'Conferindo a posição na rota.' || !!manobraAtual)) || loading || erroNavegacao || erroRede || avisoGpsSegundoPlano) && (
                     <View style={styles.avisoInline}>
                         {loading && <ActivityIndicator size="small" color={theme.colors.map.route} />}
                         <Text style={styles.paradaAviso} accessibilityLiveRegion="polite">
                             {loading ? 'Carregando o roteiro oficial. ' : recalculandoRota ? 'Atualizando trajeto. ' : trajetoIncompativel && !orcamentoEsgotado ? 'Trajeto incompatível. Aguardando condições para atualizar. ' : null}
-                            {avisoGps}
+                            {avisoGps === 'Conferindo a posição na rota.' && !manobraAtual ? null : avisoGps}
                             {(erroNavegacao || erroRede) && ` ${erroNavegacao || erroRede}`}
                             {avisoGpsSegundoPlano && ` ${avisoGpsSegundoPlano}`}
                         </Text>
@@ -2510,12 +2516,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                             <Text style={[styles.paradaSecundario, resolvido && { color: theme.colors.map.success }]}>{rotuloRegistro(registro)}</Text>
                                         </View>}
                                         {privada && <View style={styles.paradaAcoes}>
-                                            {acaoDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${acao}: ${p.nome}`}
-                                                disabled={!online || confirmandoParada} activeOpacity={0.85}
-                                                style={[styles.paradaPrimario, { flex: 1 }, (!online || confirmandoParada) && styles.paradaDesabilitado]}
-                                                onPress={() => void confirmarPessoaNoMapa(proximoPonto.chave, p.id)}>
-                                                <Text style={styles.paradaPrimarioTexto}>{confirmandoParada ? 'Confirmando…' : acao}</Text>
-                                            </TouchableOpacity>}
+                                            {acaoDisponivel && <DeslizarConfirmacao label={idaPrivada?'Deslize para confirmar embarque':'Deslize para confirmar desembarque'}
+                                                accessibilityLabel={`${acao}: ${p.nome}`} disabled={!online || confirmandoParada}
+                                                processando={confirmandoParada}
+                                                onConfirm={()=>confirmarPessoaNoMapa(proximoPonto.chave,p.id)}/>} 
                                             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Configurações: ${p.nome}`}
                                                 disabled={confirmandoParada} style={styles.paradaIconeBotao} onPress={abrirConfiguracoesPassageiros}>
                                                 <Ionicons name="settings-outline" size={20} color={theme.colors.map.text} />
@@ -2541,13 +2545,9 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                                                 <Text style={styles.paradaSecundarioTexto}>{privada ? 'Configurações' : 'Embarques'}</Text>
                                             </TouchableOpacity>}
                                         {!destinoIda && (paradaPrivadaResolvida || !privada || !proximoPonto.passageiros.length || proximoPonto.tipo === 'DESTINO') &&
-                                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Concluir parada"
-                                                accessibilityState={{ disabled: !podeConcluir || confirmandoParada, busy: confirmandoParada }}
-                                                disabled={!podeConcluir || confirmandoParada}
-                                                style={[styles.paradaPrimario, { flex: 1 }, (!podeConcluir || confirmandoParada) && styles.paradaDesabilitado]}
-                                                onPress={() => void registrarParadaVisitada(proximoPonto.chave)}>
-                                                <Text style={styles.paradaPrimarioTexto}>{confirmandoParada ? 'Conferindo…' : 'Concluir'}</Text>
-                                            </TouchableOpacity>}
+                                            <DeslizarConfirmacao label="Deslize para concluir parada" accessibilityLabel="Concluir parada"
+                                                disabled={!podeConcluir || confirmandoParada} processando={confirmandoParada}
+                                                onConfirm={()=>registrarParadaVisitada(proximoPonto.chave)}/>} 
                                     </View>
                                 )}
                             </>}

@@ -5,11 +5,14 @@ import { acaoAlternarCamera, type ModoCamera } from '../../services/cameraNavega
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DeslizarConfirmacao } from './DeslizarConfirmacao';
 
 type AcaoPrincipal = {
     label: string;
-    onPress: () => void;
+    onPress: () => void | Promise<void>;
     disabled?: boolean;
+    deslize?: string;
+    processando?: boolean;
 };
 
 type ControlesViagemProps = {
@@ -151,7 +154,9 @@ export function ControlesViagem({
                     </TouchableOpacity>
                 ) : (
                     <View style={styles.acoesRodape}>
-                        {acaoParada && <TouchableOpacity accessibilityRole="button" accessibilityLabel={acaoParada.label}
+                        {acaoParada?.deslize ? <DeslizarConfirmacao label={acaoParada.deslize} accessibilityLabel={acaoParada.label}
+                            disabled={!!acaoParada.disabled || encerrando} processando={acaoParada.processando}
+                            onConfirm={acaoParada.onPress}/> : acaoParada && <TouchableOpacity accessibilityRole="button" accessibilityLabel={acaoParada.label}
                             accessibilityState={{ disabled: !!acaoParada.disabled || encerrando }}
                             disabled={!!acaoParada.disabled || encerrando} onPress={acaoParada.onPress}
                             activeOpacity={0.8} style={[styles.primario, styles.acaoFlex, (acaoParada.disabled || encerrando) && styles.desabilitado]}>
