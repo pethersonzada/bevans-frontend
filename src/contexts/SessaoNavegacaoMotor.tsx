@@ -629,7 +629,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         medirNavegacao('geometria-candidata', 0);
         setTrajetoIncompativel(false);
         const mesmaParada = paradasRef.current[0]?.chave === paradas[0]?.chave;
-        cancelarAnimacaoVisual();
+        // Mantém a extrapolação física durante a troca de geometria; o progresso antigo perde validade pela identidade da rota.
         setCoordenadasRota(coordenadas);
         coordenadasRotaRef.current = coordenadas;
         medidasRotaRef.current = medirRota(coordenadas);
