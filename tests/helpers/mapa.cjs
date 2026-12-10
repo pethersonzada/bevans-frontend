@@ -124,10 +124,13 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         'react-native-safe-area-context': { useSafeAreaInsets: () => margens },
         '../../styles/theme': load('src/styles/theme.ts'),
         '../../services/cameraNavegacao': load('src/services/cameraNavegacao.ts'),
+        './DeslizarConfirmacao': {DeslizarConfirmacao:'Swipe'},
     });
     const expandControls = (tree) => {
         if (!tree || typeof tree !== 'object') return tree;
-        if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: controls.ControlesViagem(tree.props) } };
+        // Os testes operacionais exercitam a ação após um gesto completo; os gestos são testados separadamente.
+        if (tree.type === 'Swipe') return {...tree,props:{...tree.props,onPress:tree.props.onConfirm}};
+        if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: expandControls(controls.ControlesViagem(tree.props)) } };
         const children = tree.props?.children;
         if (children === undefined) return tree;
         const expand = value => Array.isArray(value) ? value.map(expand) : expandControls(value);
@@ -214,6 +217,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../styles/layoutNavegacao': load('src/styles/layoutNavegacao.ts'),
         '../components/mapa/CabecalhoMapa': { CabecalhoMapa: 'Header' },
         '../components/mapa/ControlesViagem': { ControlesViagem: 'Controls' },
+        '../components/mapa/DeslizarConfirmacao': { DeslizarConfirmacao: 'Swipe' },
         '../components/mapa/PainelManobra': { PainelManobra: 'Maneuver' },
         '../components/motorista/AlteracoesViagemMotorista': { AlteracoesViagemMotorista: 'PedidosAlteracao' },
     }, { process: { env: { EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'mapbox-teste' } }, fetch: request,

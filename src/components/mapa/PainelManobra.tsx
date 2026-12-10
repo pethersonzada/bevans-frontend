@@ -11,6 +11,7 @@ type Manobra = { instrucao: string; tipo: string };
 type PainelManobraProps = {
     manobraAtual: Manobra | null;
     mensagemSemManobra?: string;
+    distanciaManobra?: number | null;
     velocidadeAtual?: number;
     onBack?: () => void;
     online?: boolean;
@@ -31,7 +32,7 @@ function iconePorManobra(tipo: string): keyof typeof Ionicons.glyphMap {
 }
 
 export function PainelManobra({
-    manobraAtual, mensagemSemManobra = 'Calculando rota…', onBack, online = true, direcaoAtual, children, layoutPainel, paisagem, onMedirPainel,
+    manobraAtual, distanciaManobra, mensagemSemManobra = 'Calculando rota…', onBack, online = true, direcaoAtual, children, layoutPainel, paisagem, onMedirPainel,
 }: PainelManobraProps) {
     useThemeRevision();
     const sentido = direcaoAtual?.toLowerCase() === 'volta' ? 'Viagem de volta' : 'Viagem de ida';
@@ -42,9 +43,11 @@ export function PainelManobra({
                 <Ionicons name={manobraAtual ? iconePorManobra(manobraAtual.tipo) : 'navigate-outline'}
                     size={30} color={theme.colors.map.text} />
             </View>
-            <Text style={styles.instrucao} numberOfLines={4}>
-                {manobraAtual?.instrucao || mensagemSemManobra}
-            </Text>
+            <View style={{flex:1}}>
+                {manobraAtual && typeof distanciaManobra==='number' && Number.isFinite(distanciaManobra) &&
+                    <Text style={styles.distancia}>{distanciaManobra>=1000?(distanciaManobra/1000).toFixed(1).replace('.',',')+' km':Math.round(distanciaManobra)+' m'}</Text>}
+                <Text style={styles.instrucao} numberOfLines={2}>{manobraAtual?.instrucao || mensagemSemManobra}</Text>
+            </View>
         </View>
         {children ? <View style={styles.detalhes}>{children}</View> : null}
     </>;
@@ -86,6 +89,7 @@ const styles = themedStyles(() => StyleSheet.create({
     offline: { color: theme.colors.map.dangerText, fontSize: 12, fontWeight: '600' },
     manobra: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3, minHeight: 48 },
     icone: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    distancia: {color:theme.colors.map.text,fontSize:22,fontWeight:'700',fontVariant:['tabular-nums']},
     instrucao: { color: theme.colors.map.text, fontSize: 18, lineHeight: 23, fontWeight: '600', flex: 1 },
     detalhes: { marginTop: 2, paddingTop: 3, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.map.border },
 }));
