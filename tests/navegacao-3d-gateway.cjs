@@ -47,7 +47,8 @@ test('modo local mantém paradas, halo, atribuição e histórico independente d
  const tela=nodes(h.render()),mapa=tela.find(x=>x.type==='Map');
  assert.equal(mapa.props.logoEnabled,true);assert.equal(mapa.props.attributionEnabled,true);
  assert.ok(tela.some(x=>x.props.id==='proximaParadaHalo'));
- assert.ok(tela.find(x=>x.props.id==='historicoFisicoSource').props.shape.features.length);
+ const historico=tela.find(x=>x.props.id==='historicoFisicoSource').props.shape.features;
+ assert.ok(historico.length);assert.ok(historico.every(f=>f.geometry.type==='Point'&&f.properties.tipo==='incerto'));
  assert.ok(tela.find(x=>x.type==='Controls'));assert.equal(h.direcoes.length,1);h.unmount();
 });
 

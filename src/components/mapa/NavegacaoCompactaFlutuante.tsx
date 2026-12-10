@@ -33,9 +33,9 @@ export function NavegacaoCompactaFlutuante({uid}:{uid:string}) {
         ...(m?[{type:'Feature' as const,properties:{tipo:'veiculo',conectado:m.conectado},geometry:{type:'Point' as const,coordinates:m.posicao}}]:[]),
     ]};
     const expandido=pip||!recolhida;
-    return <View style={[pip?StyleSheet.absoluteFillObject:{position:'absolute',...(esquerda?{left:12}:{right:12}),bottom:Math.max(100,insets.bottom+88),width:240,borderRadius:14},
+    return <View style={[pip?StyleSheet.absoluteFill:{position:'absolute',...(esquerda?{left:12}:{right:12}),bottom:Math.max(100,insets.bottom+88),width:240,borderRadius:14},
         {backgroundColor:theme.colors.map.surface,elevation:20,zIndex:1000,overflow:'hidden'}]}>
-        {expandido&&<View pointerEvents="none" style={pip?StyleSheet.absoluteFillObject:{height:148}}>
+        {expandido&&<View pointerEvents="none" style={pip?StyleSheet.absoluteFill:{height:148}}>
             <MapboxGL.MapView style={{flex:1}} styleURL="mapbox://styles/mapbox/streets-v12" surfaceView={false}
                 scaleBarEnabled={false} compassEnabled={false} logoEnabled attributionEnabled
                 scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
