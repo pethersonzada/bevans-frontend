@@ -251,12 +251,12 @@ export function criarMovimentoVisual() {
             // Integra o avanço na distância ao longo da via, inclusive em curvas.
             // O limite de correção continua sendo o mesmo da mola planar.
             const erroNaRota = atual.metros - de.metros;
-            const ajuste = -Math.sign(erroNaRota) * Math.min(Math.abs(erroNaRota), tamanho * fator);
+            const ajuste = -Math.sign(erroNaRota) * Math.min(Math.abs(erroNaRota), tamanho * fator, 12*dt);
             quadro = quadroNaRota(medidas, Math.min(Math.max(ate.metros, previsao.limiteRota),
                 atual.metros + (ate.metros - de.metros) + ajuste), alvo.heading);
         } else {
             quadro = quadroVisualCoerente({ posicao, heading: alvo.heading,
-                progresso: progressoVisivel(posicao, alvo) }, medidas);
+                progresso: progressoVisivel(posicao, alvo) }, medidas,0.12);
         }
         return { quadro, ativo };
     }
@@ -339,11 +339,11 @@ export function criarHistereseVisual(){
     };
 }
 export type FixHistorico={ponto:LatLng;instante:number;precisao:number;velocidade:number|null};
-export type HistoricoFisico={trechos:[number,number][][];ultimo:FixHistorico|null;ancoraViaria?:ProgressoVisual};
+export type HistoricoFisico={trechos:[number,number][][];ultimo:FixHistorico|null;ancoraViaria?:ProgressoVisual;incertos?:[number,number][]};
 // Limite global do traçado de apresentação; não limita telemetria operacional.
 export const MAX_PONTOS_HISTORICO = 8000;
-function limitarHistorico(trechos: HistoricoFisico['trechos']) {
-    let excedente = trechos.reduce((n, t) => n + t.length, 0) - MAX_PONTOS_HISTORICO;
+function limitarHistorico(trechos: HistoricoFisico['trechos'], reserva=0) {
+    let excedente = trechos.reduce((n, t) => n + t.length, 0) - (MAX_PONTOS_HISTORICO-reserva);
     if (excedente <= 0) return trechos;
     let inicio = 0;
     while (inicio < trechos.length && excedente >= trechos[inicio].length) {
@@ -371,8 +371,16 @@ export function adicionarHistorico(h:HistoricoFisico,fix:FixHistorico):Historico
 /** Somente amostras físicas confirmadas na geometria, nunca quadros extrapolados. */
 export function adicionarHistoricoViario(h: HistoricoFisico, fix: FixHistorico, progresso: ProgressoVisual | null): HistoricoFisico {
     const interromper = () => h.ultimo || h.ancoraViaria ? { ...h, ultimo: null, ancoraViaria: undefined } : h;
-    if (!progresso || !Number.isFinite(fix.precisao) || fix.precisao <= 0 || fix.precisao > 20 ||
-        !Number.isFinite(fix.instante) || !Number.isFinite(progresso.metros)) return interromper();
+    if (!Number.isFinite(fix.precisao) || fix.precisao <= 0 || fix.precisao > 35 ||
+        !Number.isFinite(fix.instante)) return interromper();
+    if (!progresso || fix.precisao>20 || !Number.isFinite(progresso.metros)) {
+        // Fixes reais sem encaixe são pontos isolados, jamais linhas entre ruas.
+        const incertos=h.incertos??[];
+        const anterior=incertos.at(-1);
+        if(anterior&&distanciaMetros(fix.ponto,{longitude:anterior[0],latitude:anterior[1]})<8)return interromper();
+        const pontos:[number,number][]=[...incertos.slice(-255),[fix.ponto.longitude,fix.ponto.latitude]];
+        return {...interromper(),incertos:pontos,trechos:limitarHistorico(h.trechos,pontos.length)};
+    }
     const anterior = h.ultimo, ancora = h.ancoraViaria;
     if (anterior && fix.instante <= anterior.instante) return h;
     const dt = anterior ? (fix.instante - anterior.instante) / 1000 : Infinity;
@@ -381,13 +389,13 @@ export function adicionarHistoricoViario(h: HistoricoFisico, fix: FixHistorico, 
     const limite = anterior ? Math.min(50 * dt + 20, fisico + anterior.precisao + fix.precisao + 5) : 0;
     const ponto = quadroNaRota(progresso.medidas, progresso.metros, null).posicao;
     const c: [number, number] = [ponto.longitude, ponto.latitude];
-    const iniciar = () => ({ trechos: limitarHistorico([...h.trechos.slice(-63), [c]]), ultimo: fix, ancoraViaria: progresso });
+    const iniciar = () => ({ ...h,trechos: limitarHistorico([...h.trechos.slice(-63), [c]],h.incertos?.length??0), ultimo: fix, ancoraViaria: progresso });
     if (!anterior || !ancora || ancora.medidas !== progresso.medidas || dt > 5 ||
         delta < -3 || delta > limite || !h.trechos.length) return iniciar();
     if (delta < 3 || (fix.velocidade ?? 0) < 0.5) return h;
     const trecho = coordenadasPercorridas(progresso.medidas, ancora.metros, progresso.metros);
     if (trecho.length < 2 || trecho.length > 1999) return iniciar();
     const ultimo = h.trechos[h.trechos.length - 1];
-    return { trechos: limitarHistorico([...h.trechos.slice(0, -1), [...ultimo, ...trecho.slice(1)].slice(-2000)]),
+    return { ...h,trechos: limitarHistorico([...h.trechos.slice(0, -1), [...ultimo, ...trecho.slice(1)].slice(-2000)],h.incertos?.length??0),
         ultimo: fix, ancoraViaria: progresso };
 }

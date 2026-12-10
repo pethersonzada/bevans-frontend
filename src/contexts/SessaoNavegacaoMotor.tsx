@@ -571,7 +571,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     }
 
     function publicarQuadro(proximo: QuadroNavegacao, forcarCamera = false) {
-        const quadro = quadroVisualCoerente({ ...proximo, heading: rumoVisual.avancar(Date.now()) }, medidasRotaRef.current);
+        const quadro = quadroVisualCoerente({ ...proximo, heading: rumoVisual.avancar(Date.now()) }, medidasRotaRef.current,0.12);
         const anterior = quadroVisualRef.current;
         quadroVisualRef.current = quadro;
         if (quadro.progresso) progressoLinhaRef.current = quadro.progresso;
@@ -2589,8 +2589,12 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 />
 
                 <MapboxGL.Images images={IMAGENS_NAVEGACAO} />
-                <MapboxGL.ShapeSource id="historicoFisicoSource" shape={{type:'FeatureCollection',features:historico.trechos.flatMap(t=>linhaNavegacao(t,'percorrido').features)}}>
-                    <MapboxGL.LineLayer id="historicoFisicoLine" style={{lineColor:'#9CA3AF',lineWidth:4,lineOpacity:0.65,lineCap:'round',lineJoin:'round'}} />
+                <MapboxGL.ShapeSource id="historicoFisicoSource" shape={{type:'FeatureCollection',features:[
+                    ...historico.trechos.flatMap(t=>linhaNavegacao(t,'percorrido').features),
+                    ...(historico.incertos??[]).map(coordinates=>({type:'Feature' as const,properties:{tipo:'incerto'},geometry:{type:'Point' as const,coordinates}})),
+                ]}}>
+                     <MapboxGL.LineLayer id="historicoFisicoLine" filter={['==',['get','tipo'],'percorrido']} style={{lineColor:'#9CA3AF',lineWidth:4,lineOpacity:0.65,lineCap:'round',lineJoin:'round'}} />
+                     <MapboxGL.CircleLayer id="historicoIncertos" filter={['==',['get','tipo'],'incerto']} style={{circleColor:'#9CA3AF',circleRadius:2,circleOpacity:0.4}}/>
                 </MapboxGL.ShapeSource>
                 <MapboxGL.ShapeSource id="rotaFuturaSource" shape={rotaFuturaGeoJSON}>
                     <MapboxGL.LineLayer id="rotaFuturaLine" style={{
@@ -2669,7 +2673,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                         }} />
                     <MapboxGL.LineLayer id="rotaAtualLine" belowLayerID="pontosOperacionaisCirculo"
                         filter={FILTRO_ROTA_ATUAL as any} style={{
-                            lineColor: linhaConectada && !trajetoIncompativel ? theme.colors.map.route : theme.colors.map.futureRoute, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round', lineOpacity: trajetoIncompativel || !linhaConectada ? 0.4 : 1,
+                            lineColor: linhaConectada && !trajetoIncompativel ? theme.colors.map.route : theme.colors.map.futureRoute, lineEmissiveStrength: 1, lineWidth: 6, lineCap: 'round', lineJoin: 'round', lineOpacity: trajetoIncompativel ? 0.32 : !linhaConectada ? 0.4 : 1,
                         }} />
                     <MapboxGL.CircleLayer id="vanSemRumo" filter={FILTRO_VAN_SEM_RUMO as any}
                         style={{ circleRadius: 7, circleColor: ['case', ['get', 'incerta'], theme.colors.map.textLight, theme.colors.map.route],
