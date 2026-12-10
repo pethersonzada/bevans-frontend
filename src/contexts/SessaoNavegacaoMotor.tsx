@@ -941,7 +941,9 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
             const embarque = execucao.sentido === 'IDA';
             if (registro && (registro.estado === 'AGUARDANDO' || (!embarque && registro.estado === 'EMBARCADO'))) {
                 await alterarEstadoOperacional('VIAGEM', String(execucao.viagemId), registro, true,
-                    embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal);
+                    embarque ? 'EMBARCADO' : 'DESEMBARCADO',undefined,controller.signal,
+                    conclusoesOficiaisRef.current && ponto.tipo !== 'DESTINO'
+                        ? {revisaoRoteiro:ordemRevisaoRef.current,chaveParada:chave} : undefined);
             }
         } catch (error) {
             if (await verificar404Execucao(error,execucao,controller.signal)) return;
