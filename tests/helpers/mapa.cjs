@@ -129,7 +129,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
     const expandControls = (tree) => {
         if (!tree || typeof tree !== 'object') return tree;
         // Os testes operacionais exercitam a ação após um gesto completo; os gestos são testados separadamente.
-        if (tree.type === 'Swipe') return {...tree,props:{...tree.props,onPress:tree.props.onConfirm}};
+        if (tree.type === 'Swipe') return {...tree,props:{...tree.props,onPress:tree.props.onConfirm,accessibilityState:{busy:!!tree.props.processando,disabled:!!tree.props.disabled}}};
         if (tree.type === 'Controls') return { ...tree, props: { ...tree.props, children: expandControls(controls.ControlesViagem(tree.props)) } };
         const children = tree.props?.children;
         if (children === undefined) return tree;

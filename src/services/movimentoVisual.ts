@@ -1,5 +1,5 @@
 import {
-    distanciaMetros, interpolarHeading, metrosProjetados, projetarNoSegmento, quadroNaRota, quadroVisualCoerente, coordenadasPercorridas,
+    distanciaMetros, interpolarHeading, metrosProjetados, projetarNoSegmento, quadroNaRota, coordenadasPercorridas,
     type LatLng, type MedidasRota, type Projecao, type QuadroNavegacao, type ProgressoVisual,
 } from './geometriaNavegacao';
 export const INTERVALO_QUADRO_MS = 1000/30;
@@ -245,19 +245,7 @@ export function criarMovimentoVisual() {
             leste: passoBase.leste + correcao.leste * fator,
             norte: passoBase.norte + correcao.norte * fator,
         });
-        const atual = quadro.progresso;
-        const de = anterior.progresso, ate = alvo.progresso;
-        if (medidas && atual?.medidas === medidas && de?.medidas === medidas && ate?.medidas === medidas) {
-            // Integra o avanço na distância ao longo da via, inclusive em curvas.
-            // O limite de correção continua sendo o mesmo da mola planar.
-            const erroNaRota = atual.metros - de.metros;
-            const ajuste = -Math.sign(erroNaRota) * Math.min(Math.abs(erroNaRota), tamanho * fator, 12*dt);
-            quadro = quadroNaRota(medidas, Math.min(Math.max(ate.metros, previsao.limiteRota),
-                atual.metros + (ate.metros - de.metros) + ajuste), alvo.heading);
-        } else {
-            quadro = quadroVisualCoerente({ posicao, heading: alvo.heading,
-                progresso: progressoVisivel(posicao, alvo) }, medidas,0.12);
-        }
+        quadro = { posicao, heading: alvo.heading, progresso: progressoVisivel(posicao, alvo) };
         return { quadro, ativo };
     }
 
