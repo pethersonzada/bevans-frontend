@@ -11,19 +11,19 @@ export function DeslizarConfirmacao(props:Props){
     useThemeRevision();
     const Alert=useAppAlert();
     const atual=useRef(props);atual.current=props;
-    const trilho=useRef(0),cancelado=useRef(false),iniciado=useRef(false),dialogo=useRef(false);
+    const trilho=useRef(0),cancelado=useRef(false),iniciado=useRef(false),dialogo=useRef<object|null>(null);
     const trava=useRef(criarTravaConfirmacao()).current;
     const x=useRef(new Animated.Value(0)).current;
     const [largura,setLargura]=useState(0),[ocupado,setOcupado]=useState(false);
     const montado=useRef(true);
     useEffect(()=>{
         montado.current=true;
-        const sub=AppState.addEventListener('change',estado=>{if(estado!=='active'){dialogo.current=false;cancelado.current=true;iniciado.current=false;x.setValue(0);}});
-        return()=>{montado.current=false;sub.remove();x.stopAnimation();};
+        const sub=AppState.addEventListener('change',estado=>{if(estado!=='active'){dialogo.current=null;cancelado.current=true;iniciado.current=false;x.setValue(0);}});
+        return()=>{montado.current=false;dialogo.current=null;sub.remove();x.stopAnimation();};
     },[x]);
     const voltar=()=>Animated.spring(x,{toValue:0,useNativeDriver:false,speed:18,bounciness:0}).start();
     async function confirmar(){
-        if(!montado.current||atual.current.disabled||atual.current.processando||!trava.iniciar()){voltar();return;}
+        if(!montado.current||atual.current.disabled||atual.current.processando||!trava.iniciar())return;
         setOcupado(true);
         x.setValue(trilho.current);
         // Feedback de início de processamento; sucesso continua vindo do servidor.
@@ -34,9 +34,9 @@ export function DeslizarConfirmacao(props:Props){
         }
     }
     const pan=useRef(PanResponder.create({
-        onStartShouldSetPanResponder:()=>!atual.current.disabled&&!atual.current.processando&&!trava.ocupada()&&trilho.current>=72,
+        onStartShouldSetPanResponder:()=>montado.current&&!dialogo.current&&!atual.current.disabled&&!atual.current.processando&&!trava.ocupada()&&trilho.current>=72,
         onMoveShouldSetPanResponder:()=>false,
-        onPanResponderGrant:()=>{cancelado.current=false;iniciado.current=true;x.stopAnimation();x.setValue(0);},
+        onPanResponderGrant:()=>{cancelado.current=!!dialogo.current||trava.ocupada()||!montado.current;iniciado.current=!cancelado.current;if(iniciado.current){x.stopAnimation();x.setValue(0);}},
         onPanResponderMove:(_,g)=>{
             if(g.numberActiveTouches!==1||atual.current.disabled||atual.current.processando)cancelado.current=true;
             if(!cancelado.current)x.setValue(Math.min(trilho.current,Math.max(0,g.dx)));
@@ -44,19 +44,21 @@ export function DeslizarConfirmacao(props:Props){
         onPanResponderRelease:(_,g)=>{
             const ok=iniciado.current&&deslizeCompleto(g.dx,g.dy,trilho.current,cancelado.current);
             iniciado.current=false;
-            if(ok)void confirmar();else voltar();
+            if(ok)void confirmar();else if(!trava.ocupada())voltar();
         },
         onPanResponderTerminationRequest:()=>true,
         onPanResponderTerminate:()=>{cancelado.current=true;iniciado.current=false;voltar();},
     })).current;
     const bloqueado=!!props.disabled||!!props.processando||ocupado;
     function alternativa(){
-        if(bloqueado||dialogo.current)return;
-        dialogo.current=true;
-        Alert.alert(props.accessibilityLabel,'Confirme somente se a operação realmente ocorreu.',[
-            {text:'Cancelar',style:'cancel',onPress:()=>{dialogo.current=false;}},
-            {text:'Confirmar operação',onPress:()=>{dialogo.current=false;void confirmar();}},
-        ],{cancelable:true,onDismiss:()=>{dialogo.current=false;}});
+        if(!montado.current||atual.current.disabled||atual.current.processando||trava.ocupada()||dialogo.current)return;
+        const pedido={};
+        dialogo.current=pedido;
+        const encerrar=()=>{if(dialogo.current!==pedido)return false;dialogo.current=null;return true;};
+        Alert.alert(atual.current.accessibilityLabel,'Confirme somente se a operação realmente ocorreu.',[
+            {text:'Cancelar',style:'cancel',onPress:()=>{encerrar();}},
+            {text:'Confirmar operação',onPress:()=>{if(encerrar())return confirmar();}},
+        ],{cancelable:true,onDismiss:()=>{encerrar();}});
     }
     return <View onLayout={e=>{const w=Math.max(0,e.nativeEvent.layout.width-INDICADOR-8);trilho.current=w;setLargura(w);}}
         style={{flex:1,minHeight:56,borderRadius:14,overflow:'hidden',backgroundColor:theme.colors.map.input,opacity:bloqueado&&!ocupado?0.6:1,justifyContent:'center'}}>
