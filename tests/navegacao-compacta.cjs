@@ -59,10 +59,21 @@ test('instruções compactas não confundem acesso à via com conversão',()=>{
  assert.equal(textoManobra('turn_left'),'Vire à esquerda');
  assert.equal(textoManobra('off ramp_right'),'Confira o trajeto no mapa');
 });
-test('PiP descarta croqui ao expirar orientação e ao encerrar',()=>{
+test('PiP expira orientação, não usa Canvas e mantém mapa cartográfico',()=>{
  const fs=require('node:fs');
  const s=fs.readFileSync('modules/bevans-navigation-pip/android/src/main/java/expo/modules/bevanspip/BevansNavigationPipModule.kt','utf8');
- assert.match(s,/croquiView\?\.atualizar\(if\(now<validUntil\)croqui else ""\)/);
- assert.match(s,/if\(now>=allowedUntil\)[\s\S]*?croquiView\?\.atualizar\(""\)/);
- assert.match(s,/require\(a\.length\(\) in 2\.\.32\)/);
+ assert.match(s,/if\(now>=validUntil\) showWarning/);
+ assert.match(s,/if\(now>=allowedUntil\)[\s\S]*?Retorne ao BeVans/);
+ assert.doesNotMatch(s,/Canvas|CroquiView/);
+ const view=fs.readFileSync('src/components/mapa/NavegacaoCompactaFlutuante.tsx','utf8');
+ assert.match(view,/MapboxGL.MapView/);assert.match(view,/MapboxGL.ShapeSource/);
+ assert.match(view,/estado.emMapa\|\|pip/);
+ assert.doesNotMatch(view,/react-native-svg|watchPosition|buscarDirecoes/);
+});
+test('mapa compacto descarta fix vencido e rejeita posição futura',()=>{
+ const {mapaCompactoVigente}=load('src/services/navegacaoCompacta.ts');
+ const m={posicao:[-35,-8],linha:[],rumo:null,validoAte:2000,conectado:false};
+ assert.equal(mapaCompactoVigente(m,1999),m);
+ assert.equal(mapaCompactoVigente(m,2000),null);
+ assert.equal(mapaCompactoVigente(m,-15000),null);
 });
