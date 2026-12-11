@@ -210,6 +210,8 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         '../services/navigationLocation': gpsModule,
         '../services/navegacaoCompacta': compacto,
         '../services/amostrasSegundoPlano': amostrasSegundoPlano,
+        '../services/guiaVoz': load('src/services/guiaVoz.ts'),
+        '../services/vozNativa': {vozNativa:{disponivel:()=>false,assinar:()=>()=>{},ativar:async()=>false,falar:async()=>false,parar:async()=>true,desativar:async()=>true}},
         '../services/pipNativo': {pipNativo:{disponivel:async()=>false,ativo:()=>false,assinar:fn=>{modoPip=fn;return ()=>{modoPip=undefined;}},configurar:async(...args)=>{configuracoesPip.push(args);return true;},entrar:async()=>false}},
         '../services/viagens': { ...viagens, encerrarViagemConferida: async () => {} },
         '../services/direcoesNavegacao': load('src/services/direcoesNavegacao.ts', {
