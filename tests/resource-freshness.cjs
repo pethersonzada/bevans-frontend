@@ -27,7 +27,7 @@ test('timestamp pertence somente ao último sucesso, inclusive em erro e recarga
  assert.equal(h.render().isRetained,true);
  await h.run(new AbortController().signal);
  assert.equal(h.render().lastUpdatedAt,1000);assert.equal(h.render().data.uid,'25');assert.equal(h.render().error,'Sem conexão');
- h.load(async()=>({uid:'25',ok:true}));await h.run(new AbortController().signal);
+ h.load(async()=>({uid:'25',ok:true}));h.render();await h.run(new AbortController().signal);
  assert.equal(h.render().lastUpdatedAt,2000);assert.equal(h.render().isRetained,false);
  h.account('26',2);assert.equal(h.render().data,null);assert.equal(h.render().lastUpdatedAt,null);
  h.account('25',3);assert.equal(h.render().data,null);assert.equal(h.render().lastUpdatedAt,null);
@@ -35,7 +35,7 @@ test('timestamp pertence somente ao último sucesso, inclusive em erro e recarga
 test('cancelamento de atualização não confirma dados nem apaga a requisição seguinte',async()=>{
  const h=harness();h.render();await h.run(new AbortController().signal);
  let resolveOld,resolveNew;
- h.load(()=>new Promise(r=>{resolveOld=r;}));
+ h.load(()=>new Promise(r=>{resolveOld=r;}));h.render();
  const old=new AbortController();const oldTask=h.run(old.signal);assert.equal(h.render().isFetching,true);
  old.abort();assert.equal(h.render().isFetching,false);assert.equal(h.render().lastUpdatedAt,1000);
  h.rev();h.now(3000);h.load(()=>new Promise(r=>{resolveNew=r;}));h.render();
