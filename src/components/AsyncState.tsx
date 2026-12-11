@@ -58,7 +58,33 @@ export function AsyncState({ status = 'error', loading = false, title, message, 
     );
 }
 
+/** Estado não bloqueante para listas já carregadas. O horário é da consulta local,
+ * não o horário do evento nem do último fix do servidor. */
+export function ResourceFreshness({ lastUpdatedAt, retained = false, fetching = false, offline = false, error }: {
+    lastUpdatedAt: number | null;
+    retained?: boolean;
+    fetching?: boolean;
+    offline?: boolean;
+    error?: string;
+}) {
+    useThemeRevision();
+    const warning = offline ? 'Sem conexão. Exibindo dados da última consulta.'
+        : error ? `Não foi possível atualizar. ${error}`
+        : retained ? 'Dados retidos até a próxima consulta.' : null;
+    const time = lastUpdatedAt === null ? null : new Date(lastUpdatedAt).toLocaleString('pt-BR', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+    if (!warning && !time && !fetching) return null;
+    return <View style={styles.freshness}>
+        {!!warning && <Text style={styles.freshnessText} accessibilityLiveRegion="polite">{warning}</Text>}
+        {fetching && !warning && <Text style={styles.freshnessText}>Atualizando...</Text>}
+        {!!time && <Text style={styles.freshnessText}>Última consulta: {time}</Text>}
+    </View>;
+}
+
 const styles = themedStyles(() => StyleSheet.create({
+    freshness: { gap: 2, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm },
+    freshnessText: { color: theme.colors.textLight, fontSize: theme.typography.size.regular },
     container: { padding: theme.spacing.lg, alignItems: 'center', gap: theme.spacing.sm, width: '100%' },
     title: { color: theme.colors.text, fontSize: theme.typography.size.regular, fontWeight: '700', textAlign: 'center' },
     message: { color: theme.colors.text, textAlign: 'center' },

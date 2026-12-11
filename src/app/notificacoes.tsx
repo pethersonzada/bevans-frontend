@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AsyncState } from '../components/AsyncState';
+import { AsyncState, ResourceFreshness } from '../components/AsyncState';
 import { PedidosNaCentral } from '../components/PedidosNaCentral';
 import {
     IconButton,
@@ -144,21 +144,25 @@ export function Central({
             }
         },
         30000,
-        `notificacoes:${page}`
+        `notificacoes:${page}`,
+        { trackFetching: true }
     );
 
     useEffect(() => {
-        if (offline || avisos.error || avisos.data?.pagina !== page) return;
+        if (offline || avisos.error || avisos.isRetained || avisos.isFetching || avisos.data?.pagina !== page) return;
         const disponivel = paginaDisponivelNotificacoes(page, avisos.data.totalPaginas);
         if (disponivel !== page) setPage(disponivel);
-    }, [avisos.data, avisos.error, offline, page]);
+    }, [avisos.data, avisos.error, avisos.isRetained, avisos.isFetching, offline, page]);
 
     const naoLidas = useRemoteResource(
         `central:nao-lidas:${revision}`,
         contarNaoLidas,
         30000,
-        'central:nao-lidas'
+        'central:nao-lidas',
+        { trackFetching: true }
     );
+    const contagemAtual = !offline && !naoLidas.error && !naoLidas.isRetained && !naoLidas.isFetching;
+    const historicoAtual = !offline && !avisos.error && !avisos.isRetained && !avisos.isFetching;
 
     const destino = useRemoteResource(
         notificacaoId ? `push:${notificacaoId}` : false,
@@ -289,7 +293,7 @@ export function Central({
                                     : 'Solicitações'}
                             </Text>
 
-                            {a === 'avisos' && !!naoLidas.data && (
+                            {a === 'avisos' && contagemAtual && !!naoLidas.data && (
                                 <View style={styles.badge}>
                                     <Text style={styles.badgeText}>
                                         {naoLidas.data > 99
@@ -341,7 +345,7 @@ export function Central({
                         <View style={styles.toolbarTop}>
                             <View style={styles.toolbarCopy}>
                                 <Text style={styles.toolbarTitle}>
-                                    {naoLidas.data === 0
+                                    {contagemAtual && naoLidas.data === 0
                                         ? 'Tudo em dia'
                                         : 'Seus avisos'}
                                 </Text>
@@ -351,7 +355,9 @@ export function Central({
                                         ? 'Contagem indisponível'
                                         : naoLidas.data == null
                                             ? 'Atualizando avisos'
-                                            : naoLidas.data === 0
+                                            : !contagemAtual
+                                                ? `Última contagem: ${naoLidas.data} não lidos`
+                                                : naoLidas.data === 0
                                                 ? 'Nenhum aviso não lido'
                                                 : `${naoLidas.data} aviso${naoLidas.data === 1 ? ' não lido' : 's não lidos'}`}
                                 </Text>
@@ -379,11 +385,11 @@ export function Central({
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel="Marcar todas como lidas"
-                                disabled={offline || busy || !naoLidas.data}
+                                disabled={!contagemAtual || busy || !naoLidas.data}
                                 onPress={marcarTodas}
                                 style={[
                                     styles.toolbarAction,
-                                    (offline || busy || !naoLidas.data) && styles.disabled,
+                                    (!contagemAtual || busy || !naoLidas.data) && styles.disabled,
                                 ]}
                             >
                                 <Ionicons
@@ -401,11 +407,11 @@ export function Central({
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel="Limpar notificações"
-                                disabled={offline || busy || !avisos.data?.total}
+                                disabled={!historicoAtual || busy || !avisos.data?.total}
                                 onPress={confirmarLimpeza}
                                 style={[
                                     styles.toolbarAction,
-                                    (offline || busy || !avisos.data?.total) && styles.disabled,
+                                    (!historicoAtual || busy || !avisos.data?.total) && styles.disabled,
                                 ]}
                             >
                                 <Ionicons
@@ -420,8 +426,9 @@ export function Central({
                         </View>
                     </View>
 
-                    {!!avisos.error && !!avisos.data && (
-                        <Text style={styles.error} accessibilityLiveRegion="polite">{avisos.error}</Text>
+                    {!!avisos.data && (
+                        <ResourceFreshness lastUpdatedAt={avisos.lastUpdatedAt ?? null} retained={avisos.isRetained}
+                            fetching={avisos.isFetching} offline={offline} error={avisos.error} />
                     )}
 
                     {avisos.error && !avisos.data ? (
