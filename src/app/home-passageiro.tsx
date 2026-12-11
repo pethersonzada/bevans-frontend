@@ -686,7 +686,7 @@ export default function HomePassageiro() {
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />}
-                        {!radarExpandido && statusViagem==='INATIVA' && turmaSelecionadaId && <HistoricoTurma key={user.id+':'+turmaSelecionadaId} turmaId={turmaSelecionadaId}/>}
+                        {!radarExpandido && statusViagem==='INATIVA' && turmaSelecionadaId && <HistoricoTurma key={user.id+':'+turmaSelecionadaId} turmaId={turmaSelecionadaId}/> }
                     </>
                 ) : (
                     <View style={styles.emptyStateCard}>
