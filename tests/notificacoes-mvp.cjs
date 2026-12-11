@@ -123,3 +123,12 @@ test('toque em aviso marca leitura sem abrir detalhes nem navegar',async()=>{
  all.find(x=>x.props?.accessibilityLabel==='Atualização da viagem, não lida').props.onPress();
  await new Promise(setImmediate);assert.equal(read,1);assert.equal(navigated,0);assert.equal(reloads,2);
 });
+
+test('histórico encolhido limita a página à última disponível',()=>{
+ const m=service({});
+ assert.equal(m.paginaDisponivelNotificacoes(2,3),2);
+ assert.equal(m.paginaDisponivelNotificacoes(2,1),0);
+ assert.equal(m.paginaDisponivelNotificacoes(2,2),1);
+ assert.equal(m.paginaDisponivelNotificacoes(2,0),0);
+ assert.equal(m.paginaDisponivelNotificacoes(0,0),0);
+});
