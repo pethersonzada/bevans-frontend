@@ -74,7 +74,11 @@ export async function listarNotificacoes(
         Pagina<Notificacao> | PaginaSpring<Notificacao>
     >(`/notificacoes?pagina=${pagina}&tamanho=20`, { signal });
 
-    const resultado = resposta && 'content' in resposta
+    return parsePaginaNotificacoes(resposta,pagina);
+}
+
+function parsePaginaNotificacoes(resposta: Pagina<Notificacao> | PaginaSpring<Notificacao> | null, pagina: number) {
+    const resultado = resposta && typeof resposta === 'object' && 'content' in resposta
         ? paginaValida<Notificacao>({
             itens: resposta.content,
             pagina: resposta.number,
@@ -95,24 +99,30 @@ export async function localizarNotificacaoComPagina(
     id: string,
     signal?: AbortSignal
 ) {
-    recursoId(id);
+    const identificador = recursoId(id);
+    type Localizacao = { aviso: Notificacao; pagina: number };
+    const resposta = await apiRequest<Localizacao | Pagina<Notificacao> | PaginaSpring<Notificacao>>(
+        `/notificacoes?localizarId=${identificador}&pagina=0&tamanho=20`, { signal }
+    );
+    if (resposta && typeof resposta === 'object' && 'aviso' in resposta) {
+        const aviso = parseNotificacao(resposta.aviso);
+        if (aviso.id !== identificador || !Number.isSafeInteger(resposta.pagina) || resposta.pagina < 0) {
+            throw new Error('O servidor retornou uma localização de notificação inválida.');
+        }
+        return { aviso, pagina: resposta.pagina };
+    }
 
+    // Servidores anteriores ignoram o novo parâmetro e respondem com a primeira
+    // página normal. Só essa resposta válida habilita a compatibilidade legada.
+    // Um 404, erro de rede ou falha de autorização nunca dispara uma varredura.
     let pagina = 0;
-
+    let r = parsePaginaNotificacoes(resposta, pagina);
     while (pagina < 100) {
-        const r = await listarNotificacoes(pagina, signal);
-
-        const aviso = r.itens.find(n => String(n.id) === id);
-
-        if (aviso) {
-            return { aviso, pagina };
-        }
-
-        if (pagina + 1 >= r.totalPaginas) {
-            break;
-        }
-
+        const aviso = r.itens.find(n => n.id === identificador);
+        if (aviso) return { aviso, pagina };
+        if (pagina + 1 >= r.totalPaginas || pagina + 1 >= 100) break;
         pagina++;
+        r = await listarNotificacoes(pagina, signal);
     }
 
     throw new Error(
