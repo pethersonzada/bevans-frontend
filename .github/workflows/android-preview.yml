@@ -6,7 +6,7 @@ on:
     paths: ['.github/workflows/android-preview.yml']
   pull_request:
     branches: [main]
-    types: [ready_for_review]
+    types: [opened, ready_for_review, synchronize]
   workflow_run:
     workflows: ['Validação do frontend']
     branches: [main]
@@ -17,6 +17,11 @@ on:
         description: Registrar tempos de navegação no log do Android
         type: boolean
         default: false
+      arquitetura:
+        description: Arquitetura do APK de homologação
+        type: choice
+        options: [universal, arm64]
+        default: universal
 
 permissions:
   contents: read
@@ -29,9 +34,13 @@ jobs:
   build:
     # Valida apenas a branch de integração própria, nunca PR de fork.
     if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.number == 139 &&
+      (github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.event.pull_request.number == 139 &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'melhoria/aderencia-visual-trajeto' &&
+      github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false) ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'melhorias/apk-arm64' &&
       github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -43,6 +52,7 @@ jobs:
     timeout-minutes: 90
     env:
       CI: 'true'
+      BEVANS_APK_ARCH: ${{ github.event_name == 'workflow_dispatch' && inputs.arquitetura || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'melhorias/apk-arm64' && 'arm64') || 'universal' }}
       EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name != 'workflow_dispatch' || inputs.diagnostico_navegacao) && '1' || '0' }}
       EXPO_PUBLIC_NAV_REVISION: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -110,7 +120,16 @@ jobs:
           org.gradle.parallel=false
           org.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
           GRADLE_PROPERTIES
+          case "$BEVANS_APK_ARCH" in
+            universal) abis=armeabi-v7a,arm64-v8a,x86,x86_64 ;;
+            arm64) abis=arm64-v8a ;;
+            *) echo "::error::Arquitetura desconhecida"; exit 1 ;;
+          esac
+          printf '\nreactNativeArchitectures=%s\n' "$abis" >> "$gradle_home/gradle.properties"
+          echo "ABIs solicitadas: $abis"
           echo "GRADLE_USER_HOME=$gradle_home" >> "$GITHUB_ENV"
+      - name: Validar verificador de arquiteturas
+        run: python3 scripts/test-verificar-arquiteturas-apk.py
       - name: Instalar dependências
         run: npm ci
       - name: Gerar APK com EAS local e assinatura remota
@@ -133,6 +152,7 @@ jobs:
         shell: bash
         run: |
           test -s "$RUNNER_TEMP/bevans-preview.apk"
+          python3 scripts/verificar-arquiteturas-apk.py "$RUNNER_TEMP/bevans-preview.apk" "$BEVANS_APK_ARCH"
           (cd "$RUNNER_TEMP" && sha256sum bevans-preview.apk > bevans-preview.apk.sha256 && cat bevans-preview.apk.sha256)
           printf '%s\n' "$EXPO_PUBLIC_NAV_REVISION" > "$RUNNER_TEMP/bevans-preview.revision"
           stat -c 'APK bytes: %s' "$RUNNER_TEMP/bevans-preview.apk"
@@ -144,7 +164,7 @@ jobs:
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: bevans-preview
+          name: ${{ env.BEVANS_APK_ARCH == 'arm64' && 'bevans-preview-arm64' || 'bevans-preview' }}
           path: |
             ${{ runner.temp }}/bevans-preview.apk
             ${{ runner.temp }}/bevans-preview.apk.sha256
