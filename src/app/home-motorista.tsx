@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppModal as Modal } from '../components/AppModal';
 import { AsyncState } from '../components/AsyncState';
+import { HistoricoTurma } from '../components/HistoricoTurma';
 import { HeaderMotorista } from '../components/motorista/HeaderMotorista';
 import { PainelTurmaSelecionada } from '../components/motorista/PainelTurmaSelecionada';
 import { errorMessage, apiAccountUid } from '../config/api';
@@ -1346,6 +1347,8 @@ export default function HomeMotorista() {
                                     Aguarde as confirmações para iniciar.
                                 </Text>
                             )}
+
+                        {!viagemAtiva && <HistoricoTurma key={user.id+':'+turmaSelecionada.id} turmaId={turmaSelecionada.id} motorista/>}
 
                         <PainelTurmaSelecionada
                             turma={turmaSelecionada}
