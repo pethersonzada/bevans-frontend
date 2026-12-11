@@ -3,6 +3,19 @@ import { recursoId } from './catalogo';
 import { fetchMinhaConfirmacao } from './passageiroHome';
 import type { ConfirmacaoPresenca } from '../types/presenca';
 
+/** Uma escrita pode ter sido aplicada, mas a leitura de confirmação falhou. */
+export class PresencaIndeterminadaError extends Error {
+    constructor() {
+        super('Não foi possível conferir sua confirmação. Atualize antes de tentar novamente.');
+        this.name = 'PresencaIndeterminadaError';
+    }
+}
+
+export async function conferirPresencaPassageiro(usuarioId: string, turmaId: number) {
+    recursoId(usuarioId); recursoId(turmaId);
+    return fetchMinhaConfirmacao(usuarioId, turmaId);
+}
+
 export async function salvarPresencaPassageiro(usuarioId: string, turmaId: number, status: string,
     enderecoIda?: number, enderecoVolta?: number): Promise<ConfirmacaoPresenca | null> {
     recursoId(usuarioId); recursoId(turmaId);
@@ -19,8 +32,8 @@ export async function salvarPresencaPassageiro(usuarioId: string, turmaId: numbe
         falha = error;
     }
     let saved: ConfirmacaoPresenca | null;
-    try { saved = await fetchMinhaConfirmacao(usuarioId, turmaId); }
-    catch { throw new Error('Não foi possível conferir sua confirmação. Atualize antes de tentar novamente.'); }
+    try { saved = await conferirPresencaPassageiro(usuarioId, turmaId); }
+    catch { throw new PresencaIndeterminadaError(); }
     const corresponde = status === 'LIMPAR' ? saved === null : saved?.status === status
         && (!params.has('enderecoIda') || saved.enderecoIda?.id === enderecoIda)
         && (!params.has('enderecoVolta') || saved.enderecoVolta?.id === enderecoVolta);
