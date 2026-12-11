@@ -20,3 +20,17 @@ test('limpeza exige releitura vazia e recupera timeout gravado sem repetir POST'
 test('presença não assume sucesso quando GET falha ou retorna dados diferentes',async()=>{
  for(const options of [{unreadable:true},{mismatch:true}]){const h=setup(options);await assert.rejects(h.service.salvarPresencaPassageiro('1',2,'IDA',3),/conferir|diferente/);assert.equal(h.writes.length,1);}
 });
+
+test('resultado indeterminado é tipado e conferência explícita não repete a escrita',async()=>{
+ const h=setup({unreadable:true});
+ await assert.rejects(h.service.salvarPresencaPassageiro('1',2,'AMBOS',3,4),e=>e instanceof h.service.PresencaIndeterminadaError);
+ assert.equal(h.writes.length,1);
+ await assert.rejects(h.service.conferirPresencaPassageiro('1',2));
+ assert.equal(h.writes.length,1);
+ const ok=setup();
+ await ok.service.salvarPresencaPassageiro('1',2,'AMBOS',3,4);
+ const oficial=await ok.service.conferirPresencaPassageiro('1',2);
+ assert.equal(oficial.status,'AMBOS');
+ assert.equal(oficial.enderecoVolta.id,4);
+ assert.equal(ok.writes.length,1);
+});

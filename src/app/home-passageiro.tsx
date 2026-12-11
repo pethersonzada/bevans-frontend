@@ -18,7 +18,7 @@ import { useFocusEffect,useRouter } from 'expo-router';
 import { useHomeRefresh } from '../hooks/useHomeRefresh';
 import { useFocusedPolling } from '../hooks/useFocusedPolling';
 import { fetchMinhaConfirmacao, fetchMinhaPosicao, consultarViagemRadar, mensagemMinhaOperacao, type PosicaoPassageiro } from '../services/passageiroHome';
-import { salvarPresencaPassageiro } from '../services/presencaPassageiro';
+import { conferirPresencaPassageiro, PresencaIndeterminadaError, salvarPresencaPassageiro } from '../services/presencaPassageiro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AppState,
@@ -53,7 +53,7 @@ export default function HomePassageiro() {
     const darkMode = useThemeRevision() === 'dark';
     const insets = useSafeAreaInsets();
     const Alert = useAppAlert();
-    const { user } = useAuth();
+    const { user, sessionGeneration } = useAuth();
     const router = useRouter();
     const [permissionRevision,setPermissionRevision]=useState(0);
     const [confirmacaoTurmaId,setConfirmacaoTurmaId]=useState<number|null>(null);
@@ -80,8 +80,9 @@ export default function HomePassageiro() {
         useState<number | null>(null);
 
     const turmaSelecionadaRef = useRef<number | null>(null);
-    const conta=useRef({id:user.id,terminais:new Set<number>()});
-    if(conta.current.id!==user.id) conta.current={id:user.id,terminais:new Set<number>()};
+    const conta=useRef({id:user.id,sessionGeneration,terminais:new Set<number>(),presencasIncertas:new Set<number>()});
+    if(conta.current.id!==user.id || conta.current.sessionGeneration!==sessionGeneration)
+        conta.current={id:user.id,sessionGeneration,terminais:new Set<number>(),presencasIncertas:new Set<number>()};
     const selecaoGeracao=useRef(0);
 
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
@@ -131,7 +132,7 @@ export default function HomePassageiro() {
         setErroRadar(''); setLoading(true);
         setMinhaOperacao(null); setErroOperacao(''); viagemAtivaRef.current = null; setViagemRadarId(null);
         return () => { dadosRequestRef.current++; ++selecaoGeracao.current; gpsController.current?.abort(); if(gpsExpiryTimer.current)clearTimeout(gpsExpiryTimer.current); };
-    }, [user?.id]);
+    }, [user?.id, sessionGeneration]);
 
     const buscarLocalizacaoPassageiro = useCallback(async () => {
         gpsController.current?.abort();
@@ -356,7 +357,7 @@ export default function HomePassageiro() {
             const turmaId = turmaSelecionadaRef.current,owner=conta.current,geracao=selecaoGeracao.current;
             const vigente=()=>owner===conta.current && geracao===selecaoGeracao.current && turmaSelecionadaRef.current===turmaId;
 
-            if (!user?.id || !turmaId || presencaPendente.current || owner.terminais.has(turmaId)) {
+            if (!user?.id || !turmaId || presencaPendente.current || owner.terminais.has(turmaId) || owner.presencasIncertas.has(turmaId)) {
                 return false;
             }
 
@@ -377,6 +378,14 @@ export default function HomePassageiro() {
                 await carregarDadosSilencioso(turmaId);
                 return true;
             } catch (error) {
+                if (error instanceof PresencaIndeterminadaError) {
+                    if (owner === conta.current && !owner.terminais.has(turmaId)) {
+                        owner.presencasIncertas.add(turmaId);
+                        // Invalida leituras iniciadas antes da resposta inconclusiva.
+                        dadosRequestRef.current++;
+                    }
+                    return false;
+                }
                 if(!vigente()) return false;
                 console.log(
                     'Erro ao registrar presença:',
@@ -399,6 +408,30 @@ export default function HomePassageiro() {
             carregarDadosSilencioso,
         ]
     );
+
+    // Reconciliação explícita é somente leitura: jamais repete a confirmação.
+    const conferirPresenca = async () => {
+        const turmaId = turmaSelecionadaRef.current, owner = conta.current, geracao = selecaoGeracao.current;
+        if (!user.id || !turmaId || presencaPendente.current || !owner.presencasIncertas.has(turmaId)) return;
+        const vigente = () => owner === conta.current && geracao === selecaoGeracao.current && turmaSelecionadaRef.current === turmaId;
+        presencaPendente.current = true;
+        setSalvandoPresenca(true);
+        dadosRequestRef.current++;
+        try {
+            const salva = await conferirPresencaPassageiro(String(user.id), turmaId);
+            if (!vigente()) return;
+            dadosRequestRef.current++;
+            setConfirmacao(salva);
+            setConfirmacaoTurmaId(turmaId);
+            owner.presencasIncertas.delete(turmaId);
+        } catch {
+            if (vigente()) Alert.alert('Conferência indisponível', 'Ainda não foi possível consultar sua presença. Tente conferir novamente quando a conexão voltar.');
+        } finally {
+            presencaPendente.current = false;
+            setSalvandoPresenca(false);
+        }
+    };
+    const presencaIncerta = turmaSelecionadaId !== null && conta.current.presencasIncertas.has(turmaSelecionadaId);
 
     useEffect(() => {
         if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
@@ -569,8 +602,15 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
-                        {!radarExpandido && user.id && turmaSelecionadaId && <LembretesHome key={user.id+':'+turmaSelecionadaId} owner={user.id} turma={turmaSelecionadaId} turno={turma.turno||''} perfil="passageiro" concluidos={sentidosConfirmados(confirmacao?.status)} ready={confirmacaoTurmaId===turmaSelecionadaId} permissionRevision={permissionRevision}/>}
-                        {!radarExpandido && <PresencaTurma
+                        {!radarExpandido && user.id && turmaSelecionadaId && <LembretesHome key={user.id+':'+turmaSelecionadaId} owner={user.id} turma={turmaSelecionadaId} turno={turma.turno||''} perfil="passageiro" concluidos={sentidosConfirmados(confirmacao?.status)} ready={!presencaIncerta && confirmacaoTurmaId===turmaSelecionadaId} permissionRevision={permissionRevision}/>}
+                        {!radarExpandido && presencaIncerta && <AsyncState
+                            loading={salvandoPresenca}
+                            title="Confirmação ainda não verificada"
+                            message="A alteração pode ter sido salva. Confira sua presença atual no servidor antes de registrar outra resposta."
+                            actionLabel="Conferir confirmação"
+                            onRetry={conferirPresenca}
+                        />}
+                        {!radarExpandido && !presencaIncerta && <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
                             confirmacao={confirmacao}
