@@ -82,11 +82,22 @@ export function mensagemMinhaOperacao(operacao: (Pick<MinhaOperacao, 'estado' | 
     return 'Aguardando embarque.';
 }
 
-export async function fetchMinhaConfirmacao(userId: string, turmaId: number, signal?: AbortSignal) {
-    const response = await apiFetch(`/rota/minha-confirmacao?usuarioId=${userId}&turmaId=${turmaId}`, { signal });
-    if (response.status === 404) return null;
+export async function fetchMinhaConfirmacao(userId: string, turmaId: number, signal?: AbortSignal): Promise<ConfirmacaoPresenca | null> {
+    if (!/^[1-9]\d*$/.test(userId) || !Number.isSafeInteger(Number(userId)) ||
+        !Number.isSafeInteger(turmaId) || turmaId <= 0) throw new Error('Identidade da confirmação inválida.');
+    const params = new URLSearchParams({ usuarioId:userId, turmaId:String(turmaId) });
+    const response = await apiFetch(`/rota/minha-confirmacao?${params}`, { signal });
+    if (!response.ok) throw await readApiError(response);
     const data = await readApiJson<ConfirmacaoPresenca>(response);
-    return data?.status ? data : null;
+    // Ausência é uma resposta HTTP 200 explícita, nunca um 404, corpo vazio ou contrato inválido.
+    const enderecoValido = (value: unknown) => value === null ||
+        (!!value && typeof value === 'object' && Number.isSafeInteger((value as {id:number}).id) && (value as {id:number}).id > 0);
+    if (!data || typeof data.status !== 'string' ||
+        !['', 'IDA', 'VOLTA', 'AMBOS', 'NAO_VOU'].includes(data.status) ||
+        !enderecoValido(data.enderecoIda) || !enderecoValido(data.enderecoVolta) ||
+        (data.status === '' && (data.enderecoIda !== null || data.enderecoVolta !== null)))
+        throw new Error('O servidor não confirmou sua presença em um formato válido.');
+    return data.status === '' ? null : data;
 }
 
 export async function fetchPassengerRadar(turmaId: number, signal: AbortSignal) {
