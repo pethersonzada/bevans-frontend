@@ -13,7 +13,9 @@ export type Turma = {
     destinoLongitude?: number | null;
 };
 
-export type PassageiroTurma = { id: number; nome: string; telefone?: string; status?: string };
+export type EnderecoConfirmadoTurma = {id:number; rua?:string|null; numero?:string|null; bairro?:string|null; latitude?:number|null; longitude?:number|null};
+export type PassageiroTurma = { id: number; nome: string; telefone?: string; status?: string;
+    enderecoIda?:EnderecoConfirmadoTurma|null; enderecoVolta?:EnderecoConfirmadoTurma|null };
 export type SolicitacaoTurma = { id: number; aluno?: PassageiroTurma };
 
 export type VagasTurma = { capacidade: number | null; ocupados: number; disponiveis: number | null; configurada: boolean };
