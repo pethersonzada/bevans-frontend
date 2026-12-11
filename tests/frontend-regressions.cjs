@@ -728,8 +728,16 @@ test('driver services scope endpoints and distinguish empty lists from invalid p
     const service = load('src/services/motoristaHome.ts', { '../config/api': api, './catalogo': load('src/services/catalogo.ts', {'../config/api': {}}),
         './turmas': load('src/services/turmas.ts', { '../config/api': api }) });
     assert.equal((await service.fetchTurmasMotorista(25)).length, 0);
+    // O backend retorna HTTP 200 com [] quando não há passageiros ou solicitações.
+    // Corpo ausente não é confirmação de lista vazia.
+    body = [];
     await service.fetchPassageirosTurma(7); await service.fetchSolicitacoesTurma(7);
     assert.deepEqual(paths, ['/turmas/motorista/25', '/turmas/7/passageiros', '/turmas/7/pendentes']);
+    body = null;
+    await assert.rejects(service.fetchPassageirosTurma(7), /lista inválida/);
+    await assert.rejects(service.fetchSolicitacoesTurma(7), /lista inválida/);
+    body = [{id:1,nome:'A'},{id:1,nome:'A'}];
+    await assert.rejects(service.fetchPassageirosTurma(7), /passageiros inválida/);
     body = { erro: 'invalid' };
     await assert.rejects(service.fetchPassageirosTurma(7), /lista inválida/);
 });
@@ -1590,4 +1598,15 @@ test('perfil de login exige UID e geração correspondentes antes de acessar a A
     assert.equal((await service.fetchSessionUser('firebase-a',owner)).id,'25');assert.equal(calls,1);
     auth.currentUser={uid:'firebase-b',getIdToken:async()=> 'synthetic-b'};
     await assert.rejects(service.fetchSessionUser('firebase-a',owner),e=>e.kind==='session');assert.equal(calls,1);
+});
+
+test('resumo de partida detecta troca de passageiros mesmo com totais iguais',()=>{
+ const m=load('src/services/motoristaHome.ts',{'../config/api':{},'./catalogo':{},'./turmas':{}});
+ const a=[{id:1,nome:'A',status:'IDA'},{id:2,nome:'B',status:'NAO_VOU'}];
+ const b=[{...a[0],status:'NAO_VOU'},{...a[1],status:'IDA'}];
+ assert.equal(m.resumoPresencas(a).ida,1);
+ assert.equal(m.resumoPresencas(b).ida,1);
+ assert.equal(m.resumoPresencas([{id:3,nome:'C'}]).pendentes,1);
+ assert.equal(m.assinaturaPresencas(a),m.assinaturaPresencas([...a].reverse()));
+ assert.notEqual(m.assinaturaPresencas(a),m.assinaturaPresencas(b));
 });
