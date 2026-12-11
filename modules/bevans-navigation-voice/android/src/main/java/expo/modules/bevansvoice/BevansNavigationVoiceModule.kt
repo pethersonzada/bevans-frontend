@@ -7,7 +7,6 @@ import android.speech.tts.TextToSpeech
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Queues
-import java.util.Locale
 
 /** Síntese local: sem chamadas ao Mapbox, endereços ou serviços de voz externos. */
 class BevansNavigationVoiceModule : Module() {
@@ -43,7 +42,7 @@ class BevansNavigationVoiceModule : Module() {
                         handler.post {
                             if(expected==generation) {
                                 val engine=tts
-                                if(status==TextToSpeech.SUCCESS && engine!=null) {
+                                try { if(status==TextToSpeech.SUCCESS && engine!=null) {
                                     // Não recorrer a vozes que exigem rede.
                                     val voice=engine.voices?.filter {
                                         !it.isNetworkConnectionRequired && it.locale.language=="pt"
@@ -52,7 +51,7 @@ class BevansNavigationVoiceModule : Module() {
                                     if(ready) engine.setAudioAttributes(AudioAttributes.Builder()
                                         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                                }
+                                } } catch (_:RuntimeException) { ready=false;stopSpeech() }
                                 state(if(ready) "pronta" else "indisponivel")
                             }
                         }
