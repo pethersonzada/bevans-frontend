@@ -11,6 +11,7 @@ import {useIdentidade,entrar,sair,consultar,contaAtual,obterToken} from '../lib/
 import {firebasePasswordReset} from '../lib/bevans-auth.mjs';
 import {array,pagina,ep,diaLocal,idSeguro} from '../lib/bevans-api.mjs';
 import './painel.css';
+import {carregarCentralNotificacoes} from '../lib/notificacoes-web.mjs';
 
 
 
@@ -328,8 +329,51 @@ function Excursoes({api,driver}){
  {id&&<section className="be-section"><Panel title={`Execuções da excursão #${id}`}><Button onClick={()=>load(id)}>Atualizar execuções</Button>{loadingExec?<p role="status" className="be-muted">Carregando execuções…</p>:error?<Empty>Não foi possível apresentar as execuções. Tente atualizar.</Empty>:!exec?.length?<Empty>Não existe execução registrada. O início exige prévia, versão salva e validação dos participantes no aplicativo.</Empty>:<div className="be-list">{exec.map(v=><div className="be-item" key={v.id}><strong>Execução #{v.id} · {dir(v.sentido)} · {display(v.estado)}</strong><p>{v.pontos?.length||0} pontos no roteiro oficial</p></div>)}</div>}</Panel></section>}</section>;
 }
 function Notificacoes({api,onGo}){
- const state=useAsync(s=>api(ep.notificacoes,{signal:s}).then(v=>v?.content?array(v.content):pagina(v)),[]);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false);
- async function read(id){if(busy)return;setBusy(true);setError('');try{await api(ep.notificacaoLida(id),{method:'PUT'});state.reload();}catch(e){setError(e.message)}finally{setBusy(false);}}
- return <section className="be-section"><div className="be-row"><h2>Central de notificações</h2><Button onClick={state.reload}>Atualizar</Button></div><Alert error={state.error||error}/><Panel title="Histórico recebido pelo servidor">{state.loading?<Empty>Consultando…</Empty>:!state.data?.length?<><Empty>Nenhuma notificação registrada para esta conta.</Empty><Button primary onClick={()=>onGo('solicitacoes')}>Ver solicitações diretamente</Button></>:<div className="be-list">{state.data.map(n=><div key={n.id} className="be-item"><div className="be-row"><strong>{n.titulo}</strong><span className="be-chip">{n.contextoTipo}</span></div><p>{n.mensagem}</p><p className="be-muted">{stamp(n.criadaEm)} · {n.lidaEm?'Lida':'Não lida'}</p><div className="be-actions"><Button onClick={()=>onGo('solicitacoes')}>Consultar solicitações</Button>{!n.lidaEm&&<Button disabled={busy} onClick={()=>read(n.id)}>Marcar como lida</Button>}</div></div>)}</div>}</Panel><p className="be-footnote">Avisos dependem do pipeline de eventos do backend. O navegador ainda não registra tokens FCM para push.</p></section>;
+ const [paginaAtual,setPagina]=useState(0);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [feedback,setFeedback]=useState('');
+ const trava=useRef(false);
+ const state=useAsync(signal=>carregarCentralNotificacoes(api,paginaAtual,signal),[paginaAtual]);
+ const dados=state.data;
+ const indisponivel=busy||state.loading||!!state.error;
+ async function alterar(path,options,mensagem,limpeza=false){
+  if(trava.current||indisponivel)return;
+  if(limpeza&&!window.confirm('Limpar todas as notificações da sua conta?'))return;
+  trava.current=true;setBusy(true);setError('');setFeedback('');
+  try{
+   await api(path,options);
+   setFeedback(mensagem);
+   if(limpeza)setPagina(0);
+  }catch(e){
+   setError(e.message||'Não foi possível confirmar a operação. Confira o histórico.');
+  }finally{
+   // Mesmo após timeout, consultar o estado oficial antes de permitir nova ação.
+   state.reload();trava.current=false;setBusy(false);
+  }
+ }
+ function navegar(n){setError('');setFeedback('');setPagina(n);}
+ return <section className="be-section">
+  <div className="be-row"><h2>Central de notificações</h2><Button disabled={busy||state.loading} onClick={state.reload}>Atualizar</Button></div>
+  <Alert error={state.error||error}/>
+  {feedback&&<p role="status">{feedback}</p>}
+  {dados&&!state.loading&&<p role="status" className="be-muted">{dados.naoLidas} não lidas · {dados.total} no histórico</p>}
+  <div className="be-actions">
+   <Button disabled={indisponivel||!dados?.naoLidas} onClick={()=>alterar(ep.notificacoesLerTodas,{method:'PUT'},'Notificações marcadas como lidas.')}>Marcar todas como lidas</Button>
+   <Button danger disabled={indisponivel||!dados?.total} onClick={()=>alterar(ep.notificacoesLimpar,{method:'DELETE',expectedStatus:204},'Histórico limpo.',true)}>Limpar histórico</Button>
+  </div>
+  <Panel title="Histórico recebido pelo servidor">
+   {state.loading?<p role="status" className="be-muted">Consultando…</p>:state.error?<Button onClick={state.reload}>Tentar novamente</Button>:!dados?.itens.length?<><Empty>Nenhuma notificação nesta página.</Empty>{!dados?.total&&<Button primary onClick={()=>onGo('solicitacoes')}>Ver solicitações diretamente</Button>}</>:<div className="be-list">{dados.itens.map(n=><div key={n.id} className="be-item">
+    <div className="be-row"><strong>{n.titulo}</strong><span className="be-chip">{n.contextoTipo}</span></div>
+    <p>{n.mensagem}</p><p className="be-muted">{stamp(n.criadaEm)} · {n.lidaEm?'Lida':'Não lida'}</p>
+    <div className="be-actions"><Button onClick={()=>onGo('solicitacoes')}>Consultar solicitações</Button>{!n.lidaEm&&<Button disabled={indisponivel} onClick={()=>alterar(ep.notificacaoLida(n.id),{method:'PUT'},'Notificação marcada como lida.')}>Marcar como lida</Button>}</div>
+   </div>)}</div>}
+   {dados&&!state.loading&&dados.totalPaginas>1&&<nav aria-label="Paginação de notificações" className="be-actions">
+    <Button disabled={indisponivel||dados.pagina===0} onClick={()=>navegar(dados.pagina-1)}>Anterior</Button>
+    <span className="be-muted">Página {dados.pagina+1} de {dados.totalPaginas}</span>
+    <Button disabled={indisponivel||dados.pagina+1>=dados.totalPaginas} onClick={()=>navegar(dados.pagina+1)}>Próxima</Button>
+   </nav>}
+  </Panel>
+  <p className="be-footnote">Avisos dependem do pipeline de eventos do backend. O navegador ainda não registra tokens FCM para push.</p>
+ </section>;
 }
