@@ -132,3 +132,24 @@ test('histórico encolhido limita a página à última disponível',()=>{
  assert.equal(m.paginaDisponivelNotificacoes(2,0),0);
  assert.equal(m.paginaDisponivelNotificacoes(0,0),0);
 });
+
+test('localização direta abre aviso além de 100 páginas com uma única requisição',async()=>{
+ const calls=[];const signal=new AbortController().signal;
+ const m=service({apiRequest:async(path,options)=>{calls.push({path,options});return {aviso:notice({id:8}),pagina:120};}});
+ const found=await m.localizarNotificacaoComPagina('8',signal);
+ assert.equal(found.aviso.id,8);assert.equal(found.pagina,120);assert.equal(calls.length,1);
+ assert.match(calls[0].path,/localizarId=8/);assert.equal(calls[0].options.signal,signal);
+});
+test('aviso inexistente, alheio, ocultado ou sessão inválida não dispara busca legada',async()=>{
+ for(const failure of [{status:404},{status:403},{status:401},{kind:'network'},{kind:'aborted'}]){
+  let calls=0;
+  const m=service({apiRequest:async()=>{calls++;throw failure;}});
+  await assert.rejects(m.localizarNotificacaoComPagina('8'),e=>e===failure);assert.equal(calls,1);
+ }
+});
+test('resposta direta malformada ou com ID divergente não abre aviso nem percorre páginas',async()=>{
+ for(const response of [{aviso:notice({id:7}),pagina:1},{aviso:notice({id:8}),pagina:-1},{aviso:notice({id:8}),pagina:1.5},{aviso:null,pagina:0},{},null]){
+  let calls=0;const m=service({apiRequest:async()=>{calls++;return response;}});
+  await assert.rejects(m.localizarNotificacaoComPagina('8'));assert.equal(calls,1);
+ }
+});
