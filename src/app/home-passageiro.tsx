@@ -34,6 +34,7 @@ import {
 
 import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
 import { AsyncState } from '../components/AsyncState';
+import { HistoricoTurma } from '../components/HistoricoTurma';
 import { globalStyles } from '../styles/globalStyles';
 import { theme } from '../styles/theme';
 
@@ -685,6 +686,7 @@ export default function HomePassageiro() {
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />}
+                        {!radarExpandido && statusViagem==='INATIVA' && turmaSelecionadaId && <HistoricoTurma key={user.id+':'+turmaSelecionadaId} turmaId={turmaSelecionadaId}/>}
                     </>
                 ) : (
                     <View style={styles.emptyStateCard}>
