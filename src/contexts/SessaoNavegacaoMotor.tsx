@@ -21,6 +21,8 @@ import {
 } from 'react-native';
 import { navegacaoCompacta, textoManobra, type ResumoCompacto, type MapaCompacto } from '../services/navegacaoCompacta';
 import { pipNativo } from '../services/pipNativo';
+import { vozNativa } from '../services/vozNativa';
+import { criarGuiaVoz } from '../services/guiaVoz';
 import { assinarAmostrasSegundoPlano } from '../services/amostrasSegundoPlano';
 import { useAppAlert, AppAlertModalLayer } from '../contexts/AppAlertContext';
 import { useThemeRevision } from '../hooks/useThemeRevision';
@@ -186,8 +188,39 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
     const [pipDisponivel,setPipDisponivel] = useState(false);
     const [emPip,setEmPip] = useState(false);
     const resumoCompactoRef = useRef<ResumoCompacto | null>(null);
+    const [estadoVoz,setEstadoVoz]=useState<'desligada'|'preparando'|'pronta'|'indisponivel'>('desligada');
+    const vozAtivaRef=useRef(false);
+    const vozProntaRef=useRef(false);
+    const guiaVozRef=useRef<ReturnType<typeof criarGuiaVoz>|null>(null);
+    const guiaVoz=guiaVozRef.current??=criarGuiaVoz();
+    const pararVoz=()=>{if(vozAtivaRef.current)void vozNativa.parar();};
+    useEffect(()=>{
+        const remover=vozNativa.assinar(estado=>{
+            if(!vozAtivaRef.current)return;
+            vozProntaRef.current=estado==='pronta';
+            setEstadoVoz(estado);
+        });
+        return ()=>{
+            vozAtivaRef.current=false;vozProntaRef.current=false;
+            remover();void vozNativa.desativar();
+        };
+    },[]);
+    function alternarVoz(){
+        if(vozAtivaRef.current){
+            vozAtivaRef.current=false;vozProntaRef.current=false;
+            setEstadoVoz('desligada');guiaVoz.reset();void vozNativa.desativar();return;
+        }
+        if(!viagemAtivaRef.current||terminalRef.current||!navegacaoCompacta.possui(donoCompacto.current))return;
+        if(!vozNativa.disponivel()){
+            Alert.alert('Voz indisponível','Este aparelho ou versão do aplicativo não possui o recurso de voz.');
+            return;
+        }
+        vozAtivaRef.current=true;vozProntaRef.current=false;guiaVoz.reset();setEstadoVoz('preparando');
+        void vozNativa.ativar().then(ok=>{if(!ok&&vozAtivaRef.current){setEstadoVoz('indisponivel');}});
+    }
     function continuarNavegacao() { return focadaRef.current || (viagemAtivaRef.current && !!execucaoRef.current && !terminalRef.current); }
     function limparResumoCompacto() {
+        pararVoz();
         resumoCompactoRef.current=null;
         navegacaoCompacta.atualizar(donoCompacto.current,{resumo:null,mapa:null,online:onlineRef.current});
         if(compactoRef.current && navegacaoCompacta.possui(donoCompacto.current)) void pipNativo.configurar(true,null,onlineRef.current);
@@ -1447,6 +1480,18 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 const recuperar = recuperacao.avaliar(amostra, movimento, !!execucaoRef.current && !!parada && !orientacao, agora) && !confirmacaoGeometria.aguardando(agora);
                 solicitarRotaSeNecessaria(desvio ?? (recuperar ? 'recuperacao' : null), !movimento.emMovimento, desvioEvidente);
             }
+            if(vozAtivaRef.current && vozProntaRef.current) {
+                if(resumoFix && manobrasRef.current.length && parada && execucaoRef.current &&
+                    appAtivoRef.current && viagemAtivaRef.current && !terminalRef.current && !encerrandoRef.current &&
+                    navegacaoCompacta.possui(donoCompacto.current)) {
+                    const m=manobrasRef.current.find(m=>medidas && m.indiceRota>=indiceMinimoRef.current &&
+                        m.indiceRota<=parada.indiceRota && (!m.tipo.startsWith('arrive') || m.indiceRota!==indiceMinimoRef.current || indiceMinimoRef.current===parada.indiceRota) &&
+                        orientacao && medidas.acumuladas[m.indiceRota]>=orientacao.metros-5);
+                    const chave=m ? [execucaoRef.current.viagemId,parada.chave,m.tipo,...m.coordenada.map(v=>v.toFixed(4))].join(':') : '';
+                    const texto=guiaVoz.avaliar(chave,resumoFix,agora);
+                    if(texto)void vozNativa.falar(texto,resumoFix.validoAte);
+                } else pararVoz();
+            }
             if (viagemAtivaRef.current && navegacaoCompacta.possui(donoCompacto.current)) {
                 resumoCompactoRef.current=resumoFix;
                 let mapa: MapaCompacto | null = null;
@@ -1556,6 +1601,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 compactoRef.current=false;resumoCompactoRef.current=null;void pipNativo.configurar(false,null);
                 navegacaoCompacta.liberar(donoCompacto.current);
             }
+            pararVoz();
             removerAmostras();
             removerTerminal?.();
             ativo = false;
@@ -2374,12 +2420,17 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                     coordenadasRota.length ? 'Conferindo a posição na rota' : 'Aguardando trajeto viário'}
             >
                 {viagemAtiva && execucaoRef.current && <View style={{flexDirection:'row',gap:12,flexWrap:'wrap'}}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={estadoVoz==='desligada'?'Ativar instruções por voz':'Desativar instruções por voz'} accessibilityState={{selected:estadoVoz!=='desligada'}} onPress={alternarVoz} style={styles.gpsAcao}>
+                        <Ionicons name={estadoVoz==='pronta'?'volume-high-outline':'volume-mute-outline'} size={22} color={theme.colors.map.text}/>
+                    </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={compacto?'Desativar navegação compacta':'Ativar navegação compacta'} accessibilityState={{selected:compacto}} onPress={alternarCompacto} style={styles.gpsAcao}>
                         <Ionicons name={compacto ? 'browsers' : 'browsers-outline'} size={22} color={theme.colors.map.text} />
                     </TouchableOpacity>
                     {compacto && pipDisponivel && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir Picture-in-Picture" style={styles.gpsAcao}
                         onPress={()=>{void pipNativo.entrar().then(ok=>{if(!ok)Alert.alert('Picture-in-Picture indisponível','Confira a configuração do Android. A miniatura interna continua disponível.');});}}><Ionicons name="open-outline" size={22} color={theme.colors.map.text} /></TouchableOpacity>}
                 </View>}
+                {estadoVoz==='preparando' && <Text style={styles.paradaAviso}>Preparando voz…</Text>}
+                {estadoVoz==='indisponivel' && <Text style={styles.paradaAviso}>Voz em português indisponível. Confira a síntese de fala nas configurações do Android.</Text>}
                 {(proximaParada || feedbackParada) && (
                     <View style={styles.paradaContainer}>
                         <View style={styles.paradaCabecalho}>
