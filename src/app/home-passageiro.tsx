@@ -84,6 +84,18 @@ export default function HomePassageiro() {
     if(conta.current.id!==user.id || conta.current.sessionGeneration!==sessionGeneration)
         conta.current={id:user.id,sessionGeneration,terminais:new Set<number>(),presencasIncertas:new Set<number>()};
     const selecaoGeracao=useRef(0);
+    type ConsultaPresenca = { owner:typeof conta.current; turmaId:number; geracao:number; em:number|null; falhou:boolean };
+    const consultaPresencaRef = useRef<ConsultaPresenca|null>(null);
+    const [consultaPresenca,setConsultaPresenca] = useState<ConsultaPresenca|null>(null);
+    const marcarConsultaPresenca = useCallback((owner:typeof conta.current, turmaId:number, sucesso:boolean) => {
+        if (owner!==conta.current || turmaSelecionadaRef.current!==turmaId) return;
+        const anterior=consultaPresencaRef.current;
+        const geracao=selecaoGeracao.current;
+        const em=sucesso ? Date.now() : anterior?.owner===owner && anterior.turmaId===turmaId && anterior.geracao===geracao ? anterior.em : null;
+        const proxima={owner,turmaId,geracao,em,falhou:!sucesso};
+        consultaPresencaRef.current=proxima;
+        setConsultaPresenca(proxima);
+    },[]);
 
     const [minhaLocalizacao, setMinhaLocalizacao] = useState<Coordenadas | null>(null);
     const [posicaoVan, setPosicaoVan] = useState<RadarFix | null>(null);
@@ -218,7 +230,12 @@ export default function HomePassageiro() {
                     return null;
                 }
 
-                const saved = await fetchMinhaConfirmacao(user.id, turmaAtualId);
+                let saved: ConfirmacaoPresenca | null;
+                try { saved = await fetchMinhaConfirmacao(user.id, turmaAtualId); }
+                catch (error) {
+                    if (atual() && turmaSelecionadaRef.current===turmaAtualId) marcarConsultaPresenca(owner,turmaAtualId,false);
+                    throw error;
+                }
 
                 // Não aplicar resultados de turma anterior.
                 if (
@@ -230,6 +247,7 @@ export default function HomePassageiro() {
                 }
 
                 setConfirmacao(saved);setConfirmacaoTurmaId(turmaAtualId);
+                marcarConsultaPresenca(owner,turmaAtualId,true);
 
                 return turmaAtualId;
             } catch (error) {
@@ -344,9 +362,22 @@ export default function HomePassageiro() {
         const turmaId = turmaSelecionadaRef.current;
         if (!user?.id || !turmaId || salvandoPresenca) return;
         const revision = dadosRequestRef.current,owner=conta.current,geracao=selecaoGeracao.current;
-        const saved = await fetchMinhaConfirmacao(user.id, turmaId, signal);
-        if (!signal.aborted && owner===conta.current && geracao===selecaoGeracao.current && turmaSelecionadaRef.current === turmaId && revision === dadosRequestRef.current) {setConfirmacao(saved);setConfirmacaoTurmaId(turmaId);}
-    }, 30000, pollingKey, false);
+        const vigente=()=>!signal.aborted && owner===conta.current && geracao===selecaoGeracao.current &&
+            turmaSelecionadaRef.current===turmaId && revision===dadosRequestRef.current && !presencaPendente.current;
+        try {
+            const saved = await fetchMinhaConfirmacao(user.id, turmaId, signal);
+            if (vigente()) {
+                setConfirmacao(saved);setConfirmacaoTurmaId(turmaId);
+                marcarConsultaPresenca(owner,turmaId,true);
+            }
+        } catch(error) {
+            if(vigente()) marcarConsultaPresenca(owner,turmaId,false);
+            throw error;
+        }
+    }, 30000, pollingKey, false, () => {
+        const turmaId=turmaSelecionadaRef.current;
+        if(turmaId) marcarConsultaPresenca(conta.current,turmaId,false);
+    });
 
     const registrarPresenca = useCallback(
         async (
@@ -361,11 +392,19 @@ export default function HomePassageiro() {
                 return false;
             }
 
+            const consulta=consultaPresencaRef.current;
+            if (!consulta || consulta.owner!==owner || consulta.turmaId!==turmaId || consulta.geracao!==geracao ||
+                consulta.falhou || consulta.em===null) {
+                Alert.alert('Presença desatualizada', 'Atualize sua confirmação antes de alterar a presença.');
+                return false;
+            }
+
             if (statusViagemRef.current !== 'INATIVA') {
                 Alert.alert('Presença bloqueada', 'Aguarde o fim da viagem ou a confirmação de que não há viagem ativa.');
                 return false;
             }
             presencaPendente.current = true;
+            dadosRequestRef.current++;
             setSalvandoPresenca(true);
 
             try {
@@ -375,6 +414,8 @@ export default function HomePassageiro() {
                 if (!vigente()) return false;
                 dadosRequestRef.current++;
                 setConfirmacao(salva);
+                setConfirmacaoTurmaId(turmaId);
+                marcarConsultaPresenca(owner,turmaId,true);
                 await carregarDadosSilencioso(turmaId);
                 return true;
             } catch (error) {
@@ -423,6 +464,7 @@ export default function HomePassageiro() {
             dadosRequestRef.current++;
             setConfirmacao(salva);
             setConfirmacaoTurmaId(turmaId);
+            marcarConsultaPresenca(owner,turmaId,true);
             owner.presencasIncertas.delete(turmaId);
         } catch {
             if (vigente()) Alert.alert('Conferência indisponível', 'Ainda não foi possível consultar sua presença. Tente conferir novamente quando a conexão voltar.');
@@ -432,6 +474,10 @@ export default function HomePassageiro() {
         }
     };
     const presencaIncerta = turmaSelecionadaId !== null && conta.current.presencasIncertas.has(turmaSelecionadaId);
+    const consultaAtual=consultaPresenca?.owner===conta.current && consultaPresenca.turmaId===turmaSelecionadaId &&
+        consultaPresenca.geracao===selecaoGeracao.current ? consultaPresenca : null;
+    const presencaAtualizada=!!consultaAtual && !consultaAtual.falhou && consultaAtual.em!==null;
+    const exibirPresenca=presencaAtualizada || statusViagem==='ATIVA';
 
     useEffect(() => {
         if (gpsExpiryTimer.current) clearTimeout(gpsExpiryTimer.current);
@@ -602,7 +648,7 @@ export default function HomePassageiro() {
                             </View>
                         )}
 
-                        {!radarExpandido && user.id && turmaSelecionadaId && <LembretesHome key={user.id+':'+turmaSelecionadaId} owner={user.id} turma={turmaSelecionadaId} turno={turma.turno||''} perfil="passageiro" concluidos={sentidosConfirmados(confirmacao?.status)} ready={!presencaIncerta && confirmacaoTurmaId===turmaSelecionadaId} permissionRevision={permissionRevision}/>}
+                        {!radarExpandido && user.id && turmaSelecionadaId && <LembretesHome key={user.id+':'+turmaSelecionadaId} owner={user.id} turma={turmaSelecionadaId} turno={turma.turno||''} perfil="passageiro" concluidos={sentidosConfirmados(confirmacao?.status)} ready={!presencaIncerta && presencaAtualizada && confirmacaoTurmaId===turmaSelecionadaId} permissionRevision={permissionRevision}/>}
                         {!radarExpandido && presencaIncerta && <AsyncState
                             loading={salvandoPresenca}
                             title="Confirmação ainda não verificada"
@@ -610,10 +656,24 @@ export default function HomePassageiro() {
                             actionLabel="Conferir confirmação"
                             onRetry={conferirPresenca}
                         />}
-                        {!radarExpandido && !presencaIncerta && <PresencaTurma
+                        {!radarExpandido && !presencaIncerta && consultaAtual?.em!=null && (
+                            <Text style={styles.filaLabel} accessibilityLiveRegion="polite">
+                                {presencaAtualizada ? 'Presença consultada' : 'Última consulta de presença (dados anteriores)'}: {new Date(consultaAtual.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+                            </Text>
+                        )}
+                        {!radarExpandido && !presencaIncerta && !exibirPresenca && (
+                            <AsyncState
+                                title={consultaAtual?.falhou || erroCarga ? 'Presença indisponível' : 'Consultando sua presença'}
+                                loading={!consultaAtual?.falhou && !erroCarga}
+                                message="Confira o estado oficial antes de confirmar sua viagem."
+                                actionLabel="Atualizar presença"
+                                onRetry={refresh}
+                            />
+                        )}
+                        {!radarExpandido && !presencaIncerta && exibirPresenca && <PresencaTurma
                             turmaId={turmaSelecionadaId}
                             key={turmaSelecionadaId ?? 'sem-turma'}
-                            confirmacao={confirmacao}
+                            confirmacao={confirmacaoTurmaId===turmaSelecionadaId ? confirmacao : null}
                             enderecos={enderecos}
                             salvando={salvandoPresenca}
                             acaoViagemAtiva={statusViagem === 'ATIVA' && viagemAtivaRef.current !== null ? (
