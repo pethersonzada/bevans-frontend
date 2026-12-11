@@ -16,8 +16,11 @@ import {
 import { theme } from '../../styles/theme';
 
 import type { ConfirmacaoPresenca, EnderecoPresenca } from '../../types/presenca';
+import type { FavoritosPresenca } from '../../services/favoritosPresenca';
 
 type Props = {
+    favoritos?: FavoritosPresenca;
+    onSalvarFavoritos?: (f:FavoritosPresenca)=>Promise<void>;
     usaParadasIda?: boolean;
     usaParadasVolta?: boolean;
     confirmacao: ConfirmacaoPresenca | null;
@@ -63,6 +66,7 @@ export function SeletorPresenca({
     onRegistrar,
     usaParadasIda = false,
     usaParadasVolta = false,
+    favoritos,onSalvarFavoritos,
 }: Props) {
     useThemeRevision();
     const Alert = useAppAlert();
@@ -75,6 +79,8 @@ export function SeletorPresenca({
     const [campoAberto, setCampoAberto] =
         useState<'ida' | 'volta' | null>(null);
     const limpezaPendente = useRef(false);
+    const [salvandoFavorito,setSalvandoFavorito]=useState(false);
+    const favoritoPendente=useRef(false);
     const bloqueioRef = useRef(bloqueio);
     bloqueioRef.current = bloqueio;
     useEffect(() => { if (bloqueio) { setEditando(false); setCampoAberto(null); } }, [bloqueio]);
@@ -114,6 +120,24 @@ export function SeletorPresenca({
 
     const obterEndereco = (id: number | null) =>
         enderecos.find(e => e.id === id);
+
+    const temFavorito=!!favoritos&&(favoritos.ida!==null||favoritos.volta!==null);
+    const podeUsarFavoritos=!!favoritos&&((precisaIda(status)&&!usaParadasIda&&favoritos.ida!==null&&!!obterEndereco(favoritos.ida))||
+        (precisaVolta(status)&&!usaParadasVolta&&favoritos.volta!==null&&!!obterEndereco(favoritos.volta)));
+    const podeSalvarFavorito=!!onSalvarFavoritos&&((precisaIda(status)&&!usaParadasIda&&!!obterEndereco(enderecoIda))||
+        (precisaVolta(status)&&!usaParadasVolta&&!!obterEndereco(enderecoVolta)));
+    async function guardarFavoritos(limpar=false){
+        if(bloqueioRef.current||salvando||favoritoPendente.current||!onSalvarFavoritos)return;
+        favoritoPendente.current=true;setSalvandoFavorito(true);
+        try{
+            await onSalvarFavoritos(limpar?{ida:null,volta:null}:{
+                ida:precisaIda(status)&&!usaParadasIda&&obterEndereco(enderecoIda)?enderecoIda:favoritos?.ida??null,
+                volta:precisaVolta(status)&&!usaParadasVolta&&obterEndereco(enderecoVolta)?enderecoVolta:favoritos?.volta??null,
+            });
+            Alert.alert(limpar?'Favoritos removidos':'Favoritos salvos','Sua confirmação de presença não foi alterada.');
+        }catch{Alert.alert('Favoritos indisponíveis','Não foi possível salvar a preferência neste aparelho.');}
+        finally{favoritoPendente.current=false;setSalvandoFavorito(false);}
+    }
 
     const confirmar = async () => {
         if (bloqueioRef.current || salvando) return;
@@ -343,6 +367,17 @@ export function SeletorPresenca({
                         })}
                     </View>
 
+                    {podeUsarFavoritos&&<TouchableOpacity accessibilityRole="button" disabled={salvando||salvandoFavorito}
+                        style={styles.acaoLimpar} onPress={()=>{
+                            if(bloqueioRef.current||salvando||!favoritos)return;
+                            if(precisaIda(status)&&!usaParadasIda&&obterEndereco(favoritos.ida))setEnderecoIda(favoritos.ida);
+                            if(precisaVolta(status)&&!usaParadasVolta&&obterEndereco(favoritos.volta))setEnderecoVolta(favoritos.volta);
+                            setEditando(true);setCampoAberto(null);
+                        }}>
+                        <Ionicons name="star-outline" size={18} color={theme.colors.primary}/>
+                        <Text style={styles.textoSecundario}>Usar endereços favoritos</Text>
+                    </TouchableOpacity>}
+
                     {usaParadasIda && precisaIda(status) && <View style={styles.paradaDefinida}><Ionicons name="location-outline" size={18} color={theme.colors.primary}/><Text style={styles.bloqueioTexto}>Ida pela parada escolhida na turma.</Text></View>}
                     {precisaIda(status) && !usaParadasIda &&
                         renderEndereco(
@@ -360,6 +395,15 @@ export function SeletorPresenca({
                             enderecoVolta,
                             setEnderecoVolta
                         )}
+
+                    {(podeSalvarFavorito||temFavorito)&&<View style={styles.acoes}>
+                        {podeSalvarFavorito&&<TouchableOpacity accessibilityRole="button" disabled={salvando||salvandoFavorito} style={styles.acaoLimpar} onPress={()=>void guardarFavoritos()}>
+                            <Ionicons name="star-outline" size={18} color={theme.colors.primary}/><Text style={styles.textoSecundario}>Salvar como favoritos</Text>
+                        </TouchableOpacity>}
+                        {temFavorito&&<TouchableOpacity accessibilityRole="button" disabled={salvando||salvandoFavorito} style={styles.acaoLimpar} onPress={()=>void guardarFavoritos(true)}>
+                            <Text style={styles.textoSecundario}>Remover favoritos</Text>
+                        </TouchableOpacity>}
+                    </View>}
 
                     <TouchableOpacity
                         accessibilityRole="button"
