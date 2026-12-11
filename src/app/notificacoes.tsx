@@ -24,6 +24,7 @@ import {
     lerNotificacao,
     listarNotificacoes,
     localizarNotificacaoComPagina,
+    paginaDisponivelNotificacoes,
     marcarTodasComoLidas,
     limparNotificacoes,
     mensagemErroNotificacao,
@@ -145,6 +146,12 @@ export function Central({
         30000,
         `notificacoes:${page}`
     );
+
+    useEffect(() => {
+        if (offline || avisos.error || avisos.data?.pagina !== page) return;
+        const disponivel = paginaDisponivelNotificacoes(page, avisos.data.totalPaginas);
+        if (disponivel !== page) setPage(disponivel);
+    }, [avisos.data, avisos.error, offline, page]);
 
     const naoLidas = useRemoteResource(
         `central:nao-lidas:${revision}`,
@@ -372,11 +379,11 @@ export function Central({
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel="Marcar todas como lidas"
-                                disabled={offline || busy || naoLidas.data === 0}
+                                disabled={offline || busy || !naoLidas.data}
                                 onPress={marcarTodas}
                                 style={[
                                     styles.toolbarAction,
-                                    (offline || busy || naoLidas.data === 0) && styles.disabled,
+                                    (offline || busy || !naoLidas.data) && styles.disabled,
                                 ]}
                             >
                                 <Ionicons
@@ -394,11 +401,11 @@ export function Central({
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel="Limpar notificações"
-                                disabled={offline || busy || avisos.data?.total === 0}
+                                disabled={offline || busy || !avisos.data?.total}
                                 onPress={confirmarLimpeza}
                                 style={[
                                     styles.toolbarAction,
-                                    (offline || busy || avisos.data?.total === 0) && styles.disabled,
+                                    (offline || busy || !avisos.data?.total) && styles.disabled,
                                 ]}
                             >
                                 <Ionicons

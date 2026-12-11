@@ -86,6 +86,11 @@ export async function listarNotificacoes(
     return { ...resultado, itens: [...new Map(itens.map(n => [n.id, n])).values()] };
 }
 
+// O histórico pode encolher após uma limpeza em outro dispositivo.
+export function paginaDisponivelNotificacoes(pagina: number, totalPaginas: number) {
+    return Math.min(pagina, Math.max(0, totalPaginas - 1));
+}
+
 export async function localizarNotificacaoComPagina(
     id: string,
     signal?: AbortSignal
