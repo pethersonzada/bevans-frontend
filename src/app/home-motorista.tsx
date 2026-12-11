@@ -35,6 +35,8 @@ import {
     fetchSolicitacoesTurma,
     fetchTurmasMotorista,
     removerPassageiroTurma,
+    resumoPresencas,
+    assinaturaPresencas,
 } from '../services/motoristaHome';
 
 import {
@@ -106,6 +108,7 @@ export default function HomeMotorista() {
         useState<Turma | null>(null);
 
     const [passageiros, setPassageiros] = useState<Aluno[]>([]);
+    const [consultaPresencas, setConsultaPresencas] = useState<{owner: typeof conta.current; turmaId: number; em: number} | null>(null);
 
     const [alunosPendentes, setAlunosPendentes] =
         useState<VinculoPendente[]>([]);
@@ -205,6 +208,7 @@ export default function HomeMotorista() {
         viagemRequest.current++;
 
         setPassageiros([]);
+        setConsultaPresencas(null);
         setAlunosPendentes([]);
         viagemConfirmadaRef.current=null;
         setEstadoViagem(null);
@@ -320,8 +324,9 @@ export default function HomeMotorista() {
             if (!atual()) return false;
 
             setPassageiros(dados);
+            setConsultaPresencas({owner, turmaId, em: Date.now()});
 
-            return true;
+            return dados;
         } catch (e) {
             if (atual()) {
                 if((e as {status?:number})?.status===404) invalidarTurma(turmaId,owner);
@@ -479,28 +484,12 @@ export default function HomeMotorista() {
 
     const viagemAtiva = estadoViagem?.status === 'ATIVA';
 
-    const total = passageiros.length;
-
-    const ida = passageiros.filter(p =>
-        participa(p, 'IDA')
-    ).length;
-
-    const volta = passageiros.filter(p =>
-        participa(p, 'VOLTA')
-    ).length;
-
-    const ausentes = passageiros.filter(
-        p => p.status === 'NAO_VOU'
-    ).length;
-
-    const pendentes = passageiros.filter(
-        p =>
-            !['IDA', 'VOLTA', 'AMBOS', 'NAO_VOU'].includes(
-                p.status || ''
-            )
-    ).length;
+    const {total, ida, volta, ausentes, pendentes} = resumoPresencas(passageiros);
+    const ultimaConsultaPresencas = consultaPresencas?.owner === conta.current &&
+        consultaPresencas.turmaId === turmaSelecionada?.id ? consultaPresencas.em : null;
 
     const presencasDisponiveis =
+        ultimaConsultaPresencas !== null &&
         !carregandoPassageiros &&
         !erroPassageiros &&
         !erroCarga;
@@ -626,10 +615,12 @@ export default function HomeMotorista() {
             inicioBloqueado
         ) return;
 
-        const id = turmaSelecionada.id;
+        const id = turmaSelecionada.id, owner = conta.current;
 
         const vigente = () =>
+            owner === conta.current &&
             emFoco.current &&
+            (!AppState.currentState || AppState.currentState === 'active') &&
             turmaSelecionadaRef.current?.id === id;
 
         inicioPendente.current = true;
@@ -660,12 +651,27 @@ export default function HomeMotorista() {
                 return;
             }
 
+            const recentes = await buscarPassageirosPorTurma(id);
+            if (!vigente() || !inicioPendente.current) { liberar(); return; }
+            if (recentes === false) {
+                liberar();
+                Alert.alert('Presenças indisponíveis', 'Atualize as confirmações antes de iniciar a viagem.');
+                return;
+            }
+            const resumoAtual = resumoPresencas(recentes);
+            if (resumoAtual.pendentes > 0) {
+                liberar();
+                Alert.alert('Presenças alteradas', 'Existem passageiros sem resposta. Confira as confirmações atualizadas.');
+                return;
+            }
+            const assinatura = assinaturaPresencas(recentes);
+
             Alert.alert(
                 sentido === 'IDA'
                     ? 'Iniciar ida?'
                     : 'Iniciar volta?',
                 `${nomeTurma(turmaSelecionada)}\n${
-                    sentido === 'IDA' ? ida : volta
+                    sentido === 'IDA' ? resumoAtual.ida : resumoAtual.volta
                 } passageiro(s) confirmado(s).`,
                 [
                     {
@@ -692,6 +698,17 @@ export default function HomeMotorista() {
                             setIniciando(true);
 
                             try {
+                                // O diálogo pode ficar aberto enquanto passageiros alteram a presença.
+                                const conferidas = await buscarPassageirosPorTurma(id);
+                                if (!vigente()) return;
+                                if (conferidas === false) {
+                                    Alert.alert('Presenças indisponíveis', 'Não foi possível conferir as confirmações. Nenhuma partida foi solicitada.');
+                                    return;
+                                }
+                                if (assinaturaPresencas(conferidas) !== assinatura) {
+                                    Alert.alert('Presenças alteradas', 'Confira a lista atualizada antes de iniciar novamente.');
+                                    return;
+                                }
                                 const dataPartida=new Date();
                                 await iniciarViagem(id, sentido);
 
@@ -987,26 +1004,7 @@ export default function HomeMotorista() {
                         </View>
 
                         {user.id && <LembretesHome key={user.id+':'+turmaSelecionada.id} owner={user.id} turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista" concluidos={estadoViagem?.status==='ATIVA' && (estadoViagem.sentido==='IDA'||estadoViagem.sentido==='VOLTA')?[estadoViagem.sentido]:[]} ready={!!estadoViagem} permissionRevision={permissionRevision}/>}
-                        <PainelTurmaSelecionada
-                            turma={turmaSelecionada}
-                            onAtualizarTurma={t => {
-                                if (
-                                    turmaSelecionadaRef.current?.id !==
-                                    t.id
-                                ) return;
 
-                                turmaSelecionadaRef.current = t;
-                                setTurmaSelecionada(t);
-
-                                setTurmas(lista =>
-                                    lista.map(item =>
-                                        item.id === t.id
-                                            ? t
-                                            : item
-                                    )
-                                );
-                            }}
-                        />
 
                         <View style={styles.dayHeading}>
                             <Text
@@ -1088,6 +1086,13 @@ export default function HomeMotorista() {
                         {!estadoViagem && !erroViagem && (
                             <Text style={styles.muted}>
                                 Consultando estado da viagem...
+                            </Text>
+                        )}
+
+                        {ultimaConsultaPresencas !== null && (
+                            <Text style={styles.muted} accessibilityLiveRegion="polite">
+                                {presencasDisponiveis ? 'Presenças consultadas' : 'Última consulta de presenças'}: {new Date(ultimaConsultaPresencas).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}
+                                {!presencasDisponiveis ? ' · Atualização necessária' : ''}
                             </Text>
                         )}
 
@@ -1301,6 +1306,27 @@ export default function HomeMotorista() {
                                     Aguarde as confirmações para iniciar.
                                 </Text>
                             )}
+
+                        <PainelTurmaSelecionada
+                            turma={turmaSelecionada}
+                            onAtualizarTurma={t => {
+                                if (
+                                    turmaSelecionadaRef.current?.id !==
+                                    t.id
+                                ) return;
+
+                                turmaSelecionadaRef.current = t;
+                                setTurmaSelecionada(t);
+
+                                setTurmas(lista =>
+                                    lista.map(item =>
+                                        item.id === t.id
+                                            ? t
+                                            : item
+                                    )
+                                );
+                            }}
+                        />
 
                         <View style={styles.flatMenu}>
                             {viagemAtiva && (
