@@ -37,6 +37,10 @@ import {
     removerPassageiroTurma,
     resumoPresencas,
     assinaturaPresencas,
+    compararPresencas,
+    acumularMudancasPresenca,
+    diaOperacionalPresenca,
+    type MudancaPresenca,
 } from '../services/motoristaHome';
 
 import {
@@ -108,7 +112,9 @@ export default function HomeMotorista() {
         useState<Turma | null>(null);
 
     const [passageiros, setPassageiros] = useState<Aluno[]>([]);
-    const [consultaPresencas, setConsultaPresencas] = useState<{owner: typeof conta.current; turmaId: number; em: number} | null>(null);
+    const [consultaPresencas, setConsultaPresencas] = useState<{owner: typeof conta.current; turmaId: number; em: number;
+        lista:Aluno[];mudancas:MudancaPresenca[]} | null>(null);
+    const [mudancasAbertas,setMudancasAbertas]=useState(false);
 
     const [alunosPendentes, setAlunosPendentes] =
         useState<VinculoPendente[]>([]);
@@ -209,6 +215,7 @@ export default function HomeMotorista() {
 
         setPassageiros([]);
         setConsultaPresencas(null);
+        setMudancasAbertas(false);
         setAlunosPendentes([]);
         viagemConfirmadaRef.current=null;
         setEstadoViagem(null);
@@ -324,7 +331,13 @@ export default function HomeMotorista() {
             if (!atual()) return false;
 
             setPassageiros(dados);
-            setConsultaPresencas({owner, turmaId, em: Date.now()});
+            const em=Date.now();
+            setConsultaPresencas(anterior=>{
+                const comparavel=anterior?.owner===owner&&anterior.turmaId===turmaId&&
+                    diaOperacionalPresenca(anterior.em)===diaOperacionalPresenca(em);
+                const mudancas=comparavel?acumularMudancasPresenca(anterior.mudancas,compararPresencas(anterior.lista,dados)):[];
+                return {owner,turmaId,em,lista:dados,mudancas};
+            });
 
             return dados;
         } catch (e) {
@@ -493,6 +506,8 @@ export default function HomeMotorista() {
         !carregandoPassageiros &&
         !erroPassageiros &&
         !erroCarga;
+
+    const mudancasPresencas = presencasDisponiveis ? consultaPresencas?.mudancas ?? [] : [];
 
     const todosResponderam =
         presencasDisponiveis && pendentes === 0;
@@ -1095,6 +1110,31 @@ export default function HomeMotorista() {
                                 {!presencasDisponiveis ? ' · Atualização necessária' : ''}
                             </Text>
                         )}
+
+                        {mudancasPresencas.length>0 && <View style={{gap:8}}>
+                            <Pressable accessibilityRole="button" accessibilityState={{expanded:mudancasAbertas}}
+                                onPress={()=>setMudancasAbertas(v=>!v)} style={styles.menuRow}>
+                                <Ionicons name="refresh-circle-outline" size={23} color={theme.colors.primary}/>
+                                <Text style={[styles.menuTitle,styles.flex]}>{mudancasPresencas.length} {mudancasPresencas.length===1?'passageiro com alteração':'passageiros com alterações'}</Text>
+                                <Ionicons name={mudancasAbertas?'chevron-up':'chevron-down'} size={19} color={theme.colors.textLight}/>
+                            </Pressable>
+                            {mudancasAbertas && <>
+                                <Text style={styles.muted}>Alterações detectadas entre consultas desta sessão.</Text>
+                                {mudancasPresencas.map(m=><View key={m.id} style={{paddingVertical:8,gap:3}}>
+                                    <Text style={styles.menuTitle}>{m.nome}</Text>
+                                    <Text style={styles.muted}>{m.tipo==='entrou'?'Novo passageiro aprovado':m.tipo==='saiu'?'Não consta mais na lista':
+                                        (m.antes!==m.depois?rotuloStatus(m.antes??undefined)+' → '+rotuloStatus(m.depois??undefined):'Endereço alterado')+
+                                        (m.idaAlterada?' · Ponto de ida alterado':'')+(m.voltaAlterada?' · Ponto de volta alterado':'')}</Text>
+                                </View>)}
+                                <Pressable accessibilityRole="button" onPress={()=>{
+                                    setConsultaPresencas(atual=>atual?.owner===conta.current&&atual.turmaId===turmaSelecionada.id?{...atual,mudancas:[]}:atual);
+                                    setMudancasAbertas(false);
+                                }} style={styles.menuRow}>
+                                    <Ionicons name="checkmark-done" size={23} color={theme.colors.primary}/>
+                                    <Text style={styles.menuTitle}>Marcar alterações como conferidas</Text>
+                                </Pressable>
+                            </>}
+                        </View>}
 
                         <View style={styles.tripList}>
                             {(['IDA', 'VOLTA'] as const).map(
