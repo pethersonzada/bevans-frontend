@@ -28,22 +28,34 @@ export async function apiRequest(token, path, options={}) {
   const {expectedStatus,timeoutMs,signal:external,...fetchOptions}=options;
   if(expectedStatus!==undefined&&(!Number.isInteger(expectedStatus)||expectedStatus<200||expectedStatus>299))throw new ApiError('Status HTTP esperado inválido.',0,'contract');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs || 16000);
-  const abort = () => controller.abort();
-  if (external?.aborted) controller.abort(); else external?.addEventListener('abort', abort, {once:true});
+  const metodo=String(fetchOptions.method||'GET').toUpperCase();
+  const mutacao=!['GET','HEAD','OPTIONS'].includes(metodo);
+  let motivo=null;
+  const cancelar=kind=>{if(motivo!==null)return;motivo=kind;controller.abort();};
+  const timeout = setTimeout(() => cancelar('timeout'), timeoutMs || 16000);
+  const abort = () => cancelar('aborted');
+  if (external?.aborted) abort(); else external?.addEventListener('abort', abort, {once:true});
+  const conferirCancelamento=()=>{
+    if(motivo==='aborted')throw new ApiError(mutacao?'A requisição foi cancelada. Confira o servidor antes de repetir uma alteração.':'Consulta cancelada.',0,'aborted');
+    if(motivo==='timeout')throw new ApiError(mutacao?'A requisição expirou. Confira o servidor antes de repetir uma alteração.':'O servidor demorou para responder. Tente novamente.',0,'timeout');
+  };
   try {
+    conferirCancelamento();
     const response = await fetch(url, {
       ...fetchOptions, signal:controller.signal, cache:'no-store',
       headers:{...fetchOptions.headers, Authorization:`Bearer ${token}`},
     });
+    conferirCancelamento();
     if (!response.ok) {
       let message = `Falha na API (HTTP ${response.status}).`;
       try { const body = await response.text(); if (body) {const data=JSON.parse(body);message=data.message||data.mensagem||data.detail||message;} } catch {}
+      conferirCancelamento();
       throw new ApiError(message, response.status);
     }
     if (expectedStatus!==undefined&&response.status!==expectedStatus)throw new ApiError('O servidor não confirmou o status esperado (HTTP '+response.status+'). Consulte o estado oficial antes de repetir.',response.status,'contract');
     if (response.status === 204) return null;
     const raw = await response.text();
+    conferirCancelamento();
     if (!raw.trim()) return null;
     try {return JSON.parse(raw);} catch {
       // Algumas mutações do backend respondem HTTP 200 com confirmação textual.
@@ -52,7 +64,7 @@ export async function apiRequest(token, path, options={}) {
     }
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    if (controller.signal.aborted) throw new ApiError('A requisição expirou ou foi cancelada. Confira o servidor antes de repetir uma alteração.', 0, 'timeout');
+    conferirCancelamento();
     throw new ApiError('Sem conexão com o servidor. Confira a rede e tente novamente.', 0, 'network');
   } finally {clearTimeout(timeout);external?.removeEventListener('abort', abort);}
 }
