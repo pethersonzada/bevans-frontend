@@ -1,0 +1,73 @@
+"""Verify the signed APK, its upgrade metadata and native library coverage."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+CERT = "5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8"
+PACKAGE = "com.bevans.app"
+ABIS = {"universal": {"armeabi-v7a", "arm64-v8a", "x86", "x86_64"}, "arm64": {"arm64-v8a"}}
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def tool(name):
+    roots = Path(os.environ["ANDROID_HOME"]) / "build-tools"
+    matches = [p for p in roots.glob("*/" + name) if p.is_file()]
+    require(matches, name + " indisponível")
+    return str(sorted(matches, key=lambda p: tuple(int(x) for x in re.findall(r"\d+",p.parent.name)))[-1])
+
+def libraries(apk):
+    with zipfile.ZipFile(apk) as z:
+        result = {}
+        for name in z.namelist():
+            parts = name.split("/")
+            if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
+                result.setdefault(parts[1], []).append(parts[2])
+        return {abi: sorted(set(libs)) for abi, libs in sorted(result.items())}
+
+def verify(apk, variant, revision, remote, output):
+    require(re.fullmatch(r"[0-9a-f]{40}", revision), "SHA inválido")
+    signature = subprocess.check_output([tool("apksigner"), "verify", "--print-certs", apk], text=True)
+    certs = set(re.findall(r"certificate SHA-256 digest:\s*([a-fA-F0-9]{64})", signature))
+    require({x.lower() for x in certs} == {CERT}, "certificado divergente")
+    badging = subprocess.check_output([tool("aapt"), "dump", "badging", apk], text=True)
+    match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
+    require(match is not None, "metadados do pacote ausentes")
+    package, version, name = match.groups()
+    version = int(version)
+    expected = int(json.loads(Path(remote).read_text())["versionCode"])
+    require(package == PACKAGE and version >= 1 and version == expected, "package/versionCode incompatível com baseline ou EAS remoto")
+    libs = libraries(apk)
+    require(set(libs) == ABIS[variant], "ABIs divergentes")
+    require(all(any("mapbox" in n.lower() for n in names) for names in libs.values()), "biblioteca Mapbox ausente")
+    with open(apk, "rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    metadata = dict(revision=revision, variant=variant, sha256=digest, certificate_sha256=CERT,
+                    package=package, versionCode=version, versionName=name, remoteVersionCode=expected,
+                    abis=sorted(libs), libraries=libs, bytes=Path(apk).stat().st_size,
+                    run_id=os.environ.get("GITHUB_RUN_ID"), run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+                    artifact="bevans-preview-arm64" if variant=="arm64" else "bevans-preview",
+                    retention_days=7, installation_tested=False)
+    Path(output).write_text(json.dumps(metadata, indent=2)+"\n")
+    print(json.dumps(metadata, indent=2))
+
+def compare(universal, arm):
+    a, b = (json.loads(Path(p).read_text()) for p in (universal, arm))
+    for key in ("revision", "certificate_sha256", "package", "versionCode", "versionName", "remoteVersionCode", "run_id", "run_attempt"):
+        require(a[key] == b[key], "variantes divergem: " + key)
+    require(a["variant"] == "universal" and b["variant"] == "arm64", "variantes incorretas")
+    require(set(a["abis"]) == ABIS["universal"] and set(b["abis"]) == ABIS["arm64"], "ABIs incorretas")
+    require(a["libraries"]["arm64-v8a"] == b["libraries"]["arm64-v8a"], "cobertura arm64 divergente")
+    print(json.dumps({"revision":a["revision"], "versionCode":a["versionCode"], "versionName":a["versionName"], "universal_bytes":a["bytes"], "arm64_bytes":b["bytes"], "arm64_native_libraries":len(b["libraries"]["arm64-v8a"]), "installation_tested":False},indent=2))
+
+if __name__ == "__main__":
+    if sys.argv[1] == "compare":
+        compare(*sys.argv[2:])
+    else:
+        verify(*sys.argv[1:])
