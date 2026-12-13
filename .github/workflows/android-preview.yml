@@ -1,20 +1,17 @@
 name: Android Preview APK
 
 on:
-  push:
-    branches: [integracao/navegacao-completa]
-    paths: ['.github/workflows/android-preview.yml']
-  pull_request:
-    branches: [main]
-    types: [ready_for_review]
-  workflow_run:
-    workflows: ['Validação do frontend']
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
     inputs:
       diagnostico_navegacao:
-        description: Registrar tempos de navegação no log do Android
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      diagnostico_navegacao:
         type: boolean
         default: false
 
@@ -27,24 +24,12 @@ concurrency:
 
 jobs:
   build:
-    # Valida apenas a branch de integração própria, nunca PR de fork.
-    if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.number == 139 &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'melhoria/aderencia-visual-trajeto' &&
-      github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main' &&
-      (startsWith(github.event.workflow_run.head_commit.message, 'Consolida a navegação persistente, recuperação e Picture-in-Picture') ||
-      startsWith(github.event.workflow_run.head_commit.message, 'Melhora a aderência visual do veículo e preserva o trajeto percorrido'))) ||
-      github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CI: 'true'
-      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ (github.event_name != 'workflow_dispatch' || inputs.diagnostico_navegacao) && '1' || '0' }}
-      EXPO_PUBLIC_NAV_REVISION: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
+      EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ inputs.diagnostico_navegacao && '1' || '0' }}
+      EXPO_PUBLIC_NAV_REVISION: ${{ inputs.revision || github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
@@ -55,15 +40,19 @@ jobs:
       EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
       EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
       RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+    defaults:
+      run:
+        working-directory: apps/mobile
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
