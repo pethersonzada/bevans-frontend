@@ -1,0 +1,25 @@
+{
+  "name": "rota-estudantil-site",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@firebase/app": "0.16.7",
+    "@firebase/auth": "1.13.11",
+    "next": "16.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "^4"
+  }
+}
