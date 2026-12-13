@@ -1,0 +1,47 @@
+name: Contrato de navegação com backend independente
+on:
+  push:
+    branches: [integracao/monorepo-frontend]
+    paths: ['.github/workflows/navigation-contract-integration.yml', 'apps/mobile/src/services/**', 'apps/mobile/src/config/api.ts', 'packages/**']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/navigation-contract-integration.yml', 'apps/mobile/src/services/**', 'apps/mobile/src/config/api.ts', 'packages/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: '69ecc7d7acf7f79beaa1e398d31a5d3325171c58'
+          path: backend-validation
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar frontend sem segredos
+        working-directory: apps/mobile
+        run: npm ci --ignore-scripts
+      - name: Executar contrato real com PostgreSQL descartável
+        working-directory: backend-validation
+        env:
+          BEVANS_FRONTEND_DIR: ${{ github.workspace }}/apps/mobile
+          HIBERNATE_DDL_AUTO: validate
+          BEVANS_CROSS_METRICS: ${{ runner.temp }}/bevans-cross-metrics.json
+        run: mvn --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=NavigationCrossRepositoryCheck#contratoRealComFrontend test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bevans-cross-metrics
+          path: ${{ runner.temp }}/bevans-cross-metrics.json
+          if-no-files-found: error

@@ -964,3 +964,15 @@ test('favorito pendente preserva a rota que o passageiro abriu em seguida',async
  await expect(page.getByRole('button',{name:'Favoritar'}).first()).toBeEnabled();
  await expect(titulo).toBeVisible();
 });
+
+// Capturas de homologação com dados fictícios, nunca contas ou dados reais.
+for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+ test('evidência visual '+viewport.width,async ({page},testInfo)=>{
+  await page.setViewportSize(viewport);
+  await page.goto('/');
+  await expect(page.locator('body')).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('landing-'+viewport.width+'.png'),fullPage:true,animations:'disabled'});
+  await mockedLogin(page,'MOTORISTA','uid-homologacao');
+  await page.screenshot({path:testInfo.outputPath('painel-'+viewport.width+'.png'),fullPage:true,animations:'disabled'});
+ });
+}
