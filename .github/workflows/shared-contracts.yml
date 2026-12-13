@@ -2,10 +2,10 @@ name: Contratos compartilhados
 on:
   push:
     branches: [main, integracao/monorepo-frontend]
-    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml']
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py']
   pull_request:
     branches: [main]
-    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml']
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,4 +24,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python3 -m py_compile .github/scripts/apk-evidence.py
       - run: node --experimental-strip-types --test packages/tests/*.test.mjs
