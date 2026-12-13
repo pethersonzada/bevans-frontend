@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'pethersonzada/bevans-frontend' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integracao/monorepo-frontend') && (!inputs.revision || inputs.revision == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -39,16 +40,6 @@ jobs:
       BEVANS_APK_ARCH: ${{ inputs.arquitetura || 'universal' }}
       EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ inputs.diagnostico_navegacao && '1' || '0' }}
       EXPO_PUBLIC_NAV_REVISION: ${{ inputs.revision || github.sha }}
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
-      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
-      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
-      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-      EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
-      RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -71,11 +62,7 @@ jobs:
         env:
           FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN em Actions secrets"; exit 1; }
           test -n "$FIREBASE_CONFIG" || { echo "::error::Configure GOOGLE_SERVICES_JSON com o JSON original em Actions secrets"; exit 1; }
-          for name in EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do
-            test -n "${!name}" || { echo "::error::Configure $name em Actions secrets"; exit 1; }
-          done
           umask 077
           printf '%s' "$FIREBASE_CONFIG" > "$RUNNER_TEMP/google-services.json"
           node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/google-services.json","utf8")); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")) throw new Error("Firebase incompatível com com.bevans.app")'
@@ -117,15 +104,36 @@ jobs:
           echo "GRADLE_USER_HOME=$gradle_home" >> "$GITHUB_ENV"
       - name: Instalar dependências
         run: npm ci
+      - name: Consultar versionCode remoto sem alterá-lo
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@27.11.0 build:version:get --platform android --profile preview --json --non-interactive > "$RUNNER_TEMP/bevans-remote-version.json"
+          node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1])); const n=Number(p.versionCode); if(!Number.isSafeInteger(n)||n<1) throw Error("versionCode remoto ausente ou inferior à baseline 1"); console.log("versionCode remoto:", n)' "$RUNNER_TEMP/bevans-remote-version.json"
       - name: Gerar APK com EAS local e assinatura remota
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
         shell: bash
         run: |
+          for name in EXPO_TOKEN EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do
+            test -n "${!name}" || { echo "::error::Configure $name"; exit 1; }
+          done
           df -h / "$RUNNER_TEMP"
           # Registrar espaço e memória durante o build, inclusive no empacotamento.
           (while true; do date -u; df -h / "$RUNNER_TEMP"; free -h; sleep 60; done) &
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          npx --yes eas-cli@27.11.0 build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/bevans-preview.apk"
+          npx --yes eas-cli@27.11.0 build --platform android --profile preview --local --non-interactive --freeze-credentials --output "$RUNNER_TEMP/bevans-preview.apk"
       - name: Diagnóstico final do runner
         if: always()
         shell: bash
@@ -136,20 +144,10 @@ jobs:
       - name: Registrar integridade do APK
         shell: bash
         run: |
-          test -s "$RUNNER_TEMP/bevans-preview.apk"
-          (cd "$RUNNER_TEMP" && sha256sum bevans-preview.apk > bevans-preview.apk.sha256 && cat bevans-preview.apk.sha256)
-          printf '%s\n' "$EXPO_PUBLIC_NAV_REVISION" > "$RUNNER_TEMP/bevans-preview.revision"
-          stat -c 'APK bytes: %s' "$RUNNER_TEMP/bevans-preview.apk"
           test "$(git rev-parse HEAD)" = "$EXPO_PUBLIC_NAV_REVISION"
-          echo "Revisão: $EXPO_PUBLIC_NAV_REVISION; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
-          apksigner=$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          test -x "$apksigner"
-          "$apksigner" verify --print-certs "$RUNNER_TEMP/bevans-preview.apk" | tee "$RUNNER_TEMP/bevans-preview.cert"
-          grep -F "certificate SHA-256 digest: 5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8" "$RUNNER_TEMP/bevans-preview.cert"
-          python3 ../../.github/scripts/verificar-arquiteturas-apk.py "$RUNNER_TEMP/bevans-preview.apk" "$BEVANS_APK_ARCH"
-          aapt=$(find "${ANDROID_HOME:?}/build-tools" -type f -name aapt | sort -V | tail -n 1)
-          "$aapt" dump badging "$RUNNER_TEMP/bevans-preview.apk" | grep "^package:" | tee "$RUNNER_TEMP/bevans-preview.package"
-          grep -F "name='com.bevans.app'" "$RUNNER_TEMP/bevans-preview.package"
+          python3 ../../.github/scripts/apk-evidence.py "$RUNNER_TEMP/bevans-preview.apk" "$BEVANS_APK_ARCH" "$EXPO_PUBLIC_NAV_REVISION" "$RUNNER_TEMP/bevans-remote-version.json" "$RUNNER_TEMP/bevans-apk-metadata.json"
+          (cd "$RUNNER_TEMP" && sha256sum bevans-preview.apk > bevans-preview.apk.sha256)
+          printf '%s\n' "$EXPO_PUBLIC_NAV_REVISION" > "$RUNNER_TEMP/bevans-preview.revision"
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
@@ -158,7 +156,6 @@ jobs:
             ${{ runner.temp }}/bevans-preview.apk
             ${{ runner.temp }}/bevans-preview.apk.sha256
             ${{ runner.temp }}/bevans-preview.revision
-            ${{ runner.temp }}/bevans-preview.cert
-            ${{ runner.temp }}/bevans-preview.package
+            ${{ runner.temp }}/bevans-apk-metadata.json
           if-no-files-found: error
           retention-days: 7

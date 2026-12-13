@@ -19,6 +19,8 @@ on:
       - 'apps/web/app/lib/assistente*.mjs'
       - 'apps/web/app/lib/conhecimento-bevans.mjs'
       - 'apps/web/app/components/AssistenteFlutuante.jsx'
+      - 'apps/web/scripts/verificar-assistente-publico.mjs'
+      - 'apps/web/tests/assistente*.mjs'
       - '.github/workflows/assistente-publico.yml'
   workflow_dispatch:
 

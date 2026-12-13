@@ -59,6 +59,11 @@ jobs:
       - name: Run browser smoke tests (no real credentials or backend mutations)
         run: |
           "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" test --config=e2e/playwright.config.mjs
+      - name: Confirmar quatro capturas de homologação
+        run: |
+          for name in landing-1440.png landing-390.png painel-1440.png painel-390.png; do
+            test "$(find test-results -name "$name" -type f | wc -l)" -eq 1
+          done
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,5 +72,5 @@ jobs:
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7

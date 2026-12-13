@@ -1,0 +1,44 @@
+name: Android experimental - par universal e ARM64
+on:
+  push:
+    branches: [integracao/monorepo-frontend]
+    paths: ['.github/workflows/android-release-pair.yml', '.github/workflows/android-preview.yml', '.github/scripts/apk-evidence.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'pethersonzada/bevans-frontend' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integracao/monorepo-frontend')
+    uses: ./.github/workflows/frontend.yml
+    with:
+      revision: ${{ github.sha }}
+  apk:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [universal, arm64]
+    uses: ./.github/workflows/android-preview.yml
+    with:
+      revision: ${{ github.sha }}
+      arquitetura: ${{ matrix.variant }}
+    secrets: inherit
+  compare:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bevans-preview*
+          path: apks
+      - run: |
+          python3 .github/scripts/apk-evidence.py compare apks/bevans-preview/bevans-apk-metadata.json apks/bevans-preview-arm64/bevans-apk-metadata.json | tee apk-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-comparison
+          path: apk-comparison.json
+          if-no-files-found: error
+          retention-days: 7
