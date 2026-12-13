@@ -2,7 +2,7 @@ name: Quality checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, integracao/monorepo-frontend]
     paths: ['apps/web/**', 'packages/**', '.github/workflows/web-quality.yml', 'package.json', 'package-lock.json']
   pull_request:
     branches: [main]

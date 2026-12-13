@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
   push:
-    branches: [main]
+    branches: [main, integracao/monorepo-frontend]
     paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
   workflow_dispatch:
   workflow_call:
@@ -59,8 +59,8 @@ jobs:
       - name: Run browser smoke tests (no real credentials or backend mutations)
         run: |
           "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" test --config=e2e/playwright.config.mjs
-      - name: Upload browser report on failure
-        if: failure()
+      - name: Upload browser evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: browser-smoke-report

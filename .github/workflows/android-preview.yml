@@ -3,6 +3,11 @@ name: Android Preview APK
 on:
   workflow_dispatch:
     inputs:
+      arquitetura:
+        description: ABI do APK experimental
+        type: choice
+        options: [universal, arm64]
+        default: universal
       diagnostico_navegacao:
         type: boolean
         default: false
@@ -11,6 +16,9 @@ on:
       revision:
         type: string
         required: true
+      arquitetura:
+        type: string
+        default: universal
       diagnostico_navegacao:
         type: boolean
         default: false
@@ -19,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-preview
+  group: android-preview-${{ inputs.arquitetura || 'universal' }}
   cancel-in-progress: false
 
 jobs:
@@ -28,6 +36,7 @@ jobs:
     timeout-minutes: 90
     env:
       CI: 'true'
+      BEVANS_APK_ARCH: ${{ inputs.arquitetura || 'universal' }}
       EXPO_PUBLIC_NAV_DIAGNOSTICS: ${{ inputs.diagnostico_navegacao && '1' || '0' }}
       EXPO_PUBLIC_NAV_REVISION: ${{ inputs.revision || github.sha }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -99,6 +108,12 @@ jobs:
           org.gradle.parallel=false
           org.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
           GRADLE_PROPERTIES
+          case "$BEVANS_APK_ARCH" in
+            universal) abis=armeabi-v7a,arm64-v8a,x86,x86_64 ;;
+            arm64) abis=arm64-v8a ;;
+            *) exit 1 ;;
+          esac
+          printf '\nreactNativeArchitectures=%s\n' "$abis" >> "$gradle_home/gradle.properties"
           echo "GRADLE_USER_HOME=$gradle_home" >> "$GITHUB_ENV"
       - name: Instalar dependências
         run: npm ci
@@ -129,14 +144,21 @@ jobs:
           echo "Revisão: $EXPO_PUBLIC_NAV_REVISION; diagnóstico: $EXPO_PUBLIC_NAV_DIAGNOSTICS"
           apksigner=$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           test -x "$apksigner"
-          "$apksigner" verify --print-certs "$RUNNER_TEMP/bevans-preview.apk"
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/bevans-preview.apk" | tee "$RUNNER_TEMP/bevans-preview.cert"
+          grep -F "certificate SHA-256 digest: 5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8" "$RUNNER_TEMP/bevans-preview.cert"
+          python3 ../../.github/scripts/verificar-arquiteturas-apk.py "$RUNNER_TEMP/bevans-preview.apk" "$BEVANS_APK_ARCH"
+          aapt=$(find "${ANDROID_HOME:?}/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          "$aapt" dump badging "$RUNNER_TEMP/bevans-preview.apk" | grep "^package:" | tee "$RUNNER_TEMP/bevans-preview.package"
+          grep -F "name='com.bevans.app'" "$RUNNER_TEMP/bevans-preview.package"
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: bevans-preview
+          name: ${{ env.BEVANS_APK_ARCH == 'arm64' && 'bevans-preview-arm64' || 'bevans-preview' }}
           path: |
             ${{ runner.temp }}/bevans-preview.apk
             ${{ runner.temp }}/bevans-preview.apk.sha256
             ${{ runner.temp }}/bevans-preview.revision
+            ${{ runner.temp }}/bevans-preview.cert
+            ${{ runner.temp }}/bevans-preview.package
           if-no-files-found: error
           retention-days: 7
