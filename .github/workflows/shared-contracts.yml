@@ -1,0 +1,27 @@
+name: Contratos compartilhados
+on:
+  push:
+    branches: [main, integracao/monorepo-frontend]
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml']
+  pull_request:
+    branches: [main]
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tz: [UTC, America/Recife]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test packages/tests/*.test.mjs
