@@ -45,10 +45,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: bevans-preview*
-          path: apks
+          pattern: bevans-preview-evidence*
+          path: evidencias
       - run: |
-          python3 .github/scripts/apk-evidence.py compare apks/bevans-preview/bevans-apk-metadata.json apks/bevans-preview-arm64/bevans-apk-metadata.json | tee apk-comparison.json
+          python3 .github/scripts/apk-evidence.py compare evidencias/bevans-preview-evidence/bevans-apk-metadata.json evidencias/bevans-preview-evidence-arm64/bevans-apk-metadata.json | tee apk-comparison.json
       - uses: actions/upload-artifact@v4
         with:
           name: apk-comparison
