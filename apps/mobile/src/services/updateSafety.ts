@@ -1,22 +1,33 @@
 import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import {getApiSession,isApiSessionActive,estadoMutacoesAtualizacao} from '../config/api';
-import {TAREFA_GPS} from './gpsSegundoPlano';
+import {apiRequest,getApiSession,isApiSessionActive,estadoMutacoesAtualizacao,prepararBarreiraAtualizacao,gpsForegroundAtualizacao,type ApiSession} from '../config/api';
+import {TAREFA_GPS,gpsSegundoPlanoAtualizacaoOcupado} from './gpsSegundoPlano';
 import {existeMotorSegundoPlano} from './amostrasSegundoPlano';
 import {pipNativo} from './pipNativo';
-import type {SessionUser} from './session';
-import {canInstall} from '../../../../packages/updates/index.ts';
-// Existing per-resource reads are not a global maintenance lease. Never assume an inactive account.
-// The missing contract must cover all modalities, other clients and in-flight mutations.
-export async function autorizarInstalacao(user:SessionUser):Promise<boolean>{
- const session=getApiSession();
- if(!user.id||!session||AppState.currentState!=='active'||pipNativo.ativo())return false;
- try{
-  const keys=await AsyncStorage.getAllKeys();
-  const persisted=await AsyncStorage.multiGet(keys.filter(k=>k.startsWith('@bevans:sessao-navegacao:v1:')||k==='@bevans:gps-ativo:v1'));
-  const gpsActive=await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS)||existeMotorSegundoPlano()||persisted.some(([,v])=>v!==null);
-  const mutations=estadoMutacoesAtualizacao();
-  return canInstall({foreground:AppState.currentState==='active',officialStateKnown:false,activeOperation:true,pendingMutation:mutations.pending>0||mutations.uncertain||mutations.locked,gpsActive,sessionUnchanged:isApiSessionActive(session),explicitConsent:true});
- }catch{return false;}
+import {navegacaoAtualizacaoOcupada} from '../contexts/SessaoNavegacaoContext';
+import {chaveIdentidadeNavegacao,persistenciaIdentidade} from './sessaoNavegacao';
+import {createMaintenanceCoordinator,validLeaseId,type MaintenanceRecord} from '../../../../packages/updates/maintenance.ts';
+import type {UpdateTransport} from '../../../../packages/updates/controller.ts';
+const KEY='@bevans:reserva-atualizacao:v1';
+type Captured={uid:string;current():boolean;session:ApiSession};
+export function criarSegurancaAtualizacao(native:UpdateTransport){
+ return createMaintenanceCoordinator({
+  session(){const session=getApiSession();if(!session)return null;return {uid:session.owner.uid,session,current:()=>isApiSessionActive(session)};},
+  async localIdle(s){
+   if(!s.current()||AppState.currentState!=='active'||pipNativo.ativo()||navegacaoAtualizacaoOcupada()||gpsForegroundAtualizacao()||gpsSegundoPlanoAtualizacaoOcupado()||existeMotorSegundoPlano()||estadoMutacoesAtualizacao().pending!==0)return false;
+   try{
+    const stored=await persistenciaIdentidade.executar(()=>AsyncStorage.multiGet([chaveIdentidadeNavegacao(s.uid),'@bevans:gps-ativo:v1']));
+    const gps=await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS);
+    return !gps&&!stored.some(([,v])=>v!==null)&&s.current()&&AppState.currentState==='active'&&!pipNativo.ativo()&&!navegacaoAtualizacaoOcupada()&&!gpsForegroundAtualizacao()&&!gpsSegundoPlanoAtualizacaoOcupado()&&!existeMotorSegundoPlano()&&estadoMutacoesAtualizacao().pending===0;
+   }catch{return false;}
+  },
+  freeze:prepararBarreiraAtualizacao,
+  async read(){const raw=await AsyncStorage.getItem(KEY);if(!raw)return null;const record=JSON.parse(raw) as MaintenanceRecord;if(!validLeaseId(record.id)||typeof record.uid!=='string'||!record.uid)throw Error('Reserva local inválida.');return record;},
+  async write(record){if(record)await AsyncStorage.setItem(KEY,JSON.stringify(record));else await AsyncStorage.removeItem(KEY);},
+  newId(){if(!native.newRequestId)throw Error('Atualizador indisponível.');return native.newRequestId();},
+  async request(s,path,method,body){const captured=s as Captured;if(!captured.current())throw Error('Sessão alterada.');const value=await apiRequest(path,{method,body:body===undefined?undefined:JSON.stringify(body),signal:captured.session.signal,affectsData:false,timeoutMs:10000});if(!captured.current())throw Error('Sessão alterada.');return value;},
+  now:()=>performance.now(),
+  cancelNative:()=>native.cancelInstall?.()??Promise.resolve(false),
+ });
 }

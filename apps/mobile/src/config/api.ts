@@ -4,7 +4,7 @@ import {fetch as expoFetch} from 'expo/fetch';
 // SDK 57: o adapter Expo aplica redirect:error no OkHttp, ao contrário de depender de um polyfill global.
 const transporteNativo=expoFetch as unknown as typeof fetch;
 import {criarRenovacaoToken,definitiveCode,classifyUnauthorized,limparTokens,type TokenState} from '../../../../packages/auth/index.ts';
-import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP,criarBarreiraOperacional} from '../../../../packages/api/index.ts';
+import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP,criarBarreiraOperacional,rotaReservaAtualizacao,encerramentoSeguro} from '../../../../packages/api/index.ts';
 
 export type ApiErrorKind = 'http' | 'network' | 'firebase' | 'timeout' | 'aborted' | 'session' | 'invalid-response';
 
@@ -214,18 +214,22 @@ type ApiOptions = RequestInit & { timeoutMs?: number; affectsData?: boolean };
 // Preserve Response for callers that handle individual HTTP statuses.
 const barreiraOperacional=criarBarreiraOperacional();
 export const estadoMutacoesAtualizacao=barreiraOperacional.snapshot;
+export const prepararBarreiraAtualizacao=barreiraOperacional.prepareMaintenance;
+const gpsForeground=new Set<object>();
+export function registrarGpsAtualizacao(){const token={};gpsForeground.add(token);return()=>{gpsForeground.delete(token);};}
+export function gpsForegroundAtualizacao(){return gpsForeground.size>0;}
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
     const { timeoutMs = 20000, affectsData, signal, ...requestOptions } = options;
     const session = getApiSession();
     const method=(requestOptions.method||'GET').toUpperCase();
-    const mutation=!metodoSeguro(method)&&!(method==='POST'&&path==='/geocoding/search'&&affectsData===false&&typeof requestOptions.body==='string');
+    const mutation=!metodoSeguro(method)&&!rotaReservaAtualizacao(path)&&!(method==='POST'&&path==='/geocoding/search'&&affectsData===false&&typeof requestOptions.body==='string');
     let complete:((confirmed:boolean)=>void)|undefined;
     let confirmed=false;
     const cancellation = (cause:'timeout'|'aborted') => session?.signal.aborted
         ? (session as SessionState).reason ?? sessionChanged()
         : new ApiError(cause==='timeout'?'O servidor demorou para responder. Tente novamente.':'Operação cancelada.',cause);
     try {
-        if(mutation)complete=barreiraOperacional.begin();
+        if(mutation)complete=barreiraOperacional.begin(encerramentoSeguro(method,path));
         return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
@@ -243,7 +247,7 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
             if (response.ok && (affectsData ?? !safe)) dataRevision++;
             const result = materializarResposta(response,body);
             responseSessions.set(result, session);
-            confirmed=response.ok;
+            confirmed=response.ok||(response.status>=400&&response.status<500&&response.status!==408);
             return result;
         },{timeoutMs,signals:[signal,session?.signal],erro:cancellation});
     } catch(error) {
