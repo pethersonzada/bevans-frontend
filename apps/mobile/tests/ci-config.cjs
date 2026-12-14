@@ -6,7 +6,7 @@ test('normal local configuration preserves dotenv loading and HTTPS release beha
 
 test('geocoding ships without direct provider endpoints or a Geoapify build secret', () => {
     const service = fs.readFileSync('src/services/enderecoSearch.ts', 'utf8');
-    const workflow = fs.readFileSync('.github/workflows/android-preview.yml', 'utf8');
+    const workflow = fs.readFileSync('../../.github/workflows/android-preview.yml', 'utf8');
     assert.match(service, /apiFetch\('\/geocoding\/search'/);
     assert.doesNotMatch(service, /api\.mapbox\.com|api\.geoapify\.com|permanent=true|EXPO_PUBLIC_GEOAPIFY_API_KEY/);
     assert.doesNotMatch(workflow, /EXPO_PUBLIC_GEOAPIFY_API_KEY/);
@@ -21,4 +21,12 @@ test('GPS headless usa entry própria e plugin Android com serviço de localiza�
     const loc=config({EXPO_NO_DOTENV:'1'}).expo.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-location');
     assert.equal(loc[1].isAndroidBackgroundLocationEnabled,true);
     assert.equal(loc[1].isAndroidForegroundServiceEnabled,true);
+});
+
+// No monorepo, somente workflows na raiz são executáveis pelo GitHub Actions.
+test('workflows canônicos da raiz e ausência das cópias antigas',()=>{
+ const root=require('node:path').resolve(__dirname,'../../..');
+ for(const name of ['android-preview','frontend','assistente-publico','web-browser','deploy-http-smoke','jornadas-reais-staging','web-quality','staging-readonly'])assert.ok(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),name);
+ assert.equal(fs.existsSync(require('node:path').join(root,'apps/mobile/.github/workflows/android-preview.yml')),false);
+ assert.equal(fs.existsSync(require('node:path').join(root,'apps/web/.github/workflows/quality.yml')),false);
 });
