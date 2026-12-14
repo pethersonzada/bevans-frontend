@@ -13,14 +13,18 @@ adb wait-for-device
 if adb shell pm list packages com.bevans.app | grep -q 'package:com.bevans.app'; then echo "Unexpected preexisting package"; exit 1; fi
 adb install "$out/v1.apk"
 adb shell am start -n com.bevans.app/expo.modules.bevansupdates.FixtureActivity
-adb shell run-as com.bevans.app sh -c 'cat > files/update.apk' < "$out/v2.apk"
+adb shell run-as com.bevans.app mkdir -p files
+adb shell -T 'run-as com.bevans.app sh -c "cat > files/update.apk"' < "$out/v2.apk"
+# Verify the input before invoking the system installer.
+test "$(sha256sum "$out/v2.apk" | cut -d' ' -f1)" = "$(adb shell run-as com.bevans.app sha256sum files/update.apk | tr -d '\r' | cut -d' ' -f1)"
 tap_text(){
   python3 - "$@" <<'PY'
 import subprocess,sys,time,re,xml.etree.ElementTree as ET
 labels=[x.casefold() for x in sys.argv[1:]]
 for _ in range(40):
     subprocess.run(['adb','shell','uiautomator','dump','/sdcard/window.xml'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    raw=subprocess.check_output(['adb','shell','cat','/sdcard/window.xml'],text=True)
+    try: raw=subprocess.check_output(['adb','shell','cat','/sdcard/window.xml'],text=True,stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError: time.sleep(1);continue
     try: root=ET.fromstring(raw)
     except ET.ParseError: time.sleep(1);continue
     for n in root.iter('node'):
@@ -47,6 +51,12 @@ tap_text 'AUTHORIZE SOURCE'
 tap_text 'Allow from this source'
 adb shell input keyevent 4
 wait_ui 'permission=true'
+tap_text 'PREPARE UPDATE'
+wait_ui 'state=awaiting_confirmation'
+tap_text 'CANCEL UPDATE'
+wait_ui 'state=idle'
+# A cancelled install must leave the installed version and app data intact.
+wait_ui 'code=1 marker=preserved-fixture state=idle'
 tap_text 'PREPARE UPDATE'
 wait_ui 'state=awaiting_confirmation'
 tap_text 'CONFIRM UPDATE'
