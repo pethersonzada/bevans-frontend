@@ -1,5 +1,5 @@
 import {createHash,createPublicKey,sign,verify} from 'node:crypto';
-import {CERT,PACKAGE,ABIS,artifactUrl,parseManifest,verifyManifest,releaseTag} from '../../packages/updates/index.ts';
+import {CERT,PACKAGE,ABIS,privateArtifactPath,parseManifest,verifyManifest,releaseTag} from '../../packages/updates/index.ts';
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg);};
 export function manifestFromEvidence({evidence,identities,approvedSha,previousCode,notes,releasedAt,publicKey,channel='stable',provenance}){
  ensure(/^[a-f0-9]{40}$/.test(approvedSha||'')&&Number.isSafeInteger(previousCode)&&previousCode>=0,'Baseline de release inválida.');
@@ -19,7 +19,7 @@ export function manifestFromEvidence({evidence,identities,approvedSha,previousCo
   ensure(Number.isInteger(e.minAndroidSdk)&&e.minAndroidSdk>=28&&e.minAndroidSdk===first.minAndroidSdk&&!e.debuggable,'Compatibilidade ou build de depuração inválido.');
  }
  ensure(new Set(evidence.map(e=>e.variant)).size===2,'Variantes duplicadas.');
- return parseManifest({schema:1,...(provenance?{provenance}:{}),channel,packageName:PACKAGE,certificateSha256:CERT,versionName:first.versionName,versionCode:first.versionCode,commitSha:approvedSha,releasedAt,runtimeId:runtime,minAndroidSdk:first.minAndroidSdk,minInstalledVersionCode:1,notes,artifacts:evidence.map(e=>({variant:e.variant,abis:e.abis,url:artifactUrl(e.versionName,e.versionCode,e.variant,channel),bytes:e.bytes,sha256:e.sha256}))});
+ return parseManifest({schema:2,...(provenance?{provenance}:{}),channel,packageName:PACKAGE,certificateSha256:CERT,versionName:first.versionName,versionCode:first.versionCode,commitSha:approvedSha,releasedAt,runtimeId:runtime,minAndroidSdk:first.minAndroidSdk,minInstalledVersionCode:1,notes,artifacts:evidence.map(e=>({variant:e.variant,abis:e.abis,url:privateArtifactPath(channel,e.versionCode,e.variant),bytes:e.bytes,sha256:e.sha256}))});
 }
 export async function signRelease(manifest,privateKey){
  const raw=JSON.stringify(parseManifest(manifest),null,2)+'\n',publicKey=createPublicKey(privateKey);
