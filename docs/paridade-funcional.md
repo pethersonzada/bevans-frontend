@@ -446,3 +446,10 @@ BEV-AUD-001 / backend #103 permanece independente; isolamento de homologação n
 - CORS: o transporte usa cache:no-store sem enviar cabeçalho Cache-Control fora da allowlist, preservando o Retry-After exposto pelo backend.
 - Os carregadores VM legados passam a resolver imports TypeScript explícitos e os reexports reais. Nenhum teste removido ou convertido em mock da lógica compartilhada.
 - PR #152 é o primeiro incremento. PR #153 é empilhado sobre #152 para revisar apenas o gateway, sem mudança na branch consolidada ou produção.
+
+## Fase 5.1: seleção compartilhada da janela operacional (incremento experimental)
+
+- Baseline: PR #153 HEAD `958e271e5e31df0cf14e4eecfa99fc2f633a11d5`, sobre #152 `fcdbac5372cc4cff4d37c20c0c69742c65dc0750`. CI anterior: [#152](https://github.com/pethersonzada/bevans-frontend/actions/runs/49196893990) e [#153](https://github.com/pethersonzada/bevans-frontend/actions/runs/49197769358), seis jobs success em cada; revisões formais ainda ausentes. Nenhum merge autorizado por esta evidência isolada.
+- `packages/navigation/roteiro.ts`: seletor puro de até 24 destinos, sem mutar a fila nem deduplicar coordenadas. Consumidores reais: Android `SessaoNavegacaoMotor.tsx` via reexport e WebApp `gateway-web.mjs`. O Web deixa de rejeitar roteiros extensos e informa quantos destinos ainda aguardam conclusões oficiais; a próxima consulta manual usa o prefixo do snapshot atualizado.
+- Testes sintéticos: 1, 24, 25, 50 e 125 destinos, coincidências no seletor, prefixo de conclusões, falha por revisão na janela seguinte e roteiro encerrado. Nenhum dado real. Execuções do novo HEAD devem ser consultadas antes de aprovar.
+- Limite desta entrega: não existe ainda um orquestrador de sessão comum, transição automática da Web, confirmação operacional Web, recálculo automático, tracking/API/auth comuns, nem validação do arquivo EAS. Não confundir as janelas testadas com homologação física. Sem mudança de backend ou produção e sem atribuir o SHA deste incremento a APKs anteriores.
