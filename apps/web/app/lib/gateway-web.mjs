@@ -2,7 +2,7 @@ import {validarRoteiroOperacional,conferirSnapshotRoteiro,assinaturaRoteiroWeb} 
 import {pedidoGateway,identidadeRetentativa,buscarDirecoes,ErroDirecoes} from '../../../../packages/navigation/direcoes.ts';
 import {obterSessaoDirecoes,iniciarConsulta,reservarEnvio,finalizarConsulta,confirmarContador} from '../../../../packages/navigation/economia.ts';
 import {medirRota,posicaoCompativelComTrecho} from '../../../../packages/maps/index.ts';
-import {selecionarJanelaDirecoes,reconciliarFilaDirecoes} from '../../../../packages/navigation/roteiro.ts';
+import {selecionarJanelaDirecoes,reconciliarFilaDirecoes,seloConsultaOperacional} from '../../../../packages/navigation/roteiro.ts';
 
 export function lerSnapshotWeb(dados,viagemId,sentido){
  const painel=dados?.painel,pontos=validarRoteiroOperacional(dados?.roteiro);
@@ -13,7 +13,8 @@ export function lerSnapshotWeb(dados,viagemId,sentido){
  return {pontos,revisao:painel.ordemRevisao,concluidas:[...dados.paradasConcluidas],modalidade:painel.modalidade};
 }
 export function assinaturaSnapshotWeb(contexto,snapshot){
- return JSON.stringify([assinaturaRoteiroWeb(contexto,snapshot.pontos),snapshot.revisao,snapshot.concluidas,snapshot.modalidade]);
+ return seloConsultaOperacional(JSON.stringify([assinaturaRoteiroWeb(contexto,snapshot.pontos),snapshot.modalidade]),snapshot.revisao,
+  snapshot.pontos.slice(snapshot.concluidas.length+1).map(p=>p.chave));
 }
 // Reaproveita a janela somente se a revisão, modalidade e roteiro forem
 // idênticos e o prefixo oficial tiver avançado sem saltos ou reabertura.
