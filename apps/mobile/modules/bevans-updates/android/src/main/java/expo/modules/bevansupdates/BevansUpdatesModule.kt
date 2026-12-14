@@ -12,6 +12,7 @@ import org.json.JSONArray
 import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.functions.Queues
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -43,6 +44,7 @@ class BevansUpdatesModule:Module(){
  private fun prefs()=context().getSharedPreferences("bevans-updates-v2",Context.MODE_PRIVATE)
  private fun directory()=File(context().filesDir,"bevans-verified-updates").apply{mkdirs()}
  private fun clean(){directory().listFiles()?.forEach{it.delete()}}
+ private fun installationEnabled():Boolean=false // No bypass until the server lease and native homologation are delivered.
  private fun publicKey():String{
   val c=context()
   val id=c.resources.getIdentifier("bevans_update_public_key","string",c.packageName)
@@ -205,6 +207,24 @@ class BevansUpdatesModule:Module(){
   }}
   AsyncFunction("baixar"){variant:String,wifiOnly:Boolean->exclusive{download(variant,wifiOnly)}}
   AsyncFunction("wifi"){wifi()}
+  AsyncFunction("installStatus"){InstallSession.status(context())}
+  AsyncFunction("requestPermission"){val a=appContext.currentActivity?:error("Volte ao BeVans.");InstallSession.permission(a);true}.runOnQueue(Queues.MAIN)
+  AsyncFunction("prepareInstall"){variant:String->exclusive{
+   val a=appContext.currentActivity?:error("Volte ao BeVans.")
+   // The production gate is disabled until the backend can hold a global maintenance lease.
+   require(installationEnabled()){"Instalação bloqueada até homologação da proteção operacional."}
+   require(!a.isFinishing&&a.hasWindowFocus()&&!a.isInPictureInPictureMode){"Volte ao BeVans."}
+   val m=verified?:error("Verifique a atualização novamente.");val artifact=selected(m,variant);val apk=apkFile(artifact,false)
+   verifyFile(apk,m,artifact,variant);checkCancelled()
+   require(a.hasWindowFocus()&&!a.isInPictureInPictureMode){"Volte ao BeVans."}
+   InstallSession.begin(context(),apk,m.getLong("versionCode"),m.getString("versionName"),m.getString("channel"))
+  }}
+  AsyncFunction("confirmInstall"){
+   require(installationEnabled()){"Instalação bloqueada até homologação da proteção operacional."}
+   val a=appContext.currentActivity?:error("Volte ao BeVans.");require(!a.isInPictureInPictureMode)
+   InstallSession.confirm(a)
+  }.runOnQueue(Queues.MAIN)
+  AsyncFunction("cancelInstall"){InstallSession.abandon(context())}
   AsyncFunction("preferencias"){mapOf("channel" to (prefs().getString("channel","stable")?:"stable"),"wifiAuto" to prefs().getBoolean("wifiAuto",false))}
   AsyncFunction("preferir"){channel:String,wifiAuto:Boolean->require(channel in setOf("stable","experimental"));require(prefs().edit().putString("channel",channel).putBoolean("wifiAuto",wifiAuto).commit());true}
   Function("cancelar"){cancelled.set(true);verified=null;connection?.disconnect()}

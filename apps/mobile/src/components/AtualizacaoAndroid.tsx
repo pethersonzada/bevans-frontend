@@ -1,26 +1,37 @@
 import {useEffect,useSyncExternalStore} from 'react';
-import {AppState,Platform,Text,View} from 'react-native';
+import {AppState,Platform,Text,View,Switch} from 'react-native';
 import {useAuth} from '../contexts/AuthContext';
 import {atualizacoes} from '../services/atualizacoes';
 import {Section,ActionButton} from './ui/Primitives';
+import {useAppAlert} from '../contexts/AppAlertContext';
+import {autorizarInstalacao} from '../services/updateSafety';
 import {theme} from '../styles/theme';
+function historico(raw?:string):{versionName:string;versionCode:number;channel:string;status:string;at:number}[]{try{const list=JSON.parse(raw||'[]');return Array.isArray(list)?list.slice(0,50).filter(h=>h&&typeof h.versionName==='string'&&Number.isSafeInteger(h.versionCode)&&typeof h.status==='string'&&Number.isFinite(h.at)):[];}catch{return [];}}
 export function MonitorAtualizacoes(){
  const {sessionGeneration,user}=useAuth();
  useEffect(()=>{
   if(Platform.OS!=='android')return;
   atualizacoes.session(String(user.id??'anonimo')+':'+sessionGeneration);
-  if(AppState.currentState==='active')void atualizacoes.check();
-  const sub=AppState.addEventListener('change',s=>{if(s==='active')void atualizacoes.check();});
-  return()=>{sub.remove();atualizacoes.cancel();};
+  let live=true;
+  const check=async()=>{await atualizacoes.preferences();if(!live)return;await atualizacoes.reconcile();if(!live)return;await atualizacoes.check();if(live&&AppState.currentState==='active')await atualizacoes.auto();};
+  if(AppState.currentState==='active')void check();
+  const sub=AppState.addEventListener('change',s=>{if(s==='active')void check();});
+  const timer=setInterval(()=>{if(AppState.currentState==='active')void check();},15*60*1000);
+  return()=>{live=false;clearInterval(timer);sub.remove();atualizacoes.cancel();};
  },[sessionGeneration,user.id]);
  return null;
 }
 export function AtualizacaoAndroid(){
+ const Alert=useAppAlert();
+ const {user}=useAuth();
  const s=useSyncExternalStore(atualizacoes.subscribe,atualizacoes.snapshot,atualizacoes.snapshot);
  if(Platform.OS!=='android')return null;
  const busy=s.phase==='checking'||s.phase==='downloading';
  return <Section title="Atualizações">
   <View style={{gap:8}}>
+   <Text style={{color:theme.colors.text}}>Canal: {s.channel==='stable'?'Estável':'Experimental'}</Text>
+   <ActionButton title={s.channel==='stable'?'Optar pelo canal experimental':'Voltar ao canal estável'} disabled={busy} onPress={()=>Alert.alert('Alterar canal?', 'O canal experimental pode apresentar falhas. Não permite downgrade.',[{text:'Cancelar',style:'cancel'},{text:'Alterar',onPress:()=>{void atualizacoes.prefer(s.channel==='stable'?'experimental':'stable',s.wifiAuto).then(()=>atualizacoes.check(true));}}])}/>
+   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{flex:1,color:theme.colors.text}}>Baixar automaticamente por Wi-Fi não tarifado</Text><Switch disabled={busy} value={s.wifiAuto} onValueChange={v=>void atualizacoes.prefer(s.channel,v).then(()=>atualizacoes.check(true)).then(()=>atualizacoes.auto())}/></View>
    <Text style={{color:theme.colors.text}}>Versão instalada: {s.installed?s.installed.versionName+' ('+s.installed.versionCode+')':'Indisponível'}</Text>
    <Text style={{color:theme.colors.text}}>Versão disponível: {s.manifest?.versionName??'Não verificada'}</Text>
    <Text style={{color:theme.colors.textLight}}>Última verificação: {s.lastCheck?new Date(s.lastCheck).toLocaleString('pt-BR'):'Ainda não realizada'}</Text>
@@ -29,7 +40,12 @@ export function AtualizacaoAndroid(){
    {s.message?<Text accessibilityLiveRegion="polite" style={{color:theme.colors.textLight}}>{s.message}</Text>:null}
    <ActionButton title="Verificar atualizações" disabled={busy} onPress={()=>void atualizacoes.check(true)}/>
    {s.decision?.state==='available'&&s.phase!=='ready'&&<ActionButton title="Baixar atualização" disabled={busy} onPress={()=>void atualizacoes.download()}/>}
-   {(busy||s.phase==='ready')&&<ActionButton title="Cancelar e limpar download" onPress={()=>atualizacoes.cancel()}/>}
+   {busy&&<ActionButton title="Pausar download" onPress={()=>atualizacoes.cancel()}/>}
+   {!busy&&<ActionButton title="Descartar download" onPress={()=>void atualizacoes.discard()}/>}
+   {s.phase==='ready'&&<ActionButton title="Solicitar instalação" onPress={()=>Alert.alert('Instalar atualização?', 'O Android solicitará confirmação. Nenhuma viagem pode estar em andamento.',[{text:'Cancelar',style:'cancel'},{text:'Continuar',onPress:()=>void atualizacoes.install(()=>autorizarInstalacao(user))}])}/>}
+   {s.installation&&s.installation.sessionId>=0&&<><Text style={{color:theme.colors.text}}>Instalação pendente: {s.installation.state}</Text>{s.installation.canConfirm&&<ActionButton title="Confirmar no Android" onPress={()=>void atualizacoes.confirm(()=>autorizarInstalacao(user))}/>}<ActionButton title="Cancelar instalação pendente" onPress={()=>void atualizacoes.cancelInstallation()}/></>}
+   <Text style={{color:theme.colors.text}}>Histórico de instalações</Text>
+   {historico(s.installation?.history).map((h,i)=><Text key={i} style={{color:theme.colors.textLight}}>{h.versionName} ({h.versionCode}) · {h.channel} · {h.status} · {new Date(h.at).toLocaleString('pt-BR')}</Text>)}
   </View>
  </Section>;
 }
