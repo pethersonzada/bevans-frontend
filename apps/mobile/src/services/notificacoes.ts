@@ -1,56 +1,11 @@
 
 import { apiFetch, apiRequest, readApiError, readApiJson } from '../config/api';
-import { paginaValida, recursoId, type Pagina } from './catalogo';
+import { recursoId, type Pagina } from './catalogo';
+import {endpointsNotificacoes,parsePaginaNotificacoes,parseNotificacao,parseContagemNotificacoes,parsePreferenciasNotificacao,type Notificacao,type PreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
+export {parseNotificacao,tituloEvento,paginaDisponivelNotificacoes,type Notificacao,type PreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
 
-export type Notificacao = {
-    id: number;
-    tipo: string;
-    contextoTipo: string;
-    contextoId: number;
-    titulo: string;
-    mensagem: string;
-    criadaEm: string;
-    lidaEm: string | null;
-};
 
-export type PreferenciasNotificacao = {
-    pushOperacional: boolean;
-    pushInformativo: boolean;
-};
-
-type PaginaSpring<T> = {
-    content: T[];
-    number: number;
-    totalPages: number;
-    totalElements: number;
-};
-
-export function parseNotificacao(value: unknown): Notificacao {
-    const n = value as Notificacao | null;
-    if (!n || typeof n !== 'object' || !Number.isSafeInteger(n.id) || n.id <= 0 ||
-        !Number.isSafeInteger(n.contextoId) || n.contextoId <= 0 ||
-        ['tipo', 'contextoTipo', 'titulo', 'mensagem'].some(key => typeof n[key as keyof Notificacao] !== 'string') ||
-        !n.tipo || !n.contextoTipo || !n.titulo.trim() || typeof n.criadaEm!=='string' || !Number.isFinite(Date.parse(n.criadaEm)) ||
-        !(n.lidaEm === null || (typeof n.lidaEm === 'string' && Number.isFinite(Date.parse(n.lidaEm))))) {
-        throw new Error('O servidor retornou uma notificação inválida. Atualize o histórico.');
-    }
-    return n;
-}
-
-export function tituloEvento(n: Notificacao) {
-    const tipos: Record<string, string> = {
-        NOVA_SOLICITACAO: n.contextoTipo === 'EMBARQUE' ? 'Novo pedido de embarque' : 'Novo pedido de vínculo',
-        SOLICITACAO_APROVADA: n.contextoTipo === 'EMBARQUE' ? 'Embarque autorizado' : 'Vínculo aprovado',
-        SOLICITACAO_RECUSADA: n.contextoTipo === 'EMBARQUE' ? 'Pedido de embarque recusado' : 'Vínculo recusado',
-        VIAGEM_INICIADA: 'Viagem iniciada', VIAGEM_FINALIZADA: 'Viagem finalizada', VIAGEM_CANCELADA: 'Viagem cancelada',
-        EMBARQUE_CONFIRMADO: 'Embarque confirmado', DESEMBARQUE_CONFIRMADO: 'Desembarque confirmado',
-        NOVA_INSCRICAO: 'Nova inscrição', INSCRICAO_CONFIRMADA: 'Inscrição confirmada', INSCRICAO_CANCELADA: 'Inscrição cancelada',
-        VOCE_E_PROXIMO: 'Seu ponto é o próximo', VAN_APROXIMANDO: 'Van se aproximando', VAN_CHEGOU: 'Van no ponto',
-        HORARIO_ALTERADO: 'Horário alterado', TRAJETO_ALTERADO: 'Trajeto alterado',
-        PASSAGEIROS_AGUARDANDO: 'Passageiros aguardando', TODOS_EMBARCARAM: 'Todos embarcaram', NAO_EMBARCOU: 'Ausência registrada',
-    };
-    return tipos[n.tipo] || n.titulo;
-}
+type PaginaSpring<T>={content:T[];number:number;totalPages:number;totalElements:number};
 
 const listeners = new Set<() => void>();
 
@@ -72,27 +27,9 @@ export async function listarNotificacoes(
     if (!Number.isSafeInteger(pagina) || pagina < 0) throw new Error('Página inválida.');
     const resposta = await apiRequest<
         Pagina<Notificacao> | PaginaSpring<Notificacao>
-    >(`/notificacoes?pagina=${pagina}&tamanho=20`, { signal });
+    >(endpointsNotificacoes.pagina(pagina), { signal });
 
     return parsePaginaNotificacoes(resposta,pagina);
-}
-
-function parsePaginaNotificacoes(resposta: Pagina<Notificacao> | PaginaSpring<Notificacao> | null, pagina: number) {
-    const resultado = resposta && typeof resposta === 'object' && 'content' in resposta
-        ? paginaValida<Notificacao>({
-            itens: resposta.content,
-            pagina: resposta.number,
-            totalPaginas: resposta.totalPages,
-            total: resposta.totalElements,
-        }) : paginaValida<Notificacao>(resposta);
-    if (resultado.pagina !== pagina) throw new Error('O servidor retornou outra página de notificações.');
-    const itens = resultado.itens.map(parseNotificacao);
-    return { ...resultado, itens: [...new Map(itens.map(n => [n.id, n])).values()] };
-}
-
-// O histórico pode encolher após uma limpeza em outro dispositivo.
-export function paginaDisponivelNotificacoes(pagina: number, totalPaginas: number) {
-    return Math.min(pagina, Math.max(0, totalPaginas - 1));
 }
 
 export async function localizarNotificacaoComPagina(
@@ -102,7 +39,7 @@ export async function localizarNotificacaoComPagina(
     const identificador = recursoId(id);
     type Localizacao = { aviso: Notificacao; pagina: number };
     const resposta = await apiRequest<Localizacao | Pagina<Notificacao> | PaginaSpring<Notificacao>>(
-        `/notificacoes?localizarId=${identificador}&pagina=0&tamanho=20`, { signal }
+        endpointsNotificacoes.localizar(identificador), { signal }
     );
     if (resposta && typeof resposta === 'object' && 'aviso' in resposta) {
         const aviso = parseNotificacao(resposta.aviso);
@@ -135,37 +72,29 @@ export async function localizarNotificacao(id: string, signal?: AbortSignal) {
 }
 
 export async function marcarTodasComoLidas() {
-    const r = await apiFetch('/notificacoes/leitura', { method: 'PUT' });
+    const r = await apiFetch(endpointsNotificacoes.lerTodas, { method: 'PUT' });
     if (!r.ok) throw await readApiError(r);
     avisarNotificacoesChanged();
 }
 
 export async function limparNotificacoes() {
-    const r = await apiFetch('/notificacoes', { method: 'DELETE' });
+    const r = await apiFetch(endpointsNotificacoes.limpar, { method: 'DELETE' });
     if (!r.ok) throw await readApiError(r);
     avisarNotificacoesChanged();
 }
 
 export async function contarNaoLidas(signal?: AbortSignal) {
     const r = await apiRequest<number>(
-        '/notificacoes/nao-lidas',
+        endpointsNotificacoes.naoLidas,
         { signal }
     );
 
-    if (
-        !Number.isSafeInteger(r) ||
-        r === null ||
-        r < 0
-    ) {
-        throw new Error('Contagem de notificações inválida.');
-    }
-
-    return r;
+    return parseContagemNotificacoes(r);
 }
 
 export async function lerNotificacao(id: number) {
     const r = await apiFetch(
-        `/notificacoes/${recursoId(id)}/leitura`,
+        endpointsNotificacoes.ler(id),
         { method: 'PUT' }
     );
 
@@ -180,32 +109,24 @@ export async function preferenciasNotificacao(
     signal?: AbortSignal
 ) {
     const r = await apiRequest<PreferenciasNotificacao>(
-        '/notificacoes/preferencias',
+        endpointsNotificacoes.preferencias,
         { signal }
     );
 
-    if (
-        !r ||
-        typeof r.pushOperacional !== 'boolean' ||
-        typeof r.pushInformativo !== 'boolean'
-    ) {
-        throw new Error('Preferências inválidas.');
-    }
-
-    return r;
+    return parsePreferenciasNotificacao(r);
 }
 
 export async function salvarPreferenciasNotificacao(
     dados: PreferenciasNotificacao
 ) {
     const r = await apiFetch(
-        '/notificacoes/preferencias',
+        endpointsNotificacoes.preferencias,
         {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(dados),
+            body: JSON.stringify(parsePreferenciasNotificacao(dados)),
         }
     );
 
