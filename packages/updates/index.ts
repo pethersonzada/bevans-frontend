@@ -9,7 +9,7 @@ export type Channel='stable'|'experimental';
 export type Variant='arm64'|'universal';
 export const ABIS={arm64:['arm64-v8a'],universal:['arm64-v8a','armeabi-v7a','x86','x86_64']} as const;
 export type Artifact={variant:Variant;abis:string[];url:string;bytes:number;sha256:string};
-export type Manifest={schema:1;provenance?:{runId:string;runAttempt:string};channel:Channel;packageName:string;versionName:string;versionCode:number;commitSha:string;releasedAt:string;runtimeId:string;minAndroidSdk:number;minInstalledVersionCode:number;certificateSha256:string;notes:string;artifacts:Artifact[]};
+export type Manifest={schema:1|2;provenance?:{runId:string;runAttempt:string};channel:Channel;packageName:string;versionName:string;versionCode:number;commitSha:string;releasedAt:string;runtimeId:string;minAndroidSdk:number;minInstalledVersionCode:number;certificateSha256:string;notes:string;artifacts:Artifact[]};
 export type Installed={versionCode:number;versionName:string;packageName:string;certificateSha256:string;androidSdk:number;abis:string[]};
 export type UpdateDecision={state:'current'|'downgrade'|'incompatible'|'available';artifact?:Artifact;reason?:string};
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -19,9 +19,17 @@ const version=(v:unknown):v is string=>typeof v==='string'&&/^(0|[1-9]\d*)\.(0|[
 const requireValid=(ok:unknown,message='Manifesto inválido.')=>{if(!ok)throw Error(message);};
 export function releaseTag(versionName:string,versionCode:number,channel:Channel='stable'){requireValid((channel==='stable'||channel==='experimental')&&version(versionName)&&positive(versionCode)&&versionCode<=2147483647);return (channel==='experimental'?'experimental-':'')+'v'+versionName+'-'+versionCode;}
 export function artifactUrl(versionName:string,versionCode:number,variant:Variant,channel:Channel='stable'){requireValid(variant==='arm64'||variant==='universal');return RELEASE_ROOT+'download/'+releaseTag(versionName,versionCode,channel)+'/bevans-'+variant+'.apk';}
+// Schema 1 is readable for offline historical evidence only.
+export function privateArtifactPath(channel:Channel,versionCode:number,variant:Variant){
+ requireValid((channel==='stable'||channel==='experimental')&&positive(versionCode)&&versionCode<=2147483647&&(variant==='arm64'||variant==='universal'));
+ return '/atualizacoes/distribuicao/'+channel+'/'+versionCode+'/'+variant+'/apk';
+}
+export function parsePrivateManifest(raw:unknown):Manifest{
+ const m=parseManifest(raw);requireValid(m.schema===2,'Distribuição privada obrigatória.');return m;
+}
 export function parseManifest(raw:unknown):Manifest{
  requireValid(object(raw));const m=raw as Manifest;
- requireValid(m.schema===1&&(m.channel==='stable'||m.channel==='experimental')&&m.packageName===PACKAGE&&m.certificateSha256===CERT,'Identidade ou canal de release inválido.');
+ requireValid((m.schema===1||m.schema===2)&&(m.channel==='stable'||m.channel==='experimental')&&m.packageName===PACKAGE&&m.certificateSha256===CERT,'Identidade ou canal de release inválido.');
  if(m.provenance!==undefined)requireValid(object(m.provenance)&&typeof m.provenance.runId==='string'&&/^[1-9]\d*$/.test(m.provenance.runId)&&typeof m.provenance.runAttempt==='string'&&/^[1-9]\d*$/.test(m.provenance.runAttempt));
  requireValid(version(m.versionName)&&positive(m.versionCode)&&m.versionCode<=2147483647&&hex(m.commitSha,40)&&hex(m.runtimeId,64));
  requireValid(typeof m.releasedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(m.releasedAt)&&Number.isFinite(Date.parse(m.releasedAt))&&new Date(m.releasedAt).toISOString()===m.releasedAt);
@@ -32,7 +40,7 @@ export function parseManifest(raw:unknown):Manifest{
   requireValid(object(a)&&(a.variant==='arm64'||a.variant==='universal')&&!seen.has(a.variant));
   seen.add(a.variant);
   requireValid(Array.isArray(a.abis)&&a.abis.length===ABIS[a.variant].length&&new Set(a.abis).size===a.abis.length&&ABIS[a.variant].every(abi=>a.abis.includes(abi)));
-  requireValid(positive(a.bytes)&&a.bytes<=MAX_APK_BYTES&&hex(a.sha256,64)&&a.url===artifactUrl(m.versionName,m.versionCode,a.variant,m.channel),'APK inválido no manifesto.');
+  requireValid(positive(a.bytes)&&a.bytes<=MAX_APK_BYTES&&hex(a.sha256,64)&&a.url===(m.schema===2?privateArtifactPath(m.channel,m.versionCode,a.variant):artifactUrl(m.versionName,m.versionCode,a.variant,m.channel)),'APK inválido no manifesto.');
  }
  return m;
 }
