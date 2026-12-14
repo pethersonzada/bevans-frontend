@@ -14,6 +14,7 @@ import {firebasePasswordReset} from '../lib/bevans-auth.mjs';
 import {array,pagina,ep,diaLocal,idSeguro} from '../lib/bevans-api.mjs';
 import './painel.css';
 import {carregarCentralNotificacoes} from '../lib/notificacoes-web.mjs';
+import {tituloEvento} from '../../../../packages/notifications/index.ts';
 
 
 
@@ -394,7 +395,7 @@ function Notificacoes({api,onGo}){
   </div>
   <Panel title="Histórico recebido pelo servidor">
    {state.loading?<p role="status" className="be-muted">Consultando…</p>:state.error?<Button onClick={state.reload}>Tentar novamente</Button>:!dados?.itens.length?<><Empty>Nenhuma notificação nesta página.</Empty>{!dados?.total&&<Button primary onClick={()=>onGo('solicitacoes')}>Ver solicitações diretamente</Button>}</>:<div className="be-list">{dados.itens.map(n=><div key={n.id} className="be-item">
-    <div className="be-row"><strong>{n.titulo}</strong><span className="be-chip">{n.contextoTipo}</span></div>
+    <div className="be-row"><strong>{tituloEvento(n)}</strong><span className="be-chip">{n.contextoTipo}</span></div>
     <p>{n.mensagem}</p><p className="be-muted">{stamp(n.criadaEm)} · {n.lidaEm?'Lida':'Não lida'}</p>
     <div className="be-actions"><Button onClick={()=>onGo('solicitacoes')}>Consultar solicitações</Button>{!n.lidaEm&&<Button disabled={indisponivel} onClick={()=>alterar(ep.notificacaoLida(n.id),{method:'PUT'},'Notificação marcada como lida.')}>Marcar como lida</Button>}</div>
    </div>)}</div>}
