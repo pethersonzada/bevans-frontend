@@ -94,3 +94,6 @@ A fixture foi ampliada para tentar preparação sem permissão, abandonar a sess
 
 ### Resolução da fixture PackageInstaller
 O job 151860710447 falhou antes do teste, com HTTP 429 do Maven Central. A fixture isolada usa o mirror público documentado pelo Google Cloud (https://docs.cloud.google.com/docs/buildpacks/java), preservando versões, Google Maven, Maven Central e Plugin Portal. Cache permanece habilitado; não há novas credenciais, repositório privado, infraestrutura contratada ou alteração de produção. O sucesso Kotlin 151860711118 não substitui a validação do candidato reconciliado.
+
+### Evidência pós-merge BEV-AUD-012
+O workflow 49351322013 confirmou Kotlin e PackageInstaller sobre o merge 0f7a070a159b521c27f235d7d436f19d0b40d439. Nenhuma alteração no mecanismo nativo, versão remota, assinatura ou distribuição real. Gates físicos e publicação continuam sujeitos à autorização da Fase 9.

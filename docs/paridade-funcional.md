@@ -573,3 +573,15 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 ## Fechamento cumulativo da Fase 8
 - #162, #163 e #164 integrados por merge após checks do candidato reconciliado. HEAD funcional: `ff40fb3e38aa220c6da9f2ac2d901514e2d3263d`.
 - #160 reconciliado sobre esse HEAD; aprovação depende dos novos checks, não de resultados anteriores.
+
+### Complementos funcionais
+- Catálogo: validação dos filtros e mutações de favorito/vínculo compartilhadas; Web mantém paginação por página e Android por cursor. Campus e região expostos na Web; filtros exclusivos de cursor ainda são diferença de plataforma.
+
+- Excursões do passageiro: listagem paginada e vínculo por X-Inscricao em Android/Web usando contrato autenticado existente. Operações individuais continuam no portal autorizado; vínculo não equivale a autorização para rastreamento ou acesso a dados do motorista.
+
+- Cancelamento de viagem e substituição privada: consumidor Web e Android usam a mesma validação da execução, leitura oficial e bloqueio de duplicação; a substituição de rota pública permanece separada. Nenhum embarque automático.
+
+- #160 integrado no experimental por merge `0f7a070a159b521c27f235d7d436f19d0b40d439`, com 12/12 checks no candidato e revalidação no merge. #165 reconciliado com todos os pacotes e gate EAS. Não liberar produção sem validação cumulativa e homologação física.
+
+### BEV-AUD-012: transições de viagem
+- A falha do teste de encerramento decorria da simulação de leitura indisponível somente após duas escritas. A bancada distingue falha após encerramento e após partida; assertions preservadas. Trava compartilhada por turma/sessão para encerramento, cancelamento, substituição e ida privada. Revalidação antes da nova partida, GPS somente após confirmação e proteção contra mudança de conta. Backend permanece autoridade para passageiros, concorrência entre dispositivos e modalidade. Gates no novo HEAD obrigatórios.
