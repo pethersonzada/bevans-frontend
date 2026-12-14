@@ -18,7 +18,8 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
+import {errorMessage} from '../config/api';
+import {listarEnderecos,excluirEndereco as excluirEnderecoApi} from '../services/enderecos';
 import { globalStyles } from '../styles/globalStyles';
 import { theme } from '../styles/theme';
 import { useAuth } from '../contexts/AuthContext';
@@ -60,24 +61,7 @@ export default function GerenciarEnderecos() {
         throw new Error('Usuário não identificado.');
       }
 
-      const response = await apiFetch(
-        `/enderecos/usuario/${userId}`,
-        {
-          headers: {
-            'Bypass-Tunnel-Reminder': 'true',
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw await readApiError(response);
-      }
-
-      const data = await readApiJson<any>(response);
-
-      if (!Array.isArray(data)) {
-        throw new Error('Resposta inválida do servidor.');
-      }
+      const data = await listarEnderecos(userId);
 
       setEnderecos(data);
     } catch (error) {
@@ -121,19 +105,7 @@ export default function GerenciarEnderecos() {
             exclusaoRef.current = true;
             setExcluindo(endereco.id);
             try {
-              const response = await apiFetch(
-                `/enderecos/${endereco.id}`,
-                {
-                  method: 'DELETE',
-                  headers: {
-                    'Bypass-Tunnel-Reminder': 'true',
-                  },
-                }
-              );
-
-              if (!response.ok) {
-                throw await readApiError(response);
-              }
+              await excluirEnderecoApi(endereco.id);
 
               setEnderecos(current => current.filter(item => item.id !== endereco.id));
               await carregarEnderecos();

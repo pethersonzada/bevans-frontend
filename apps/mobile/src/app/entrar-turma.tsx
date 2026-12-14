@@ -16,7 +16,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
+import {errorMessage} from '../config/api';
+import {solicitarEntrada} from '../services/solicitacoes';
 import { theme } from '../styles/theme';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -44,20 +45,10 @@ export default function EntrarTurma() {
                 return;
             }
 
-            const res = await apiFetch(`/turmas/entrar/${userId}?codigo=${encodeURIComponent(codigo.toUpperCase().trim())}`, {
-                method: 'POST',
-                headers: { 'Bypass-Tunnel-Reminder': 'true' }
-            });
-
-            const textResponse = (await readApiError(res)).message;
-
-            if (res.ok) {
-                Alert.alert("Sucesso", "Solicitação enviada! Aguarde a aprovação do motorista.", [
-                    { text: "OK", onPress: () => router.back() }
-                ]);
-            } else {
-                Alert.alert("Erro", textResponse || "Não foi possível entrar na turma.");
-            }
+            await solicitarEntrada(userId,codigo);
+            Alert.alert("Sucesso", "Solicitação enviada! Aguarde a aprovação do motorista.", [
+                { text: "OK", onPress: () => router.back() }
+            ]);
         } catch (e) {
             Alert.alert("Erro", errorMessage(e));
         } finally {
