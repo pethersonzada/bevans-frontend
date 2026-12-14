@@ -32,7 +32,11 @@ export function interpretarErroHTTP(status:number,text:string,fallback?:string):
   const detail=body?.erro||body?.message||body?.mensagem||body?.detail,codigo=body?.codigo||body?.code;
   if(typeof detail==='string'&&detail.trim())message=detail;
   if(typeof codigo==='string'&&codigo.trim())code=codigo.trim();
- }catch{/* Não exibir HTML, segredos ou mensagens arbitrárias de proxy. */}
+ }catch{
+  // Preserva mensagens textuais curtas do backend, nunca páginas HTML ou credenciais.
+  const detail=text.trim();
+  if(detail&&detail.length<=500&&!/[<>\u0000-\u001f]/.test(detail)&&!/(?:bearer\s|eyJ[A-Za-z0-9_-]+\.|(?:token|password|senha|authorization|secret)\s*[:=])/i.test(detail))message=detail;
+ }
  return {message,code,status};
 }
 export function executarComCancelamento<T>(
