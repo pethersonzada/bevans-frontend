@@ -7,7 +7,7 @@ import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import {useIdentidade,entrar,sair,consultar,contaAtual,obterToken} from '../lib/sessao-web.mjs';
+import {useIdentidade,entrar,sair,consultar,consultarDirections,contaAtual,obterToken} from '../lib/sessao-web.mjs';
 import {firebasePasswordReset} from '../lib/bevans-auth.mjs';
 import {array,pagina,ep,diaLocal,idSeguro} from '../lib/bevans-api.mjs';
 import './painel.css';
@@ -82,6 +82,7 @@ function AreaConta({user,mensagem,setMensagem}){
  const [tab,setTab]=useState('inicio');
  const [showPassword,setShowPassword]=useState(false),[recovering,setRecovering]=useState(false),[notice,setNotice]=useState('');
  const api=useCallback((path,options)=>consultar(user,path,options),[user]);
+ const apiDirections=useCallback((path,options)=>consultarDirections(user,path,options),[user]);
  const acesso=useAsync(async signal=>{
   if(!user)return null;
   const person=await api(ep.perfil(user.uid),{signal});
@@ -148,7 +149,7 @@ function AreaConta({user,mensagem,setMensagem}){
     {tab==='excursoes'&&<Excursoes api={api} driver={driver}/>}
     {tab==='notificacoes'&&<Notificacoes api={api} onGo={setTab}/>}
     {tab==='operacao'&&<OperacoesWeb api={api} profile={profile} driver={driver}/>}
-    {tab==='viagens'&&<ViagensWeb api={api} profile={profile} driver={driver}/>}
+    {tab==='viagens'&&<ViagensWeb api={api} apiDirections={apiDirections} uid={session.uid} profile={profile} driver={driver}/>}
     {tab==='enderecos'&&<EnderecosWeb api={api} profile={profile} driver={driver}/>}
     {tab==='gestao-excursoes'&&driver&&<GestaoExcursaoWeb api={api}/>}
     {tab==='editor-rotas'&&driver&&<RotasEditorWeb api={api} profile={profile}/>}

@@ -240,14 +240,13 @@ test('rota FIXA sem exceção não oferece envio de pin particular',async ({page
 test('navegação recusa snapshot do motorista com passageiros inconsistentes',async ({page})=>{
  await mockedLogin(page);
  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',estado:'EM_ANDAMENTO',viagemId:77,sentido:'IDA'}));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/roteiro',route=>respond(route,[
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro:[
   {tipo:'ORIGEM',paradaId:null,nome:'Terminal',latitude:-8.1,longitude:-35.1,passageiros:[]},
   {tipo:'PARADA',paradaId:30,nome:'Parada A',latitude:-8.11,longitude:-35.11,passageiros:[{id:15,nome:'Pessoa teste',latitude:-8.11,longitude:-35.11}]},
   {tipo:'DESTINO',paradaId:null,nome:'Campus',latitude:-8.2,longitude:-35.2,passageiros:[]},
- ]));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77',route=>respond(route,{
+ ],painel:{ordemRevisao:0,modalidade:'PRIVADA',
   tipo:'VIAGEM',referenciaId:77,sentido:'IDA',contadores:{esperados:1},registros:[{alunoId:15,paradaId:30,ordem:2}],
- }));
+ },paradasConcluidas:[]}));
  await abrirArea(page,'Mapa e viagens');
  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
  await expect(page.getByRole('alert').filter({hasText:'roteiro não corresponde à operação atual'})).toBeVisible();
@@ -259,20 +258,20 @@ test('navegação recusa snapshot do motorista com passageiros inconsistentes',a
 test('navegação usa roteiro e snapshot oficiais sem omitir parada obrigatória',async ({page})=>{
  await mockedLogin(page);
  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',estado:'EM_ANDAMENTO',viagemId:77,sentido:'IDA'}));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/roteiro',route=>respond(route,[
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro:[
   {tipo:'ORIGEM',paradaId:null,nome:'Terminal',latitude:-8.1,longitude:-35.1,passageiros:[]},
   {tipo:'PARADA',paradaId:30,nome:'Parada A',latitude:-8.11,longitude:-35.11,passageiros:[{id:15,nome:'Pessoa teste',latitude:-8.11,longitude:-35.11}]},
   {tipo:'DESTINO',paradaId:null,nome:'Campus',latitude:-8.2,longitude:-35.2,passageiros:[]},
- ]));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77',route=>respond(route,{
+ ],painel:{ordemRevisao:0,modalidade:'PRIVADA',
   tipo:'VIAGEM',referenciaId:77,sentido:'IDA',contadores:{esperados:1},registros:[{alunoId:15,paradaId:30,ordem:1}],
- }));
+ },paradasConcluidas:[]}));
  await abrirArea(page,'Mapa e viagens');
  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
  await expect(page.getByRole('button',{name:'Traçar percurso rodoviário'})).toBeVisible();
  await expect(page.locator('.be-map-stops li')).toHaveCount(3);
+ await page.route('https://api.bevans.invalid/viagens/77/directions',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):respond(route,{estado:'LOCAL',codigo:'SemGps',revisao:0,retryAfterSegundos:0}));
  await page.getByRole('button',{name:'Traçar percurso rodoviário'}).click();
- await expect(page.getByRole('alert').filter({hasText:'Configure o token público Mapbox'})).toBeVisible();
+ await expect(page.getByRole('alert').filter({hasText:'Aguardando uma posição GPS validada pelo servidor'})).toBeVisible();
 });
 
 test('conta própria: reautentica, solicita verificação e sincroniza apenas email verificado',async ({page})=>{
@@ -988,11 +987,10 @@ test('GPS do motorista usa orientação compartilhada e descarta amostras invál
  });
  await mockedLogin(page);
  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',estado:'EM_ANDAMENTO',viagemId:77,sentido:'IDA'}));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/roteiro',route=>respond(route,[
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro:[
   {tipo:'ORIGEM',paradaId:null,nome:'Terminal',latitude:-8.1,longitude:-35.1,passageiros:[]},
   {tipo:'DESTINO',paradaId:null,nome:'Campus',latitude:-8.2,longitude:-35.2,passageiros:[]},
- ]));
- await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77',route=>respond(route,{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',contadores:{esperados:0},registros:[]}));
+ ],painel:{ordemRevisao:0,modalidade:'PRIVADA',tipo:'VIAGEM',referenciaId:77,sentido:'IDA',contadores:{esperados:0},registros:[]},paradasConcluidas:[]}));
  await page.route('https://api.bevans.invalid/viagens/77/localizacao',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):respond(route,{estado:'SEM_LOCALIZACAO'}));
  await abrirArea(page,'Mapa e viagens');
  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
