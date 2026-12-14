@@ -3,13 +3,14 @@ import {criarRenovacaoToken,definitiveCode,classifyUnauthorized,limparTokens} fr
 import {executarComCancelamento,metodoSeguro} from '../../../../packages/api/index.ts';
 
 export function criarAcesso({contaAtual,sair,request}){
- let atual=null;
+ let atual=null,bloqueado=null;
  const mudou=()=>new ApiError('A conta mudou. Abra o painel novamente.',401,'session');
  function invalidar(user){
-  if(atual&&(!user||atual.owner===user)){const anterior=atual;atual=null;limparTokens(anterior);anterior.controller.abort();}
+  if(user)bloqueado=user;
+  if(atual&&(!user||atual.owner===user)){const anterior=atual;bloqueado=anterior.owner;atual=null;limparTokens(anterior);anterior.controller.abort();}
  }
  function sessao(user){
-  if(!contaAtual(user))throw mudou();
+  if(!contaAtual(user)||bloqueado===user)throw mudou();
   if(atual?.owner!==user){invalidar();atual={owner:user,controller:new AbortController(),version:0};}
   return atual;
  }
@@ -56,5 +57,7 @@ export function criarAcesso({contaAtual,sair,request}){
  function consultar(user,path,options={}){
   return executarAutenticado(user,options,(token,opt)=>request(token,path,opt),['GET','HEAD','OPTIONS'].includes((options.method||'GET').toUpperCase()));
  }
- return {consultar,obterToken,executarAutenticado,invalidar};
+ function identidadeObservada(user){if(bloqueado!==user)bloqueado=null;}
+ function restaurarTransicao(user){if(bloqueado===user)bloqueado=null;}
+ return {consultar,obterToken,executarAutenticado,invalidar,identidadeObservada,restaurarTransicao};
 }
