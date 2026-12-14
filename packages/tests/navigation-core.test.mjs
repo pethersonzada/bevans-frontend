@@ -25,3 +25,35 @@ test('seletor comum conserva ordem, identidade, coincidências e fila',()=>{
   assert.equal(fila.length,n);assert.equal(new Set(janela.map(p=>p.chave)).size,Math.min(n,24));
  }
 });
+
+import {reconciliarFilaDirecoes} from '../navigation/roteiro.ts';
+test('reconciliação operacional preserva a geometria somente no sufixo oficial mapeado',()=>{
+ const pontos=Array.from({length:50},(_,i)=>({chave:'p'+i,nome:'Parada '+i,latitude:-8,longitude:-35+i/10000,tipo:'PARADA',paradaId:i+1,passageiros:[]}));
+ const antes=pontos.map((p,i)=>({chave:p.chave,ponto:p,indiceRota:i<24?i+1:-1}));
+ for(let i=0;i<24;i++){
+  const r=reconciliarFilaDirecoes(antes,pontos.slice(i),0);
+  assert.equal(r.mesmoSufixo,true);assert.equal(r.inicioRestante,i);assert.equal(r.proxima.chave,'p'+i);
+  assert.equal(r.proxima.indiceRota,i+1);
+ }
+ assert.equal(reconciliarFilaDirecoes(antes,pontos.slice(24)).mesmoSufixo,false);
+ assert.equal(reconciliarFilaDirecoes(antes.slice(1),pontos).mesmoSufixo,false);
+ assert.equal(reconciliarFilaDirecoes(antes,[{...pontos[0],latitude:-9},...pontos.slice(1)]).mesmoSufixo,false);
+ assert.equal(reconciliarFilaDirecoes(antes,[pontos[1],pontos[0],...pontos.slice(2)]).mesmoSufixo,false);
+ assert.equal(reconciliarFilaDirecoes(antes,[]).proxima,null);
+ assert.equal(antes.length,50);
+});
+
+import {seloConsultaOperacional} from '../navigation/roteiro.ts';
+import {fixRoteavel} from '../navigation/index.ts';
+test('guardas de sessão e fix roteável rejeitam revisão e GPS obsoletos',()=>{
+ const chaves=['a','b'];
+ const selo=seloConsultaOperacional('conta/viagem',2,chaves);
+ assert.notEqual(selo,seloConsultaOperacional('outra/viagem',2,chaves));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',3,chaves));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',2,['b']));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',2,['b','a']));
+ const fix={ponto:{latitude:-8,longitude:-35},instante:100000,precisao:55,velocidade:5,rumoSensor:90};
+ assert.equal(fixRoteavel(fix,104999),true);assert.equal(fixRoteavel(fix,105000),false);
+ assert.equal(fixRoteavel({...fix,precisao:56},100000),false);
+ assert.equal(fixRoteavel(fix,98999),false);assert.equal(fixRoteavel(null,100000),false);
+});

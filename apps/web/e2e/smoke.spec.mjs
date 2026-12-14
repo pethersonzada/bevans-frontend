@@ -1031,3 +1031,181 @@ test('viagem web consulta somente gateway e preserva sequência oficial',async (
  expect(requests[0].origem).toBeUndefined();expect(direct).toHaveLength(0);
  await expect(page.getByText(/Primeira parada/)).toBeVisible();
 });
+
+// Relógio virtual, Firebase/API sintéticos e nenhuma chamada direta ao Mapbox.
+for(const total of [25,50,125]){
+ test('progressão oficial contínua web com '+total+' destinos e sem novo clique',async ({page})=>{
+  test.setTimeout(90000);
+  await page.addInitScript(()=>{
+   let success=null;
+   Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(fn){success=fn;return 1;},clearWatch(){success=null;}}});
+   window.__gpsProgressao=(indice,accuracy=5)=>{
+    if(!success)return false;
+    success({timestamp:Date.now(),coords:{latitude:-8,longitude:-35+indice*0.00001,accuracy,speed:3,heading:90}});
+    return true;
+   };
+  });
+  await mockedLogin(page);
+  await page.clock.install({time:new Date()});
+  const roteiro=Array.from({length:total+1},(_,i)=>({tipo:i===0?'ORIGEM':i===total?'DESTINO':'PARADA',paradaId:i>0&&i<total?i:null,nome:'Ponto '+i,latitude:-8,longitude:-35+i*0.00001,passageiros:[]}));
+  const chaves=roteiro.slice(1).map((p,i)=>(i+1)+':'+p.tipo+':'+(p.paradaId??''));
+  let concluidas=[],ativo=true,publicacoes=0;
+  const pedidos=[],diretas=[];
+  page.on('request',r=>{if(r.url().includes('api.mapbox.com/directions/'))diretas.push(r.url());});
+  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,ativo?{status:'ATIVA',viagemId:77,sentido:'IDA'}:{status:'INATIVA'}));
+  await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:2,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:concluidas}));
+  await page.route('https://api.bevans.invalid/viagens/77/localizacao',route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   if(route.request().method()==='PUT')publicacoes++;
+   return respond(route,{estado:'SEM_LOCALIZACAO'});
+  });
+  await page.route('https://api.bevans.invalid/viagens/77/directions',route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   const pedido=route.request().postDataJSON();pedidos.push(pedido);
+   const coordinates=roteiro.slice(pedido.inicio-1,pedido.fim+1).map(p=>[p.longitude,p.latitude]);
+   return respond(route,{estado:'VIARIA',codigo:'Ok',revisao:2,consultasDirections:pedidos.length,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:coordinates.slice(1).map(()=>({steps:[],duration:20}))}]}});
+  });
+  await abrirArea(page,'Mapa e viagens');
+  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+  await expect(page.getByText('Próxima parada oficial: Ponto 1',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Compartilhar GPS nesta aba'}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__gpsProgressao(0))).toBe(true);
+  await expect.poll(()=>publicacoes).toBeGreaterThan(0);
+  const avancar=async (indice,segundos=8,accuracy=5)=>{
+   for(let i=0;i<segundos;i++){
+    await page.clock.runFor(1000);
+    await page.evaluate(({indice,accuracy})=>window.__gpsProgressao(indice,accuracy),{indice,accuracy});
+   }
+  };
+  await avancar(0);
+  await expect.poll(()=>pedidos.length).toBe(1);
+  await expect(page.getByText(new RegExp('Percurso viário autorizado: '+total+' paradas pendentes'))).toBeVisible();
+  expect(pedidos[0]).toMatchObject({inicio:1,fim:24,revisao:2});
+  // A aproximação física não altera a conclusão oficial.
+  await avancar(1);
+  await expect(page.getByText('Próxima parada oficial: Ponto 1',{exact:true})).toBeVisible();
+  concluidas=chaves.slice(0,1);await avancar(1);
+  await expect(page.getByText('Próxima parada oficial: Ponto 2',{exact:true})).toBeVisible();
+  expect(pedidos).toHaveLength(1);
+  for(let fim=24;fim<total;fim+=24){
+   concluidas=chaves.slice(0,fim);
+   await avancar(fim,18);
+   await expect.poll(()=>pedidos.length).toBe(Math.floor(fim/24)+1);
+   await expect(page.getByText('Próxima parada oficial: Ponto '+(fim+1),{exact:true})).toBeVisible();
+   expect(pedidos.at(-1)).toMatchObject({inicio:fim+1,fim:Math.min(total,fim+24),revisao:2});
+  }
+  // Não iniciar outra janela após a conclusão do destino.
+  concluidas=chaves.slice();await avancar(total,8);
+  await expect(page.getByText('Todas as paradas foram concluídas oficialmente.')).toBeVisible();
+  expect(pedidos).toHaveLength(Math.ceil(total/24));
+  ativo=false;await page.clock.runFor(6000);
+  await expect(page.getByText('A execução oficial mudou. Atualize o estado antes de navegar.')).toBeVisible();
+  expect(diretas).toHaveLength(0);
+ });
+}
+
+
+test('desvio web solicita recálculo pelo gateway, GPS perdido bloqueia envio e orçamento encerra tentativas',async ({page})=>{
+ test.setTimeout(90000);
+ await page.addInitScript(()=>{
+  let success=null;
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(fn){success=fn;return 1;},clearWatch(){success=null;}}});
+  window.__gpsDesvio=(lat,lng,accuracy,heading)=>{
+   if(!success)return false;
+   success({timestamp:Date.now(),coords:{latitude:lat,longitude:lng,accuracy,speed:5,heading}});return true;
+  };
+ });
+ await mockedLogin(page);await page.clock.install({time:new Date()});
+ const roteiro=[
+  {tipo:'ORIGEM',paradaId:null,nome:'Origem',latitude:-8,longitude:-35,passageiros:[]},
+  {tipo:'PARADA',paradaId:1,nome:'Parada',latitude:-8,longitude:-34.999,passageiros:[]},
+  {tipo:'DESTINO',paradaId:null,nome:'Destino',latitude:-8,longitude:-34.998,passageiros:[]}
+ ];
+ let revisao=2,publicacoes=0,lat=-8,lng=-35;
+ const pedidos=[],diretas=[];
+ page.on('request',r=>{if(r.url().includes('api.mapbox.com/directions/'))diretas.push(r.url());});
+ await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',viagemId:77,sentido:'IDA'}));
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:revisao,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:[]}));
+ await page.route('https://api.bevans.invalid/viagens/77/localizacao',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  if(route.request().method()==='PUT'){publicacoes++;const p=route.request().postDataJSON();lat=p.latitude;lng=p.longitude;}
+  return respond(route,{estado:'SEM_LOCALIZACAO'});
+ });
+ await page.route('https://api.bevans.invalid/viagens/77/directions',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const pedido=route.request().postDataJSON();pedidos.push(pedido);
+  if(revisao===3)return respond(route,{estado:'LOCAL',codigo:'Orcamento',revisao:3,retryAfterSegundos:20});
+  const coordinates=[[lng,lat],...roteiro.slice(1).map(p=>[p.longitude,p.latitude])];
+  return respond(route,{estado:'VIARIA',codigo:'Ok',revisao,consultasDirections:pedidos.length,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:coordinates.slice(1).map(()=>({steps:[],duration:120}))}]}});
+ });
+ await abrirArea(page,'Mapa e viagens');await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+ await expect(page.getByText('Próxima parada oficial: Parada',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Compartilhar GPS nesta aba'}).click();
+ const gps=async(lat,lng,accuracy=5,heading=90)=>page.evaluate(args=>window.__gpsDesvio(...args),[lat,lng,accuracy,heading]);
+ await expect.poll(()=>gps(-8,-35)).toBe(true);
+ await expect.poll(()=>publicacoes).toBeGreaterThan(0);
+ for(let i=0;i<8;i++){await page.clock.runFor(1000);await gps(-8,-35);}
+ await expect.poll(()=>pedidos.length).toBe(1);
+ await expect(page.getByText(/Percurso viário autorizado: 2 paradas pendentes/)).toBeVisible();
+ // Fixes físicos progressivos, a aproximadamente 5,5 m/s, fora do trecho oficial.
+ for(let i=1;i<=18&&pedidos.length<2;i++){await page.clock.runFor(1000);await gps(-8+i*0.000045,-35,5,0);}
+ await expect.poll(()=>pedidos.length).toBe(2);
+ expect(pedidos[1]).toMatchObject({inicio:1,fim:2,revisao:2});
+ expect(pedidos[1].requestId).not.toBe(pedidos[0].requestId);
+ revisao=3;
+ // Sem amostra roteável, a revisão é reconciliada, mas não há novo POST.
+ await gps(lat,lng,0,0);await page.clock.runFor(8000);
+ expect(pedidos).toHaveLength(2);
+ for(let i=0;i<25&&pedidos.length<3;i++){await page.clock.runFor(1000);await gps(lat,lng);}
+ await expect.poll(()=>pedidos.length).toBe(3);
+ expect(pedidos[2].revisao).toBe(3);
+ await expect(page.getByText(/Limite de consultas desta viagem atingido/)).toBeVisible();
+ for(let i=0;i<30;i++){await page.clock.runFor(1000);await gps(lat,lng);}
+ expect(pedidos).toHaveLength(3);expect(diretas).toHaveLength(0);
+});
+
+// A resposta do gateway não é autoridade sobre conclusão ou encerramento.
+for(const evento of ['conclusao','encerramento','troca-conta']){
+ test('descarta Directions em trânsito após '+evento,async ({page})=>{
+  await mockedLogin(page);
+  const roteiro=[
+   {tipo:'ORIGEM',paradaId:null,nome:'Origem',latitude:-8,longitude:-35,passageiros:[]},
+   {tipo:'PARADA',paradaId:1,nome:'Parada',latitude:-8,longitude:-34.999,passageiros:[]},
+   {tipo:'DESTINO',paradaId:null,nome:'Destino',latitude:-8,longitude:-34.998,passageiros:[]}
+  ];
+  let concluidas=[],ativo=true,liberar,recebeu=false;
+  const espera=new Promise(resolve=>{liberar=resolve;});
+  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,ativo?{status:'ATIVA',viagemId:77,sentido:'IDA'}:{status:'INATIVA'}));
+  await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:2,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:concluidas}));
+  await page.route('https://api.bevans.invalid/viagens/77/directions',async route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   recebeu=true;await espera;
+   const coordinates=roteiro.map(p=>[p.longitude,p.latitude]);
+   await respond(route,{estado:'VIARIA',codigo:'Ok',revisao:2,consultasDirections:1,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:coordinates.slice(1).map(()=>({steps:[],duration:20}))}]}}).catch(()=>{});
+  });
+  await abrirArea(page,'Mapa e viagens');
+  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+  await expect(page.getByText('Próxima parada oficial: Parada',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Traçar percurso rodoviário'}).click();
+  await expect.poll(()=>recebeu).toBe(true);
+  if(evento==='conclusao')concluidas=['1:PARADA:1'];
+  if(evento==='encerramento')ativo=false;
+  if(evento==='troca-conta'){
+   await abrirArea(page,'Configurações');
+   await page.getByRole('button',{name:'Sair da conta'}).click();
+   await expect(page.getByRole('heading',{name:'Acessar minha conta'})).toBeVisible();
+  }
+  liberar();
+  if(evento==='conclusao')await expect(page.getByText(/Snapshot da viagem mudou/)).toBeVisible();
+  if(evento==='encerramento')await expect(page.getByText(/A execução oficial mudou/)).toBeVisible();
+  if(evento==='troca-conta'){
+   await mockConta(page,'MOTORISTA','uid-outra-conta');
+   await page.getByLabel('E-mail').fill('outro@exemplo.invalid');
+   await page.getByLabel('Senha',{exact:true}).fill('senha-sintetica');
+   await page.getByRole('button',{name:'Entrar',exact:true}).click();
+   await expect(page.locator('.be-app')).toBeVisible();
+   await abrirArea(page,'Mapa e viagens');
+  }
+  await expect(page.getByText(/Percurso viário autorizado/)).toHaveCount(0);
+ });
+}

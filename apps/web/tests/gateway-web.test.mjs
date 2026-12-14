@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lerSnapshotWeb,calcularGatewayWeb} from '../app/lib/gateway-web.mjs';
+import {lerSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb} from '../app/lib/gateway-web.mjs';
 import {respostaDirections} from '../app/lib/directions-transport.mjs';
 const point=(tipo,i)=>({tipo,paradaId:tipo==='PARADA'?i:null,nome:'Ponto '+i,latitude:-8,longitude:-35+i/1000,passageiros:[]});
 const ctx={usuarioId:7,turmaId:41,viagemId:77,sentido:'IDA'};
@@ -106,4 +106,57 @@ test('consulta já cancelada não envia uma mutação',async()=>{
  const c=new AbortController();c.abort();let chamadas=0;
  await assert.rejects(calcularGatewayWeb({snapshot:lerSnapshotWeb(fixture(),77,'IDA'),contexto:ctx,uid:'fixture-cancelada',signal:c.signal,requisitar:async()=>{chamadas++;}}));
  assert.equal(chamadas,0);
+});
+
+// A geometria continua restrita ao sufixo reconhecido pelo backend.
+test('conclusão oficial avança para outra perna sem chamar o gateway',async()=>{
+ const total=50,anterior=lerSnapshotWeb(fixture(total+1),77,'IDA');
+ let chamadas=0;
+ const resultado=await calcularGatewayWeb({snapshot:anterior,contexto:ctx,uid:'fixture-progressao',signal:signal(),agora:100000,requisitar:async()=>{
+  chamadas++;return ok(anterior.pontos.slice(0,25).map(p=>[p.longitude,p.latitude]));
+ }});
+ let percurso=resultado,snapshot=anterior;
+ for(let i=1;i<24;i++){
+  const novo=lerSnapshotWeb(fixture(total+1,anterior.pontos.slice(1,i+1).map(p=>p.chave)),77,'IDA');
+  percurso=reconciliarPercursoWeb(ctx,percurso,snapshot,novo);
+  assert.ok(percurso);assert.equal(percurso.inicioAtual,i);assert.equal(percurso.limiteAtual,i+1);
+  assert.equal(percurso.duracaoAtual,20);assert.equal(percurso.pendentes,total-i);
+  snapshot=novo;
+ }
+ assert.equal(chamadas,1);
+ const fronteira=lerSnapshotWeb(fixture(total+1,anterior.pontos.slice(1,25).map(p=>p.chave)),77,'IDA');
+ assert.equal(reconciliarPercursoWeb(ctx,percurso,snapshot,fronteira),null);
+ assert.equal(reconciliarPercursoWeb(ctx,percurso,snapshot,{...snapshot,revisao:3}),null);
+ assert.equal(reconciliarPercursoWeb(ctx,percurso,snapshot,anterior),null);
+ assert.equal(reconciliarPercursoWeb(ctx,percurso,snapshot,snapshot,{ponto:{latitude:-9,longitude:-36},precisao:5}),null);
+});
+test('retentativa de rede mantém requestId e conta distinta não reutiliza identidade',async()=>{
+ const snap=lerSnapshotWeb(fixture(),77,'IDA'),retentativa={},pedidos=[];
+ const args={snapshot:snap,contexto:ctx,uid:'fixture-replay',signal:signal(),agora:100000,retentativa,requisitar:async(_,options)=>{
+  pedidos.push(JSON.parse(options.body));throw Error('rede sintética');
+ }};
+ await assert.rejects(calcularGatewayWeb(args),e=>e.codigo==='Rede');
+ await assert.rejects(calcularGatewayWeb({...args,agora:120000}),e=>e.codigo==='Rede');
+ assert.deepEqual(pedidos[0],pedidos[1]);
+ await assert.rejects(calcularGatewayWeb({...args,uid:'outra-conta',agora:140000}),e=>e.codigo==='Rede');
+ assert.notEqual(pedidos[2].requestId,pedidos[1].requestId);
+});
+test('resposta tardia de sessão revogada não publica geometria',async()=>{
+ const snap=lerSnapshotWeb(fixture(),77,'IDA');
+ let liberar,vigente=true;
+ const pending=calcularGatewayWeb({snapshot:snap,contexto:ctx,uid:'fixture-tardia',signal:signal(),agora:100000,vigente:()=>vigente,requisitar:()=>new Promise(resolve=>{liberar=resolve;})});
+ vigente=false;liberar(ok(snap.pontos.map(p=>[p.longitude,p.latitude])));
+ await assert.rejects(pending,/cancelada/);
+});
+test('orientação da perna seguinte limita ETA e manobra e expira GPS',()=>{
+ const geometria=[[-35,-8],[-34.999,-8],[-34.998,-8]];
+ const manobras=[{instrucao:'Primeira',tipo:'arrive',coordenada:geometria[1],indiceRota:1},{instrucao:'Segunda',tipo:'arrive',coordenada:geometria[2],indiceRota:2}];
+ const web=criarOrientacaoWeb({geometria,inicio:1,limite:2,manobras,duracaoAtual:120});
+ let confirmou=false;
+ for(let i=0;i<12;i++){
+  const timestamp=100000+i*1000;
+  const x=web.processar({timestamp,coords:{latitude:-8,longitude:-34.999+i*0.00005,accuracy:5,speed:5,heading:90}},timestamp);
+  if(x?.manobra){confirmou=true;assert.equal(x.manobra,'Segunda');assert.ok(x.etaMinutos<=2);assert.ok(x.restante<=112);}
+ }
+ assert.ok(confirmou);assert.equal(web.atual(116000),null);
 });

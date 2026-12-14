@@ -30,6 +30,11 @@ export type AmostraValidada = {
     velocidade: number | null;
     rumoSensor: number | null;
 };
+// Somente para amostras físicas já aceitas pelo motor, nunca projeções.
+export function fixRoteavel(fix: AmostraValidada | null | undefined, agora: number): fix is AmostraValidada {
+    return !!fix && fix.precisao <= PRECISAO_DIRECOES_METROS && agora - fix.instante < GPS_EXPIRA_MS &&
+        fix.instante <= agora + GPS_TOLERANCIA_FUTURO_MS;
+}
 export type EstadoGps = 'buscando' | 'degradado' | 'incerto' | 'alinhado' | 'fora' | 'contramao';
 export type MotivoGps = 'coordenada' | 'timestamp-invalido' | 'duplicada' | 'fora-de-ordem' |
     'antiga' | 'futura' | 'precisao-invalida' | 'precisao-baixa' | 'salto';
