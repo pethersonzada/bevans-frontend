@@ -7,7 +7,7 @@ function startHarness(){
  const data=load('src/services/dataOperacao.ts'),hoje=data.dataLocal();
  const points=[{tipo:'ORIGEM',paradaId:null,nome:rota.origemNome,latitude:rota.origemLatitude,longitude:rota.origemLongitude,passageiros:[]},{tipo:'PARADA',paradaId:21,nome:'Praça',latitude:-8.25,longitude:-35.95,passageiros:[{id:2,nome:'Pessoa teste',latitude:-8.25,longitude:-35.95}]},{tipo:'DESTINO',paradaId:null,nome:rota.destinoNome,latitude:rota.destinoLatitude,longitude:rota.destinoLongitude,passageiros:[]}];
  const state={rota,points,pedidos:[{id:3,rotaId:9,dataOperacao:hoje,sentido:'IDA',status:'APROVADO',paradaId:21}],status:{status:'INATIVA'},posts:0,calls:[],error:null};
- const roteiro=load('src/services/roteiroNavegacao.ts');
+ const roteiro=require('./helpers/roteiro.cjs').load('src/services/roteiroNavegacao.ts');
  const api={apiRequest:async(path,options)=>{state.calls.push({path,options});if(state.error)throw state.error;if(path.includes('/planejamento?'))return state.points.map(p=>({...p}));return {referenciaId:42,tipo:'VIAGEM',sentido:'IDA',contadores:{esperados:1},registros:[{alunoId:2,paradaId:21,ordem:1}]};}};
  const rotas={buscarRotaPublica:async()=>state.rota};
  const itinerary=load('src/services/itinerarioRotaPublica.ts',{'./rotasPublicas':rotas,'./enderecoReversoExcursao':{}});
