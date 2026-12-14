@@ -9,7 +9,7 @@ export type Channel='stable'|'experimental';
 export type Variant='arm64'|'universal';
 export const ABIS={arm64:['arm64-v8a'],universal:['arm64-v8a','armeabi-v7a','x86','x86_64']} as const;
 export type Artifact={variant:Variant;abis:string[];url:string;bytes:number;sha256:string};
-export type Manifest={schema:1;channel:Channel;packageName:string;versionName:string;versionCode:number;commitSha:string;releasedAt:string;runtimeId:string;minAndroidSdk:number;minInstalledVersionCode:number;certificateSha256:string;notes:string;artifacts:Artifact[]};
+export type Manifest={schema:1;provenance?:{runId:string;runAttempt:string};channel:Channel;packageName:string;versionName:string;versionCode:number;commitSha:string;releasedAt:string;runtimeId:string;minAndroidSdk:number;minInstalledVersionCode:number;certificateSha256:string;notes:string;artifacts:Artifact[]};
 export type Installed={versionCode:number;versionName:string;packageName:string;certificateSha256:string;androidSdk:number;abis:string[]};
 export type UpdateDecision={state:'current'|'downgrade'|'incompatible'|'available';artifact?:Artifact;reason?:string};
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -22,6 +22,7 @@ export function artifactUrl(versionName:string,versionCode:number,variant:Varian
 export function parseManifest(raw:unknown):Manifest{
  requireValid(object(raw));const m=raw as Manifest;
  requireValid(m.schema===1&&(m.channel==='stable'||m.channel==='experimental')&&m.packageName===PACKAGE&&m.certificateSha256===CERT,'Identidade ou canal de release inválido.');
+ if(m.provenance!==undefined)requireValid(object(m.provenance)&&typeof m.provenance.runId==='string'&&/^[1-9]\d*$/.test(m.provenance.runId)&&typeof m.provenance.runAttempt==='string'&&/^[1-9]\d*$/.test(m.provenance.runAttempt));
  requireValid(version(m.versionName)&&positive(m.versionCode)&&m.versionCode<=2147483647&&hex(m.commitSha,40)&&hex(m.runtimeId,64));
  requireValid(typeof m.releasedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(m.releasedAt)&&Number.isFinite(Date.parse(m.releasedAt))&&new Date(m.releasedAt).toISOString()===m.releasedAt);
  requireValid(positive(m.minAndroidSdk)&&m.minAndroidSdk>=28&&positive(m.minInstalledVersionCode)&&m.minInstalledVersionCode<=m.versionCode);

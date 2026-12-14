@@ -8,6 +8,7 @@ const key=createPublicKey({key:Buffer.from(env.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE
 const raw=readFileSync(join(dir,'update-manifest.json'),'utf8'),sig=readFileSync(join(dir,'update-manifest.json.sig'),'utf8');
 const m=await verifyManifest(raw,sig,(body,signature)=>verify('sha256',Buffer.from(body),key,Buffer.from(signature,'base64')));
 requireValid(m.commitSha===env.EXPECTED_SHA&&m.channel===env.CHANNEL&&m.versionCode===Number(env.RELEASE_CODE)&&m.versionName===env.RELEASE_NAME,'Manifesto divergente do pedido autorizado.');
+requireValid(m.provenance?.runId===env.GITHUB_RUN_ID&&m.provenance?.runAttempt===env.GITHUB_RUN_ATTEMPT,'Proveniência de workflow divergente.');
 for(const a of m.artifacts){
  const path=join(dir,'bevans-'+a.variant+'.apk');
  requireValid(statSync(path).size===a.bytes,'Tamanho incorreto.');

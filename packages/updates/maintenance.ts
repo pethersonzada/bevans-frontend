@@ -31,9 +31,10 @@ const ROOT='/atualizacoes/reserva';
 export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
  let guard:LocalGuard|null=null;
  let heldUid:string|null=null;
+ let holdDeadline=0;
  let work:Promise<unknown>=Promise.resolve();
  const serial=<T>(fn:()=>Promise<T>):Promise<T>=>{const next=work.catch(()=>{}).then(fn);work=next;return next;};
- function unlock(){guard?.release();guard=null;heldUid=null;}
+ function unlock(){guard?.release();guard=null;heldUid=null;holdDeadline=0;}
  async function release(s:Session,record:MaintenanceRecord){
   if(!s.current()||s.uid!==record.uid)return false;
   try{await d.request(s,ROOT+'/'+record.id,'DELETE');if(!s.current())return false;await d.write(null);return true;}catch{return false;}
@@ -63,7 +64,7 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
     await d.write(record); // persist before network, even if reply is lost
     const proof=await grant(s,record,'PREPARACAO','POST','');
     if(!s.current()||!await d.localIdle(s)||!guard.acknowledge(true))throw Error('Estado operacional alterado.');
-    return proof;
+    holdDeadline=d.now()+proof.validForMs;return proof;
    }catch{if(record)await release(s,record);unlock();return null;}
   }),
   confirm:(id)=>serial(async()=>{
@@ -93,6 +94,7 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
    if(valid)return;
    let ended=false;try{ended=await d.cancelNative();}catch{}
    if(ended){if(s&&record&&s.uid===record.uid)await release(s,record);else if(s&&record)await d.write(null);unlock();}
+   if(!ended&&guard&&holdDeadline>0&&d.now()>=holdDeadline)unlock();
    // If OS cannot prove cancellation, retain the lease until terminal status or bounded expiry.
   }),
  };
