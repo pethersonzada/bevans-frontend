@@ -553,3 +553,6 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 - Alteração ativa: pacote comum de pedidos e aprovação, Android preserva interface, Web oferece consulta e ações por execução e impede confirmação direta durante viagem ativa. Candidato independente, exigir CI e revisão funcional.
 - Pendências: catálogo completo, vagas, embarque/desembarque, ausência operacional, cancelamento/substituição de viagens, assistentes, histórico operacional completo e design system. GPS background/push não são equivalentes ao browser.
 - Fase 9: consultar docs/fase9-integracao-definitiva.md. Sem alterações em main, release, deployment ou credenciais.
+
+### Complementos funcionais
+- Catálogo: validação dos filtros e mutações de favorito/vínculo compartilhadas; Web mantém paginação por página e Android por cursor. Campus e região expostos na Web; filtros exclusivos de cursor ainda são diferença de plataforma.
