@@ -14,7 +14,7 @@ import {firebasePasswordReset} from '../lib/bevans-auth.mjs';
 import {array,pagina,ep,diaLocal,idSeguro} from '../lib/bevans-api.mjs';
 import './painel.css';
 import {carregarCentralNotificacoes} from '../lib/notificacoes-web.mjs';
-import {tituloEvento} from '../../../../packages/notifications/index.ts';
+import {tituloEvento,notificacaoTemDestino,resolverDestinoNotificacao,parseContagemNotificacoes} from '../../../../packages/notifications/index.ts';
 
 
 
@@ -49,6 +49,7 @@ function Panel({title,children}){return <section className="be-card"><h2>{title}
 function useAsync(load, deps=[]){
  const [state,setState]=useState({data:null,error:'',loading:true});
  const [version,setVersion]=useState(0);
+ const reload=useCallback(()=>setVersion(v=>v+1),[]);
  const latestLoad=useRef(load);
  const dependencyKey=JSON.stringify(deps);
  useEffect(()=>{latestLoad.current=load;});
@@ -66,9 +67,17 @@ function useAsync(load, deps=[]){
   });
   return()=>{live=false;controller.abort();};
  },[dependencyKey,version]);
- return {...state,reload:()=>setVersion(v=>v+1)};
+ return {...state,reload};
 }
 
+function useReconciliarAvisos(reload){
+ useEffect(()=>{
+  const atualiza=()=>{if(navigator.onLine!==false&&document.visibilityState==='visible')reload();};
+  window.addEventListener('online',atualiza);document.addEventListener('visibilitychange',atualiza);
+  const timer=setInterval(atualiza,30000);
+  return()=>{clearInterval(timer);window.removeEventListener('online',atualiza);document.removeEventListener('visibilitychange',atualiza);};
+ },[reload]);
+}
 export default function AuthEntry(){
  const user=useIdentidade();
  const router=useRouter(),path=usePathname();
@@ -83,6 +92,8 @@ export default function AuthEntry(){
 function AreaConta({user,mensagem,setMensagem}){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState('inicio');
+ const [avisoDestino,setAvisoDestino]=useState(null);
+ const go=aba=>{setAvisoDestino(null);setTab(aba);};
  const [showPassword,setShowPassword]=useState(false),[recovering,setRecovering]=useState(false),[notice,setNotice]=useState('');
  const api=useCallback((path,options)=>consultar(user,path,options),[user]);
  const apiDirections=useCallback((path,options)=>consultarDirections(user,path,options),[user]);
@@ -137,24 +148,24 @@ function AreaConta({user,mensagem,setMensagem}){
  return <main className="be-app" id="conteudo">
   <aside className="be-sidebar" aria-label="Navegação da plataforma">
    <Link href="/" className="be-sidebar-brand" aria-label="BeVans, voltar ao site"><Image src="/images/vetor-com-nome-tema-claro.png" alt="BeVans" width={154} height={56} className="be-official-mark be-brand-light"/><Image src="/images/bevans-logo-oficial-branco.png" alt="" width={154} height={56} className="be-official-mark be-brand-dark"/></Link>
-   <div className="be-sidebar-group"><p className="be-nav-label">{driver?'MENU DO MOTORISTA':'MENU DO PASSAGEIRO'}</p><NavegacaoPrincipal itens={menu.principal} ativa={abaPrincipal} aoSelecionar={setTab}/><p className="be-sidebar-hint">Acesse outras funções em <strong>Mais</strong>.</p></div>
+   <div className="be-sidebar-group"><p className="be-nav-label">{driver?'MENU DO MOTORISTA':'MENU DO PASSAGEIRO'}</p><NavegacaoPrincipal itens={menu.principal} ativa={abaPrincipal} aoSelecionar={go}/><p className="be-sidebar-hint">Acesse outras funções em <strong>Mais</strong>.</p></div>
    <div className="be-sidebar-footer"><div className="be-account"><span className="be-avatar" aria-hidden="true">{firstName[0].toUpperCase()}</span><div><strong>{profile.nome||'Minha conta'}</strong><small>{driver?'Motorista':'Passageiro'}</small></div></div><button type="button" className="be-signout" onClick={signOut}>Sair da conta</button><Link href="/" className="be-site-link">Voltar ao site</Link></div>
   </aside>
   <div className="be-main-column">
    <header className="be-app-top"><div className="be-app-top-left"><Image src="/images/bevans-simbolo-oficial.png" alt="" width={30} height={30} className="be-top-mark be-brand-light"/><Image src="/images/vetor-tema-escuro.png" alt="" width={30} height={30} className="be-top-mark be-brand-dark"/><span>{driver?'Painel do motorista':'Painel do passageiro'}</span></div><div className="be-app-user"><span className="be-user-name">{profile.nome||'Minha conta'}</span><button type="button" className="be-header-account" aria-label="Abrir configurações da conta" onClick={()=>setTab('configuracoes')}><span className="be-top-avatar" aria-hidden="true">{firstName[0].toUpperCase()}</span></button></div></header>
-   <NavegacaoPrincipal itens={menu.principal} ativa={abaPrincipal} aoSelecionar={setTab} compacta/>
+   <NavegacaoPrincipal itens={menu.principal} ativa={abaPrincipal} aoSelecionar={go} compacta/>
    <div className="be-main-content"><Alert error={error}/><header className={`be-page-heading ${tab==='inicio'?'be-welcome-heading':''}`}><div><p className="be-page-location">{driver?'Motorista':'Passageiro'} / {tituloAtual}</p><h1>{tab==='inicio'?`Olá, ${firstName}.`:tituloAtual}</h1><p>{tab==='inicio'?(driver?'Gerencie suas turmas, solicitações e viagens a partir deste painel.':'Acompanhe seus vínculos, pedidos e informações de viagem em um só lugar.'):(tab==='mais'?'Escolha uma área para continuar.':driver?'Consulte e gerencie as informações da sua operação.':'Consulte suas informações e solicitações com segurança.')}</p></div>{tab==='inicio'&&<div className="be-welcome-actions"><div className="be-heading-date">{new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})}</div><button className="be-welcome-primary" type="button" onClick={()=>setTab(driver?'viagens':'rotas')}>{driver?'Acompanhar viagens':'Encontrar minha rota'} <span aria-hidden="true">→</span></button></div>}</header>
-    {tab==='inicio'&&<Overview api={api} profile={profile} driver={driver} onGo={setTab}/>}
-    {tab==='mais'&&<MaisFerramentas grupos={menu.grupos} aoSelecionar={setTab} motorista={driver} aoSair={signOut}/>}
+    {tab==='inicio'&&<Overview api={api} profile={profile} driver={driver} onGo={go}/>}
+    {tab==='mais'&&<MaisFerramentas grupos={menu.grupos} aoSelecionar={go} motorista={driver} aoSair={signOut}/>}
     {tab==='turmas'&&<Turmas api={api} profile={profile} driver={driver}/>}
-    {tab==='rotas'&&<Rotas api={api} profile={profile} driver={driver}/>}
+    {tab==='rotas'&&<Rotas key={JSON.stringify([profile.id,driver,avisoDestino])} api={api} profile={profile} driver={driver} aviso={avisoDestino?.area==='rotas'?avisoDestino:null}/>}
     {tab==='solicitacoes'&&<Solicitacoes api={api} profile={profile} driver={driver}/>}
     {tab==='excursoes'&&<Excursoes api={api} driver={driver}/>}
-    {tab==='notificacoes'&&<Notificacoes api={api} onGo={setTab}/>}
-    {tab==='operacao'&&<OperacoesWeb api={api} profile={profile} driver={driver}/>}
+    {tab==='notificacoes'&&<Notificacoes key={JSON.stringify([session.uid,profile.id,driver])} api={api} profile={profile} driver={driver} onGo={go} onDestino={destino=>{if(!isOwnSession(session.uid,profile.id))return;setAvisoDestino(destino);setTab(destino.area);}}/>}
+    {tab==='operacao'&&<OperacoesWeb key={JSON.stringify([profile.id,driver,avisoDestino])} api={api} profile={profile} driver={driver} aviso={avisoDestino?.area==='operacao'?avisoDestino:null}/>}
     {tab==='viagens'&&<ViagensWeb api={api} apiDirections={apiDirections} uid={session.uid} profile={profile} driver={driver}/>}
     {tab==='enderecos'&&<EnderecosWeb api={api} profile={profile} driver={driver}/>}
-    {tab==='gestao-excursoes'&&driver&&<GestaoExcursaoWeb api={api}/>}
+    {tab==='gestao-excursoes'&&driver&&<GestaoExcursaoWeb key={JSON.stringify([profile.id,avisoDestino])} api={api} aviso={avisoDestino?.area==='gestao-excursoes'?avisoDestino:null}/>}
     {tab==='editor-rotas'&&driver&&<RotasEditorWeb api={api} profile={profile}/>}
     {tab==='coleta'&&<ColetaPrivadaWeb api={api} profile={profile} driver={driver}/>}
     {tab==='configuracoes'&&<ConfiguracoesWeb api={api} profile={profile} driver={driver} session={session}
@@ -176,9 +187,10 @@ function Overview({api,profile,driver,onGo}){
    turmas:turmas.status==='fulfilled'?array(turmas.value):null,
    turmasError:turmas.status==='rejected'?turmas.reason.message:'',
    notices:notificacoes.status==='fulfilled'?(notificacoes.value?.content||notificacoes.value?.itens||[]):null,
-   unread:naoLidas.status==='fulfilled'?naoLidas.value:null,
+   unread:naoLidas.status==='fulfilled'?parseContagemNotificacoes(naoLidas.value):null,
   };
  },[profile.id,driver]);
+ useReconciliarAvisos(state.reload);
  const latest=state.data?.turmas?.slice(0,3);
  return <div className="be-overview">
    <div className="be-overview-primary">
@@ -231,7 +243,7 @@ function GestaoTurma({api,profile,turma,reload,onResult}){
  function abrir(){base.current=turma;setNome(turma.nome||'');setTurno(turma.turno||'');setCapacidade(String(turma.capacidade??''));setOpen(v=>!v);}
  return <><Button onClick={abrir}>{open?'Fechar gestão':'Gerenciar turma'}</Button>{open&&<div className="be-form"><Alert error={feedback||detalhes.error}/>{sucesso&&<p role="status">{sucesso}</p>}{detalhes.loading?<Empty>Consultando turma…</Empty>:detalhes.data&&<><p>Ocupados: {detalhes.data[0].ocupados} · Disponíveis: {detalhes.data[0].disponiveis??'não configuradas'}</p><form onSubmit={e=>{e.preventDefault();executar(()=>servicos.salvarDadosTurma(profile.id,base.current,nome,turno,lerAssentos(capacidade)),'Dados da turma atualizados.');}} className="be-form"><label>Nome da turma<input required value={nome} onChange={e=>setNome(e.target.value)}/></label><label>Turno da turma<input required value={turno} onChange={e=>setTurno(e.target.value)}/></label><label>Capacidade da turma<input required type="number" min="1" max="2147483647" value={capacidade} onChange={e=>setCapacidade(e.target.value)}/></label><button className="be-btn primary" disabled={busy}>Salvar dados da turma</button></form><Button disabled={busy} onClick={()=>{if(window.confirm('Regenerar o código de convite?'))executar(()=>servicos.regenerarCodigoTurma(turma.id),'Código regenerado.');}}>Regenerar código</Button><h3>Passageiros aprovados</h3>{detalhes.data[1].length?detalhes.data[1].map(p=><div className="be-item" key={p.id}><strong>{p.nome}</strong><p>{p.status||'Sem confirmação de presença'}</p><Button disabled={busy} onClick={()=>{if(window.confirm('Remover este passageiro da turma?'))executar(()=>passageiros.removerPassageiroTurma(turma.id,p.id),'Passageiro removido.');}}>Remover passageiro</Button></div>):<Empty>Nenhum passageiro aprovado.</Empty>}</>}</div>}</>;
 }
-function Rotas({api,driver}){
+function Rotas({api,driver,aviso}){
  const [filtros,setFiltros]=useState(()=>({...filtrosCatalogoIniciais}));
  const [aplicados,setAplicados]=useState(()=>({}));
  const [paginaAtual,setPaginaAtual]=useState(0);
@@ -271,7 +283,7 @@ function Rotas({api,driver}){
   limparDetalhes();
   setPaginaAtual(nova);
  }
- async function open(id){
+ const open=useCallback(async(id)=>{
   const request=++routeRequest.current;
   setFeedback('');setRoute(null);setSelected(id);setLoadingDetails(true);
   try{
@@ -280,7 +292,8 @@ function Rotas({api,driver}){
    if(request===routeRequest.current)setRoute(r);
   }catch(e){if(request===routeRequest.current)setFeedback(e instanceof Error?e.message:'Não foi possível consultar a rota.');}
   finally{if(request===routeRequest.current)setLoadingDetails(false);}
- }
+ },[api]);
+ useEffect(()=>{let live=true;if(aviso?.id)Promise.resolve().then(()=>{if(live)void open(aviso.id);});return()=>{live=false;routeRequest.current++;};},[aviso,open]);
  async function write(task){
   if(busy)return;
   const consulta=routeRequest.current;
@@ -359,13 +372,22 @@ function Excursoes({api,driver}){
  return <section className="be-section"><div className="be-row"><h2>Excursões</h2><Button onClick={state.reload}>Atualizar</Button></div><Alert error={state.error||error}/>{state.loading?<Empty>Carregando…</Empty>:!state.data?.length?<Empty>Nenhuma excursão encontrada.</Empty>:<div className="be-grid">{state.data.map(e=><Panel key={e.id} title={e.titulo}><p>{e.origemNome||'Origem'} → {e.destinoNome}</p><p>Partida: {stamp(e.partidaEm)}</p><p>Volta: {stamp(e.retornoEm)}</p><p className="be-muted">{display(e.estado)} · {e.capacidade} assentos</p><Button onClick={()=>load(e.id)}>Consultar execuções</Button></Panel>)}</div>}
  {id&&<section className="be-section"><Panel title={`Execuções da excursão #${id}`}><Button onClick={()=>load(id)}>Atualizar execuções</Button>{loadingExec?<p role="status" className="be-muted">Carregando execuções…</p>:error?<Empty>Não foi possível apresentar as execuções. Tente atualizar.</Empty>:!exec?.length?<Empty>Não existe execução registrada. O início exige prévia, versão salva e validação dos participantes no aplicativo.</Empty>:<div className="be-list">{exec.map(v=><div className="be-item" key={v.id}><strong>Execução #{v.id} · {dir(v.sentido)} · {display(v.estado)}</strong><p>{v.pontos?.length||0} pontos no roteiro oficial</p></div>)}</div>}</Panel></section>}</section>;
 }
-function Notificacoes({api,onGo}){
+function Notificacoes({api,profile,driver,onGo,onDestino}){
  const [paginaAtual,setPagina]=useState(0);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [feedback,setFeedback]=useState('');
- const trava=useRef(false);
+ const trava=useRef(false),destinoConsulta=useRef(null);
+ useEffect(()=>()=>destinoConsulta.current?.abort(),[]);
  const state=useAsync(signal=>carregarCentralNotificacoes(api,paginaAtual,signal),[paginaAtual]);
+ useReconciliarAvisos(state.reload);
+ async function abrir(n){
+  if(trava.current||state.loading||state.error)return;
+  trava.current=true;setBusy(true);setError('');const c=new AbortController();destinoConsulta.current=c;
+  try{const target=await resolverDestinoNotificacao(api,n,driver,profile.id,c.signal);if(!c.signal.aborted)onDestino(target);}
+  catch(e){if(!c.signal.aborted)setError(e.message||'O destino deste aviso não está disponível.');}
+  finally{trava.current=false;if(!c.signal.aborted)setBusy(false);}
+ }
  const dados=state.data;
  const indisponivel=busy||state.loading||!!state.error;
  async function alterar(path,options,mensagem,limpeza=false){
@@ -397,7 +419,7 @@ function Notificacoes({api,onGo}){
    {state.loading?<p role="status" className="be-muted">Consultando…</p>:state.error?<Button onClick={state.reload}>Tentar novamente</Button>:!dados?.itens.length?<><Empty>Nenhuma notificação nesta página.</Empty>{!dados?.total&&<Button primary onClick={()=>onGo('solicitacoes')}>Ver solicitações diretamente</Button>}</>:<div className="be-list">{dados.itens.map(n=><div key={n.id} className="be-item">
     <div className="be-row"><strong>{tituloEvento(n)}</strong><span className="be-chip">{n.contextoTipo}</span></div>
     <p>{n.mensagem}</p><p className="be-muted">{stamp(n.criadaEm)} · {n.lidaEm?'Lida':'Não lida'}</p>
-    <div className="be-actions"><Button onClick={()=>onGo('solicitacoes')}>Consultar solicitações</Button>{!n.lidaEm&&<Button disabled={indisponivel} onClick={()=>alterar(ep.notificacaoLida(n.id),{method:'PUT'},'Notificação marcada como lida.')}>Marcar como lida</Button>}</div>
+    <div className="be-actions">{notificacaoTemDestino(n,driver)&&<Button disabled={indisponivel} onClick={()=>abrir(n)}>{['TURMA','SOLICITACAO_VAGA','EMBARQUE'].includes(n.contextoTipo)?'Consultar solicitações':'Abrir destino do aviso'}</Button>}{!n.lidaEm&&<Button disabled={indisponivel} onClick={()=>alterar(ep.notificacaoLida(n.id),{method:'PUT'},'Notificação marcada como lida.')}>Marcar como lida</Button>}</div>
    </div>)}</div>}
    {dados&&!state.loading&&dados.totalPaginas>1&&<nav aria-label="Paginação de notificações" className="be-actions">
     <Button disabled={indisponivel||dados.pagina===0} onClick={()=>navegar(dados.pagina-1)}>Anterior</Button>
