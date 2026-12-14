@@ -130,8 +130,8 @@ test('REST e handshake SSE com 401 compartilham a mesma renovação',async()=>{
     const h=harness(async(_,o)=>{restCalls++;return o.headers.get('Authorization')==='Bearer synthetic-old'?oldToken():Response.json({ok:true});},()=>gate.promise);
     const events=[];
     const stream=load('src/config/radarStream.ts',{'expo/fetch':{fetch:async(_,o)=>{
-        streamCalls++;if(o.headers.Authorization==='Bearer synthetic-old')return oldToken();
-        assert.equal(o.headers.Authorization,'Bearer synthetic-new');
+        streamCalls++;if(o.headers.get('Authorization')==='Bearer synthetic-old')return oldToken();
+        assert.equal(o.headers.get('Authorization'),'Bearer synthetic-new');
         return new Response('event: localizacao\ndata: {"viagemId":42,"estado":"FINALIZADA"}\n\n',{headers:{'content-type':'text/event-stream'}});
     }},'./api':h.api,'./config':{API_URL:'https://example.test'},'../services/radarEventos':load('src/services/radarEventos.ts',{})},{process:{env:{}},TextDecoder});
     const rest=h.api.apiRequest('/rest'),sse=stream.acompanharRadar(42,new AbortController().signal,v=>events.push(v));
