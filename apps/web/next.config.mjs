@@ -7,6 +7,7 @@ const nextConfig = {
   turbopack: {root: fileURLToPath(new URL('../..', import.meta.url))},
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
   poweredByHeader: false,
+  env:{NEXT_PUBLIC_BEVANS_BUILD_SHA:process.env.VERCEL_GIT_COMMIT_SHA||process.env.BEVANS_BUILD_SHA||''},
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'avatars.githubusercontent.com', pathname: '/u/147556184', search: '?v=4' },
