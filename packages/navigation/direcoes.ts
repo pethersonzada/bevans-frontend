@@ -151,7 +151,7 @@ export type PedidoGatewayExcursao = Omit<PedidoGateway,'viagemId'|'origem'> & {e
 export function pedidoGatewayExcursao(excursaoId:number,execucaoId:number,revisao:number,indices:number[],tentativa:PedidoGateway['tentativa']):PedidoGatewayExcursao {
     if(!Number.isSafeInteger(excursaoId)||excursaoId<=0||!Number.isSafeInteger(execucaoId)||execucaoId<=0||
         !Number.isSafeInteger(revisao)||revisao<0||!indices.length||indices.length>24||
-        indices.some((n,i)=>!Number.isSafeInteger(n)||n<1||(i>0&&n!==indices[i-1]+1)))throw new ErroDirecoes('TrechoLocal',15000);
+        indices.some((n,i)=>!Number.isSafeInteger(n)||n<0||(i>0&&n!==indices[i-1]+1)))throw new ErroDirecoes('TrechoLocal',15000);
     return {excursaoId,execucaoId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa,requestId:novoRequestId()};
 }
 export function buscarDirecoesExcursao(pedido:PedidoGatewayExcursao,requisitar:Requisitar,signal:AbortSignal):Promise<Direcoes>{
