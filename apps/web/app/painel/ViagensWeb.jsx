@@ -81,6 +81,22 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
   catch(e){if(!c.signal.aborted)setErro(err(e));}
   finally{if(consultaAbort.current===c)consultaAbort.current=null;setBusy(false);}
  }
+ const excursionRetry=useRef({ultimo:-Infinity,ate:0,bloqueio:false,escopo:''});
+ const directionsRef=useRef(null);
+ useEffect(()=>{
+  if(tipo!=='EXCURSAO'||!driver||!active||!sharing||!estado?.execucao||busy||load)return;
+  const politica=excursionRetry.current;
+  if(politica.escopo!==escopoGps)Object.assign(politica,{ultimo:-Infinity,ate:0,bloqueio:false,escopo:escopoGps});
+  let live=true;
+  const cycle=()=>{
+   if(!live||document.visibilityState!=='visible'||navigator.onLine===false||consultaAbort.current||!progressoRef.current?.indicesPendentes.length)return;
+   const g=gpsOperacional.current,p=gpsPublicado.current,now=Date.now();
+   if(!g||!p||g.escopo!==escopoGps||p.escopo!==escopoGps||!fixRoteavel(g.fix,now)||now-p.instante>15000)return;
+   if(politica.bloqueio||now<politica.ate||now-politica.ultimo<20000)return;
+   if(!navConfig.current?.janela||g.recalculo){g.registrarEnvio?.();void directionsRef.current?.();}
+  };
+  const timer=setInterval(cycle,1000);return()=>{live=false;clearInterval(timer);};
+ },[tipo,driver,active,sharing,busy,load,escopoGps,estado?.execucao]);
  const refresh=async()=>{
   if(!turmaId&&tipo==='VIAGEM')return;
   const request=++refreshRequest.current;
@@ -332,6 +348,12 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  }
  async function directions(){
   if(consultaAbort.current)return;
+  if(tipo==='EXCURSAO'){
+   const p=excursionRetry.current,now=Date.now();
+   if(p.escopo!==escopoGps)Object.assign(p,{ultimo:-Infinity,ate:0,bloqueio:false,escopo:escopoGps});
+   if(p.bloqueio||now<p.ate||now-p.ultimo<20000)return;
+   p.ultimo=now;
+  }
   const requisicao=++consultaPercurso.current;
   setErro('');setFeedback('');setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);
   if(!active||!driver)return setErro('Navegação operacional disponível apenas para execução ativa do motorista.');
@@ -368,10 +390,11 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
      setJanelaGateway({progresso:seloProgresso(percurso.progresso),inicio:0,limite:percurso.direcoes.indicesWaypoints[1],manobras:percurso.direcoes.manobras,duracao:percurso.direcoes.duracoes[0]});
     setFeedback('Trecho autorizado: paradas '+percurso.inicio+' a '+percurso.fim+'. Sem confirmar embarque ou progresso automaticamente.');
    }
-  }catch(e){if(vigente()){setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);setErro(err(e));}}
+  }catch(e){if(vigente()){if(tipo==='EXCURSAO'){const p=excursionRetry.current;p.ate=Date.now()+Math.max(20000,e?.tentarAposMs||0);p.bloqueio=['Orcamento','SemAcesso','Desativado','InvalidInput','TrechoLocal'].includes(e?.codigo);}setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);setErro(err(e));}}
   finally{if(consultaAbort.current===controller)consultaAbort.current=null;}
  }
 
+ directionsRef.current=directions;
  return <section className="be-section be-live">
   <div className="be-row"><h2>Mapa e viagens</h2><button type="button" className="be-btn" disabled={busy||load} onClick={refresh}>Atualizar estado</button></div>
   <p className="be-muted">Viagens, presença, embarques e GPS autorizados pelo backend. Localização no navegador exige HTTPS e permissão explícita.</p>
