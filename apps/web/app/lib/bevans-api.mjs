@@ -8,10 +8,8 @@ export const apiBase = () => {
   if (url.username || url.password || url.search || url.hash) throw new Error('URL da API inválida.');
   return raw;
 };
-export function idSeguro(value) {
-  if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw new Error('Identificador inválido.');
-  return Number(value);
-}
+import {idSeguro,itensPagina} from '../../../../packages/types/validation.ts';
+export {idSeguro};
 export function diaLocal(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -69,8 +67,7 @@ export async function apiRequest(token, path, options={}) {
   } finally {clearTimeout(timeout);external?.removeEventListener('abort', abort);}
 }
 export function pagina(value) {
-  if (!value || !Array.isArray(value.itens)) throw new Error('A API retornou uma lista inválida.');
-  return value.itens;
+  return itensPagina(value);
 }
 export function array(value, label='lista') {
   if (!Array.isArray(value)) throw new Error(`A API retornou ${label} inválida.`);
