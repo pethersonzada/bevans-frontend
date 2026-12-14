@@ -270,6 +270,8 @@ jobs:
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
           EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
           LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
+          SAFETY_APPROVED_SHA: ${{ vars.BEVANS_INSTALL_SAFETY_APPROVED_SHA }}
+          BACKEND_APPROVED_SHA: ${{ vars.BEVANS_BACKEND_RESERVA_APPROVED_SHA }}
           BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
           TAG: ${{ needs.authorize.outputs.tag }}
         run: |

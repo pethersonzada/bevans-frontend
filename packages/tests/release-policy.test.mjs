@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {authorizeRelease,verifyEnvironment} from '../../.github/scripts/release-policy.mjs';
@@ -17,4 +18,9 @@ test('ambiente sem revisão independente, bypass ou branch curinga é recusado',
  assert.throws(()=>verifyEnvironment({...env,can_admins_bypass:true},policies,'main'));
  assert.throws(()=>verifyEnvironment(env,[{type:'branch',name:'*'}],'main'));
  assert.throws(()=>verifyEnvironment(env,[{type:'branch',name:'main'}],'integracao/monorepo-frontend'));
+});
+
+test('authorize e publish exigem os mesmos gates de segurança e baseline',()=>{
+ const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
+ for(const name of ['SAFETY_APPROVED_SHA','BACKEND_APPROVED_SHA','LOCAL_ONLY','BASELINE_CODE','EAS_REMOTE_CODE'])assert.equal((yaml.match(new RegExp('^\\s+'+name+':','gm'))||[]).length,2,name);
 });
