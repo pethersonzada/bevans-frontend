@@ -10,7 +10,8 @@ function identity(env){
  const der=Buffer.from(env.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64||'','base64');
  const key=crypto.createPublicKey({key:der,format:'der',type:'spki'});
  if(key.asymmetricKeyType!=='rsa'||key.asymmetricKeyDetails.modulusLength<2048)throw Error('Chave pública de manifesto incompatível.');
- return {channel,commitSha:env.BEVANS_BUILD_SHA,runtimeId:env.BEVANS_RUNTIME_ID,publicKeySha256:crypto.createHash('sha256').update(der).digest('hex')};
+ if(!/^[1-9]\d*$/.test(env.GITHUB_RUN_ID||'')||!/^[1-9]\d*$/.test(env.GITHUB_RUN_ATTEMPT||''))throw Error('Proveniência GitHub ausente.');
+ return {buildRunId:env.GITHUB_RUN_ID,buildRunAttempt:env.GITHUB_RUN_ATTEMPT,channel,commitSha:env.BEVANS_BUILD_SHA,runtimeId:env.BEVANS_RUNTIME_ID,publicKeySha256:crypto.createHash('sha256').update(der).digest('hex')};
 }
 module.exports=config=>withDangerousMod(config,['android',async c=>{
  const dir=path.join(c.modRequest.platformProjectRoot,'app','src','main','assets');

@@ -23,15 +23,19 @@ try{
   const meta=join(temp,variant+'.json');
   execFileSync('python3',['.github/scripts/apk-evidence.py',apk,variant,approvedSha,remote,meta],{stdio:'pipe'});
   const evidenceItem=JSON.parse(readFileSync(meta,'utf8'));
+  const built=JSON.parse(readFileSync(resolve(source,'evidence-'+variant+'.json'),'utf8'));
+  for(const field of ['revision','variant','sha256','bytes','package','certificate_sha256','versionCode','versionName','run_id','run_attempt'])if(built[field]!==evidenceItem[field])throw Error('Evidência de build divergente: '+field);
+  if(!/^[1-9]\d*$/.test(built.run_id||'')||!/^[1-9]\d*$/.test(built.run_attempt||''))throw Error('Proveniência de build ausente.');
   const identity=JSON.parse(execFileSync('python3',['-c','import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.namelist().count("assets/bevans-release.json")==1; d=z.read("assets/bevans-release.json"); assert len(d)<=8192; print(d.decode("utf-8"))',apk],{encoding:'utf8'}));
+  if(identity.buildRunId!==built.run_id||identity.buildRunAttempt!==built.run_attempt)throw Error('Identidade do APK não corresponde ao workflow.');
   const aapt=execFileSync('python3',['-c','import sys;sys.path.insert(0,".github/scripts");import importlib; m=importlib.import_module("apk-evidence"); print(m.tool("aapt"))'],{encoding:'utf8'}).trim();
   const badging=execFileSync(aapt,['dump','badging',apk],{encoding:'utf8'});
   evidenceItem.minAndroidSdk=Number(badging.match(/^sdkVersion:'(\d+)'/m)?.[1]);
   evidenceItem.debuggable=/^application-debuggable/m.test(badging);
   evidence.push(evidenceItem);identities.push(identity);
  }
- if(JSON.stringify(evidence[0].libraries?.['arm64-v8a'])!==JSON.stringify(evidence[1].libraries?.['arm64-v8a']))throw Error('Cobertura ARM64 divergente entre APKs.');
- const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel});
+ if(!evidence[0].libraries?.['arm64-v8a']||!evidence[1].libraries?.['arm64-v8a']||JSON.stringify(evidence[0].libraries['arm64-v8a'])!==JSON.stringify(evidence[1].libraries['arm64-v8a']))throw Error('Cobertura ARM64 divergente entre APKs.');
+ const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel,provenance:{runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT}});
  const result=await signRelease(manifest,key);
  for(const name of ['remote.json','arm64.json','universal.json'])rmSync(join(temp,name));
  writeFileSync(join(temp,'update-manifest.json'),result.raw,{flag:'wx'});
