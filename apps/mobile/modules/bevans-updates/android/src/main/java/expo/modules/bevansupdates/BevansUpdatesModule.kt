@@ -9,7 +9,6 @@ import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
-import java.io.InputStream
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -125,7 +124,7 @@ class BevansUpdatesModule:Module(){
   val dir=directory()
   val size=a.getLong("bytes")
   require(StatFs(dir.absolutePath).availableBytes>=size+32*1024*1024){"Armazenamento insuficiente."}
-  val tmp=File(dir,"download.part")
+  val tmp=File(dir,"download.part.apk")
   val dest=File(dir,"verified.apk")
   val digest=MessageDigest.getInstance("SHA-256")
   try{
