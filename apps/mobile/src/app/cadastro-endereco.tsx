@@ -28,7 +28,7 @@ import type {
   EnderecoEncontrado,
 } from '../services/enderecoSearch';
 
-import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
+import {salvarEndereco} from '../services/enderecos';
 import { theme } from '../styles/theme';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -76,24 +76,7 @@ export default function CadastroEndereco() {
         longitude: endereco.longitude,
       };
 
-      const response = await apiFetch(
-        `/enderecos/usuario/${userId}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!response.ok) {
-        const mensagem = (await readApiError(response)).message;
-
-        throw new Error(
-          mensagem || `Erro HTTP ${response.status}`
-        );
-      }
+      await salvarEndereco(userId,null,payload);
 
       await updateAddress(endereco.nome);
 

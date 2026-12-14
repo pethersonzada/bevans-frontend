@@ -493,6 +493,34 @@ BEV-AUD-001 / backend #103 permanece independente; isolamento de homologação n
 - [49296072030](https://github.com/pethersonzada/bevans-frontend/actions/runs/49296072030): seis jobs aprovados, Android encontrou regressão no carregador de mocks Expo SSE; preservada precedência do mock específico, e handshake SSE passou a usar a proteção HTTP comum sem materializar o stream. Novo HEAD deve ter CI completo antes do merge.
 
 
+## Fase 7: primeiro incremento operacional após #156
+
+Base consolidada: `5689518fb2b771598b6f2bf6e075a55d3d7be3dc`. Revisão #156: `af93720bea2c2490151ef8af7a90c35eb58fd067`, workflow [49297025820](https://github.com/pethersonzada/bevans-frontend/actions/runs/49297025820), sete jobs aprovados; merge restrito à branch de integração.
+
+### Matriz semântica (inspeção de código, não homologação física)
+| Domínio | Classificação | Evidência / diferença |
+|---|---|---|
+| Identidade, HTTP, sessão e GPS | Compartilhado em runtime | packages/types, api, auth, tracking; Expo e browser mantêm adaptadores. GPS background nativo e permissões não são equivalentes no browser. |
+| Turmas: consultas, capacidade, convite e pontos | Compartilhado em runtime neste incremento | packages/operations/turmas; Android services/turmas.ts e Web AuthEntry/EnderecosWeb. Web ganha gestão de vagas, edição de dados e regeneração. Assistente Android de cadastro/edição completa com revisão e rascunho não equivale ao formulário web simples. |
+| Passageiros: entrada, vínculo, aprovação/rejeição e remoção | Compartilhado em runtime neste incremento | packages/operations/passageiros; Android motoristaHome, solicitacoes e entrar-turma; Web gestão e solicitações. Backend mantém escopo por turma/conta. |
+| Endereços: CRUD e coordenadas | Compartilhado em runtime neste incremento | packages/operations/enderecos; telas Android e EnderecosWeb. Busca e seletor de mapa específicos; favoritos por conta/turma ainda pendentes. |
+| Coleta privada, rotas públicas e paradas | Parcialmente equivalente | Android coleta/rotas e Web ColetaPrivadaWeb, RotasEditorWeb, catálogo; não migrados para operations neste incremento. |
+| Viagem, direção e presença | Parcialmente equivalente | Navegação e contratos já comuns; Android AlteracaoViagemAtiva e serviços de presença têm ações não expostas integralmente na Web. Encerramento web ainda precisa vincular a execução esperada. |
+| Embarque, desembarque e operação | Parcialmente equivalente | Estados/versionamento em packages/types e contratos testados; telas e comandos ainda separados, sem nova migração. |
+| Histórico de viagens concluídas | Não incorporado integralmente | Backend GET /turmas/{id}/historico?antes=; PR #149 contém implementação Android; falta migração compartilhada/UI. |
+| Excursões | Parcialmente equivalente | Android e Web têm jornadas e gateway; não alterados neste incremento. |
+| Notificações, GPS background, offline | Limitado pela plataforma | Expo/nativo e browser diferem; não simular equivalência. |
+
+### PRs antigos (diferenças verificadas; mantidos abertos)
+- #150: favoritos de presença armazenados por conta/turma no Android; útil, ainda não presente no fluxo atual. Não confundir favorito com confirmação de presença.
+- #149: histórico paginado por cursor com 50 itens e 404 indistinguível para ausência de acesso/dados; backend já oferece endpoint, implementação compartilhada pendente.
+- #80: UX direta da alteração de presença ativa; serviços Android atuais já cobrem operações, mas não toda a interface proposta nem o fluxo Web. Reaproveitar seletivamente.
+- #48: encerramento na home com execução esperada; Android atual tem cancelamento conferido e fluxo de encerramento, Web ainda precisa conferir viagemId. Não encerrar PR sem comprovar equivalência semântica.
+
+### Escopo e limites
+Os factories recebem request/write do cliente autenticado existente; não criam tokens, não contornam autorização e não repetem mutações. Validações locais não substituem bloqueios/concorrência do servidor. A edição de dados verifica a leitura anterior e posterior; não há CAS de versão de turma no contrato atual. UI Web não replica ainda o rascunho persistido do cadastro Android. Nenhum endpoint novo, mudança de backend, main, credencial, infraestrutura, deployment ou APK. Testes adicionais em packages/tests/operations.test.mjs, executados pelo workflow sem credenciais em dois fusos. O incremento permanece em PR separado até revisão e autorização.
+
+
 ## Fase 7.2: rotas públicas e coleta privada (incremento independente)
 Base consolidada: `5689518fb2b771598b6f2bf6e075a55d3d7be3dc`. Não depende do PR de turmas.
 
