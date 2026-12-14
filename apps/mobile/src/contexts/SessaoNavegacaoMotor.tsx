@@ -33,7 +33,7 @@ import { useSessionPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
 import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, selecionarJanelaDirecoes, reconciliarFilaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, selecionarJanelaDirecoes, reconciliarFilaDirecoes, seloConsultaOperacional, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, selecionarManobra, posicaoPertoDoInicio, origemEfetivaCompativel, politicaDirecoes, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
@@ -44,7 +44,7 @@ import {
     metrosProjetados, quadroNaRota, quadroVisualCoerente, posicaoCompativelComTrecho, type Coordenada, type LatLng, type MedidasRota, type ProgressoVisual,
     type Projecao, type QuadroNavegacao,
 } from '../services/geometriaNavegacao';
-import { avaliarAmostraVisual, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, criarEpisodioOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS, PRECISAO_PUBLICACAO_METROS,
+import { avaliarAmostraVisual, fixRoteavel, criarMotorNavegacao, criarDetectorRecalculo, criarWatchdogOrientacao, criarConfirmacaoGeometria, criarEpisodioOrientacao, diferencaAngular, GPS_EXPIRA_MS, GPS_VISUAL_EXPIRA_MS, PRECISAO_DIRECOES_METROS, PRECISAO_MOTOR_METROS, PRECISAO_PUBLICACAO_METROS,
     type AmostraValidada, type EstadoGps, type MotivoOrientacao } from '../services/motorNavegacao';
 import { criarProjecaoGpsDegradado, interpolarPosicaoVisual } from '../services/projecaoGpsDegradado';
 import { adicionarHistoricoViario, criarHistereseVisual, criarMovimentoVisual, criarRumoVisual, type HistoricoFisico } from '../services/movimentoVisual';
@@ -727,8 +727,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
 
     function posicaoUtilizavel() {
         const fix = ultimaValidadaRef.current;
-        return fix && fix.precisao <= PRECISAO_DIRECOES_METROS && Date.now() - fix.instante < GPS_EXPIRA_MS &&
-            fix.instante <= Date.now() + 1000 ? fix : null;
+        return fixRoteavel(fix, Date.now()) ? fix : null;
     }
 
     function invalidarExecucao(execucao: ExecucaoRoteiro, error: unknown) {
@@ -1889,9 +1888,10 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         // Mapbox aceita 25 coordenadas: GPS + até 24 destinos oficiais.
         // Os demais pontos continuam na fila e serão roteados ao avançar.
         const trecho = selecionarJanelaDirecoes(pendentes);
+        const seloConsulta = seloConsultaOperacional(assinatura,revisao,chaves);
         const vigente = () => montadoRef.current && podeNavegarAgora() && continuarNavegacao() && direcoesRef.current === controller &&
-            execucao === execucaoRef.current && assinatura === assinaturaRef.current && revisao === ordemRevisaoRef.current && chaves.join('|') ===
-            rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave).join('|');
+            execucao === execucaoRef.current && seloConsulta === seloConsultaOperacional(assinaturaRef.current,ordemRevisaoRef.current,
+                rotaRef.current.filter(p => p.tipo !== 'ORIGEM' && !visitadosRef.current.has(p.chave)).map(p => p.chave));
         let expirou = false;
         const timeout = setTimeout(() => { expirou = true; controller.abort(); }, 12000);
         const rumo = ultimoRumoConfiavelRef.current;
