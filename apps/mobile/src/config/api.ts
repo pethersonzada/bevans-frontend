@@ -229,7 +229,11 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
         ? (session as SessionState).reason ?? sessionChanged()
         : new ApiError(cause==='timeout'?'O servidor demorou para responder. Tente novamente.':'Operação cancelada.',cause);
     try {
-        if(mutation)complete=barreiraOperacional.begin(encerramentoSeguro(method,path));
+        if(mutation){
+            const safeEnd=encerramentoSeguro(method,path);
+            if(barreiraOperacional.snapshot().locked&&!safeEnd)throw new ApiError('Instalação pendente; alterações bloqueadas.','http',409);
+            complete=barreiraOperacional.begin(safeEnd);
+        }
         return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
