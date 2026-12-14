@@ -58,10 +58,11 @@ export function RoteiroExecucaoExcursao({execucao}:{execucao:ExecucaoExcursao}) 
         });
         const timer=setInterval(()=>{
             if(!sessao||getApiSession()!==sessao||AppState.currentState!=='active')return;
-            if(!fixRoteavel(fix.current,Date.now())){if(fix.current&&Date.now()-fix.current.instante>=GPS_EXPIRA_MS)perder();return;}
+            const amostra=fix.current,idade=amostra?Date.now()-amostra.instante:Infinity;
+            if(!fixRoteavel(amostra,Date.now())){if(idade>=GPS_EXPIRA_MS&&idade!==Infinity)perder();return;}
             const p=limite.current,agora=Date.now();
             if(!consulta.current&&oficial.current?.indicesPendentes.length&&!p.bloqueio&&agora>=p.ate&&agora-p.ultimo>=20000&&(!rota.current||desvio.current)){
-                recuperacao.registrarEnvio(fix.current,agora);void tracarRef.current?.();
+                recuperacao.registrarEnvio(amostra,agora);void tracarRef.current?.();
             }
         },1000);
         return()=>{clearInterval(timer);loc.remover();perder();};
