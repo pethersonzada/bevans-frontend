@@ -247,7 +247,7 @@ function GestaoTurma({api,profile,turma,reload,onResult}){
 }
 function Rotas({api,driver,aviso,profile}){
  const catalogo=criarCatalogo(api);
- const [vaga,setVaga]=useState('');
+
  const [filtros,setFiltros]=useState(()=>({...filtrosCatalogoIniciais}));
  const [aplicados,setAplicados]=useState(()=>({}));
  const [paginaAtual,setPaginaAtual]=useState(0);
@@ -263,7 +263,7 @@ function Rotas({api,driver,aviso,profile}){
  const routeRequest=useRef(0);
  function limparDetalhes(){
   routeRequest.current++;
-  setSelected(null);setRoute(null);setLoadingDetails(false);setFeedback('');setVaga('');
+  setSelected(null);setRoute(null);setLoadingDetails(false);setFeedback('');
  }
  function pesquisar(e){
   e.preventDefault();
@@ -289,7 +289,7 @@ function Rotas({api,driver,aviso,profile}){
  }
  const open=useCallback(async(id)=>{
   const request=++routeRequest.current;
-  setFeedback('');setRoute(null);setSelected(id);setLoadingDetails(true);setVaga('');
+  setFeedback('');setRoute(null);setSelected(id);setLoadingDetails(true);
   try{
    const r=await api(ep.rota(id));
    if(r?.id!==id)throw Error('O servidor retornou outra rota.');
@@ -343,11 +343,12 @@ function Rotas({api,driver,aviso,profile}){
  {selected&&loadingDetails&&<p role="status" className="be-muted">Carregando a rota selecionada…</p>}
  {selected&&!loadingDetails&&!route&&!feedback&&<Empty>Não foi possível apresentar os detalhes da rota.</Empty>}
  {route&&<Panel title={`Rota: ${route.nome}`}><p>{route.origemNome} → {route.destinoNome}</p><p>{route.modo} · {route.categoria} · IDA {route.horarioIda||'não configurada'} · VOLTA {route.horarioVolta||'não configurada'}</p><p className="be-muted">Dias: {route.dias?.join(', ')}</p><h3>Paradas</h3>{route.paradas?.length?<div className="be-list">{route.paradas.map((p,i)=><div key={p.id||i} className="be-item">{i+1}. {p.nome}</div>)}</div>:<Empty>Sem paradas cadastradas.</Empty>}
- {driver?<><p className="be-alert">A publicação altera o catálogo. Confira os dados e confirme conscientemente.</p><div className="be-actions"><Button disabled={busy} onClick={()=>write(async()=>{if(!window.confirm(`${route.publicada?'Despublicar':'Publicar'} a rota ${route.nome}?`))return;const r=await api(`/rotas-publicas/${idSeguro(route.id)}/publicacao`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:!route.publicada})});if(!r||r.publicada===route.publicada)throw Error('O servidor não confirmou a publicação.');})}>{route.publicada?'Despublicar rota':'Publicar rota'}</Button></div></>:<><VinculoRotaWeb key={route.id} api={api} profile={profile} rota={route} vaga={vaga} setVaga={setVaga}/><EmbarquePublicoWeb key={route.id} api={api} rota={route} onChanged={list.reload}/></>}
+ {driver?<><p className="be-alert">A publicação altera o catálogo. Confira os dados e confirme conscientemente.</p><div className="be-actions"><Button disabled={busy} onClick={()=>write(async()=>{if(!window.confirm(`${route.publicada?'Despublicar':'Publicar'} a rota ${route.nome}?`))return;const r=await api(`/rotas-publicas/${idSeguro(route.id)}/publicacao`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:!route.publicada})});if(!r||r.publicada===route.publicada)throw Error('O servidor não confirmou a publicação.');})}>{route.publicada?'Despublicar rota':'Publicar rota'}</Button></div></>:<><VinculoRotaWeb key={route.id} api={api} profile={profile} rota={route}/><EmbarquePublicoWeb key={route.id} api={api} rota={route} onChanged={list.reload}/></>}
  </Panel>}</section>;
 }
 
-function VinculoRotaWeb({api,profile,rota,vaga,setVaga}){
+function VinculoRotaWeb({api,profile,rota}){
+ const [vaga,setVaga]=useState('');
  const vinculos=useAsync(s=>criarServicosTurmas(api).listarTurmasPassageiro(profile.id,s),[profile.id,rota.id]);
  const trava=useRef(false);
  const [busy,setBusy]=useState(false);

@@ -6,3 +6,6 @@
 5. APK: decidir distribuição pública ou privada (GitHub Releases públicas não são privadas), conferir identidade, assinatura existente, manifesto, hashes, ABI, versões emitidas e baseline EAS sem alterá-la. Manter gates de release e publish desabilitados; usar runbook-atualizacoes.md. Compilar APK completo somente com autorização; validar upgrade físico, Firebase, PiP, GPS, interrupção, consentimento e recuperação. Fixture não substitui aparelho.
 6. Desativar bevans-webapp somente depois da migração validada, tráfego/domínio confirmados, plano de rollback e aprovação explícita. Não apagar histórico nem credenciais.
 Custo adicional contratado: R$ 0. Nenhuma dessas ações de produção integra o escopo deste documento.
+
+## Estado da execução de fechamento
+Os merges #162, #163 e #164 estão no experimental, SHA ff40fb3e38aa220c6da9f2ac2d901514e2d3263d. #160 deve passar Kotlin e PackageInstaller no candidato reconciliado; depois, os mesmos gates no merge. Não confundir fixture com homologação física. #165 adiciona consumidores de notificações, catálogo e inscrições vinculadas, ainda sujeitos aos checks. A Fase 9 permanece bloqueada até evidências cumulativas, análise de diferenças restantes e autorização explícita para produção.
