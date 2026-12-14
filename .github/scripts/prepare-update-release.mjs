@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {resolve,join} from 'node:path';
 import {createPrivateKey,createPublicKey} from 'node:crypto';
 import {manifestFromEvidence,signRelease} from './release-contract.mjs';
-const [source,out,approvedSha,previousCode,remoteCode,notesPath,keyPath]=process.argv.slice(2);
+const [source,out,approvedSha,previousCode,remoteCode,notesPath,keyPath,channel='stable']=process.argv.slice(2);
 if(!source||!out||!notesPath||!keyPath||!/^([1-9]\d*|0)$/.test(previousCode||'')||!/^[1-9]\d*$/.test(remoteCode||'')||!/^[a-f0-9]{40}$/.test(approvedSha||''))throw Error('Uso: source out approvedSha previousCode remoteCode notesPath privateKeyPath');
 if(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==approvedSha)throw Error('Checkout diverge do SHA autorizado.');
 if(execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim())throw Error('Checkout possui alterações rastreadas.');
@@ -30,7 +30,7 @@ try{
   evidenceItem.debuggable=/^application-debuggable/m.test(badging);
   evidence.push(evidenceItem);identities.push(identity);
  }
- const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey});
+ const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel});
  const result=await signRelease(manifest,key);
  for(const name of ['remote.json','arm64.json','universal.json'])rmSync(join(temp,name));
  writeFileSync(join(temp,'update-manifest.json'),result.raw,{flag:'wx'});
