@@ -51,11 +51,11 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  useEffect(()=>{navConfig.current={escopo:escopoGps,contexto:contextoGps,trace,janela:janelaAtual,snapshot};},[escopoGps,contextoGps,trace,janelaAtual,snapshot]);
  useEffect(()=>()=>{consultaPercurso.current++;consultaAbort.current?.abort();consultaAbort.current=null;gpsOperacional.current=null;gpsPublicado.current=null;retentativa.current={};recalculoSessao.current={ultimo:-Infinity,evento:null,bloqueio:null};},[escopoGps]);
  const orientacaoAtual=sharing&&orientacao?.contexto===contextoGps&&orientacao?.trace===trace?orientacao.valor:null;
- const clearLocation=()=>{gpsOperacional.current=null;gpsPublicado.current=null;setOrientacao(null);setJanelaGateway(null);setSnapshot(null);consultaAbort.current?.abort();consultaAbort.current=null;consultaPercurso.current++;setPosicao(null);setTrace(null);setInstrucoes([]);setManobra(0);};
+ const clearLocation=()=>{progressoRef.current=null;setProgressoExcursao(null);gpsOperacional.current=null;gpsPublicado.current=null;setOrientacao(null);setJanelaGateway(null);setSnapshot(null);consultaAbort.current?.abort();consultaAbort.current=null;consultaPercurso.current++;setPosicao(null);setTrace(null);setInstrucoes([]);setManobra(0);};
  useEffect(()=>{
   if(tipo!=='EXCURSAO'||!driver||!active||!estado?.execucao)return;
   let live=true,busyRead=false;const c=new AbortController();
-  progressoRef.current=null;setProgressoExcursao(null);
+  progressoRef.current=null;
   const read=async()=>{
    if(!live||busyRead||document.visibilityState!=='visible'||navigator.onLine===false)return;
    busyRead=true;
@@ -359,6 +359,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
   if(!active||!driver)return setErro('Navegação operacional disponível apenas para execução ativa do motorista.');
   if(pontos.length<2)return setErro('Roteiro com menos de dois pontos.');
   const controller=new AbortController();consultaAbort.current=controller;
+  if(tipo==='EXCURSAO'&&sharing)consultaGps.current=controller;
   const vigente=()=>!controller.signal.aborted&&requisicao===consultaPercurso.current;
   try{
    if(tipo==='VIAGEM'){
@@ -391,10 +392,10 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     setFeedback('Trecho autorizado: paradas '+percurso.inicio+' a '+percurso.fim+'. Sem confirmar embarque ou progresso automaticamente.');
    }
   }catch(e){if(vigente()){if(tipo==='EXCURSAO'){const p=excursionRetry.current;p.ate=Date.now()+Math.max(20000,e?.tentarAposMs||0);p.bloqueio=['Orcamento','SemAcesso','Desativado','InvalidInput','TrechoLocal'].includes(e?.codigo);}setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);setErro(err(e));}}
-  finally{if(consultaAbort.current===controller)consultaAbort.current=null;}
+  finally{if(consultaGps.current===controller)consultaGps.current=null;if(consultaAbort.current===controller)consultaAbort.current=null;}
  }
 
- directionsRef.current=directions;
+ useEffect(()=>{directionsRef.current=directions;});
  return <section className="be-section be-live">
   <div className="be-row"><h2>Mapa e viagens</h2><button type="button" className="be-btn" disabled={busy||load} onClick={refresh}>Atualizar estado</button></div>
   <p className="be-muted">Viagens, presença, embarques e GPS autorizados pelo backend. Localização no navegador exige HTTPS e permissão explícita.</p>
