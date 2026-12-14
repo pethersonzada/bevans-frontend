@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {criarExcursoesPassageiro} from '../operations/excursoes/passageiro.ts';
+import {criarCatalogo,normalizarFiltrosCatalogo} from '../operations/rotas/catalogo.ts';
+const item={inscricaoId:2,excursaoId:9,titulo:'Passeio',destinoNome:'Destino',partidaEm:'2026-12-20T12:00:00Z',retornoEm:null,estadoExcursao:'PUBLICADA',estadoInscricao:'CONFIRMADA'};
+test('inscrição vinculada usa token somente em cabeçalho, sem repetição automática',async()=>{const calls=[];const svc=criarExcursoesPassageiro(async(path,options)=>{calls.push({path,options});if(options.method==='POST')throw Error('rede');return {itens:[item],pagina:0,total:1,totalPaginas:1};});await assert.rejects(svc.vincular('token-exemplo'),/rede/);assert.equal(calls.length,1);assert.equal(calls[0].path,'/passageiro/excursoes/vincular');assert.equal(calls[0].options.headers['X-Inscricao'],'token-exemplo');assert.equal((await svc.listar(0)).itens[0].inscricaoId,2);});
+test('vínculo de rota e filtros preservam contrato',async()=>{const calls=[];const svc=criarCatalogo(async(path,options)=>{calls.push({path,options});return {id:3,status:'PENDENTE'};});assert.equal((await svc.solicitarVagaRota(2)).status,'PENDENTE');assert.equal(calls[0].path,'/rotas-publicas/2/solicitacoes');assert.deepEqual(normalizarFiltrosCatalogo({campus:' UFPE ',regiao:' Recife '}),{campus:'UFPE',regiao:'Recife'});assert.throws(()=>normalizarFiltrosCatalogo({data:'2026-02-30'},true));});
