@@ -1103,3 +1103,63 @@ for(const total of [25,50,125]){
   expect(diretas).toHaveLength(0);
  });
 }
+
+
+test('desvio web solicita recálculo pelo gateway, GPS perdido bloqueia envio e orçamento encerra tentativas',async ({page})=>{
+ test.setTimeout(90000);
+ await page.addInitScript(()=>{
+  let success=null;
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(fn){success=fn;return 1;},clearWatch(){success=null;}}});
+  window.__gpsDesvio=(lat,lng,accuracy,heading)=>{
+   if(!success)return false;
+   success({timestamp:Date.now(),coords:{latitude:lat,longitude:lng,accuracy,speed:5,heading}});return true;
+  };
+ });
+ await mockedLogin(page);await page.clock.install({time:new Date()});
+ const roteiro=[
+  {tipo:'ORIGEM',paradaId:null,nome:'Origem',latitude:-8,longitude:-35,passageiros:[]},
+  {tipo:'PARADA',paradaId:1,nome:'Parada',latitude:-8,longitude:-34.999,passageiros:[]},
+  {tipo:'DESTINO',paradaId:null,nome:'Destino',latitude:-8,longitude:-34.998,passageiros:[]}
+ ];
+ let revisao=2,publicacoes=0,lat=-8,lng=-35;
+ const pedidos=[],diretas=[];
+ page.on('request',r=>{if(r.url().includes('api.mapbox.com/directions/'))diretas.push(r.url());});
+ await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',viagemId:77,sentido:'IDA'}));
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:revisao,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:[]}));
+ await page.route('https://api.bevans.invalid/viagens/77/localizacao',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  if(route.request().method()==='PUT'){publicacoes++;const p=route.request().postDataJSON();lat=p.latitude;lng=p.longitude;}
+  return respond(route,{estado:'SEM_LOCALIZACAO'});
+ });
+ await page.route('https://api.bevans.invalid/viagens/77/directions',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const pedido=route.request().postDataJSON();pedidos.push(pedido);
+  if(revisao===3)return respond(route,{estado:'LOCAL',codigo:'Orcamento',revisao:3,retryAfterSegundos:20});
+  const coordinates=[[lng,lat],...roteiro.slice(1).map(p=>[p.longitude,p.latitude])];
+  return respond(route,{estado:'VIARIA',codigo:'Ok',revisao,consultasDirections:pedidos.length,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:coordinates.slice(1).map(()=>({steps:[],duration:120}))}]}});
+ });
+ await abrirArea(page,'Mapa e viagens');await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+ await expect(page.getByText('Próxima parada oficial: Parada',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Compartilhar GPS nesta aba'}).click();
+ const gps=async(lat,lng,accuracy=5,heading=90)=>page.evaluate(args=>window.__gpsDesvio(...args),[lat,lng,accuracy,heading]);
+ await expect.poll(()=>gps(-8,-35)).toBe(true);
+ await expect.poll(()=>publicacoes).toBeGreaterThan(0);
+ for(let i=0;i<8;i++){await page.clock.runFor(1000);await gps(-8,-35);}
+ await expect.poll(()=>pedidos.length).toBe(1);
+ await expect(page.getByText(/Percurso viário autorizado: 2 paradas pendentes/)).toBeVisible();
+ // Fixes físicos progressivos, a aproximadamente 5,5 m/s, fora do trecho oficial.
+ for(let i=1;i<=18&&pedidos.length<2;i++){await page.clock.runFor(1000);await gps(-8+i*0.000045,-35,5,0);}
+ await expect.poll(()=>pedidos.length).toBe(2);
+ expect(pedidos[1]).toMatchObject({inicio:1,fim:2,revisao:2});
+ expect(pedidos[1].requestId).not.toBe(pedidos[0].requestId);
+ revisao=3;
+ // Sem amostra roteável, a revisão é reconciliada, mas não há novo POST.
+ await gps(lat,lng,0,0);await page.clock.runFor(8000);
+ expect(pedidos).toHaveLength(2);
+ for(let i=0;i<25&&pedidos.length<3;i++){await page.clock.runFor(1000);await gps(lat,lng);}
+ await expect.poll(()=>pedidos.length).toBe(3);
+ expect(pedidos[2].revisao).toBe(3);
+ await expect(page.getByText(/Limite de consultas desta viagem atingido/)).toBeVisible();
+ for(let i=0;i<30;i++){await page.clock.runFor(1000);await gps(lat,lng);}
+ expect(pedidos).toHaveLength(3);expect(diretas).toHaveLength(0);
+});
