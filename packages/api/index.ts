@@ -16,27 +16,40 @@ export function cabecalhosAutorizados(initial:HeadersInit|undefined,token:string
  const headers=new Headers(initial);headers.set('Authorization','Bearer '+token);return headers;
 }
 export function metodoSeguro(method?:string){return ['GET','HEAD','OPTIONS'].includes((method||'GET').toUpperCase());}
-export function requisitarHTTP(fetcher:Fetcher,base:string,path:string,options:RequestInit,token:string){
+export async function requisitarHTTP(fetcher:Fetcher,base:string,path:string,options:RequestInit,token:string){
  const url=urlApi(base,path),headers=cabecalhosAutorizados(options.headers,token);
  // Nunca seguir redirecionamentos com credenciais ou repetir automaticamente mutações.
- return fetcher(url,{...options,headers,cache:'no-store',redirect:'error'});
+ const response=await fetcher(url,{...options,headers,cache:'no-store',credentials:'omit',redirect:'error'});
+ // Defesa adicional caso um adaptador devolva uma resposta já redirecionada.
+ if(response.redirected||[301,302,303,307,308].includes(response.status)||(response.url&&new URL(response.url).href!==new URL(url).href))throw Error('Redirecionamento HTTP recusado.');
+ return response;
 }
 export function materializarResposta(response:Response,body:string){
  return new Response([204,205,304].includes(response.status)?null:body,{status:response.status,statusText:response.statusText,headers:response.headers});
 }
 export type ErroHTTP={message:string;code?:string;status:number};
+// Mensagens do servidor são dados não confiáveis, inclusive JSON.
+function mensagemSegura(value:unknown):string|undefined{
+ if(typeof value!=='string')return;
+ const s=value.trim();
+ if(!s||s.length>500||/[<>\u0000-\u001f\u007f]/.test(s))return;
+ if(/(?:bearer\s|eyJ[A-Za-z0-9_-]+\.|(?:token|password|senha|authorization|secret|firebaseUid|email|e-mail|telefone|cpf|endereco|endereço|latitude|longitude|cookie|api[_-]?key)\s*[:=]|https?:\/\/|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:\d[ ()-]*){10,}\b|[A-Za-z0-9_-]{32,})/i.test(s))return;
+ return s;
+}
+function codigoSeguro(value:unknown):string|undefined{
+ if(typeof value!=='string')return;
+ const code=value.trim();
+ // Códigos são símbolos de protocolo, nunca mensagens livres ou tokens.
+ if(/^(?:[A-Z][A-Z0-9_]{1,47}|auth\/[a-z][a-z-]{1,47})$/.test(code)&&!/[A-Z0-9]{24,}/.test(code))return code;
+}
 export function interpretarErroHTTP(status:number,text:string,fallback?:string):ErroHTTP{
  let message=fallback||`Não foi possível concluir a operação (HTTP ${status}).`,code:string|undefined;
  try{
   const body=JSON.parse(text);
-  const detail=body?.erro||body?.message||body?.mensagem||body?.detail,codigo=body?.codigo||body?.code;
-  if(typeof detail==='string'&&detail.trim())message=detail;
-  if(typeof codigo==='string'&&codigo.trim())code=codigo.trim();
- }catch{
-  // Preserva mensagens textuais curtas do backend, nunca páginas HTML ou credenciais.
-  const detail=text.trim();
-  if(detail&&detail.length<=500&&!/[<>\u0000-\u001f]/.test(detail)&&!/(?:bearer\s|eyJ[A-Za-z0-9_-]+\.|(?:token|password|senha|authorization|secret)\s*[:=])/i.test(detail))message=detail;
- }
+  const detail=body?.erro||body?.message||body?.mensagem||body?.detail;
+  message=mensagemSegura(detail)??message;
+  code=codigoSeguro(body?.codigo||body?.code);
+ }catch{message=mensagemSegura(text)??message;}
  return {message,code,status};
 }
 export function executarComCancelamento<T>(
