@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import PassageiroExcursaoWeb from './PassageiroExcursaoWeb';
 import {array,ep,idSeguro,pagina} from '../lib/bevans-api.mjs';
 import {
  alterarEstadoWeb,consultarHistoricoWeb,consultarOperacaoWeb,destinosRegulares,
@@ -190,6 +191,7 @@ export default function OperacoesWeb({api,profile,driver,aviso}){
    </ol>}
    <button type="button" className="be-btn" onClick={()=>setHistoria(null)}>Fechar histórico</button>
   </section>}
+  {!driver&&<PassageiroExcursaoWeb key={profile.id} api={api}/>}
   <p className="be-footnote">Início e fim de viagens ficam na área Mapa e viagens; excursões em Gestão de excursões. O servidor determina quem pode operar. Participantes de excursões sem Firebase consultam seu estado pela credencial individual.</p>
  </section>;
 }
