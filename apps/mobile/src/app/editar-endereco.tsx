@@ -27,7 +27,8 @@ import type {
   EnderecoEncontrado,
 } from '../services/enderecoSearch';
 
-import { apiFetch, errorMessage, readApiError, readApiJson } from '../config/api';
+import {errorMessage} from '../config/api';
+import {listarEnderecos,salvarEndereco} from '../services/enderecos';
 import { theme } from '../styles/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { AsyncState } from '../components/AsyncState';
@@ -81,27 +82,7 @@ export default function EditarEndereco() {
           );
         }
 
-        const response = await apiFetch(
-          `/enderecos/usuario/${userId}`,
-          {
-            headers: {
-              'Bypass-Tunnel-Reminder': 'true',
-            },
-          }
-        );
-
-        if (!response.ok) {
-          throw await readApiError(response);
-        }
-
-        const lista: EnderecoSalvo[] =
-          await readApiJson<any>(response);
-
-        if (!Array.isArray(lista)) {
-          throw new Error(
-            'Resposta inválida do servidor.'
-          );
-        }
+        const lista: EnderecoSalvo[] = await listarEnderecos(userId);
 
         const encontrado = lista.find(
           (end) => String(end.id) === String(id)
@@ -218,26 +199,7 @@ export default function EditarEndereco() {
     setSalvando(true);
 
     try {
-      const response = await apiFetch(
-        `/enderecos/${enderecoAtual.id}`,
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Bypass-Tunnel-Reminder': 'true',
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!response.ok) {
-        const mensagem = (await readApiError(response)).message;
-
-        throw new Error(
-          mensagem ||
-          `Falha ao atualizar endereço: HTTP ${response.status}`
-        );
-      }
+      await salvarEndereco(user.id,enderecoAtual.id,payload);
 
       Alert.alert(
         'Sucesso',

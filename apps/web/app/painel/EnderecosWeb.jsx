@@ -1,16 +1,16 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useState,useRef} from 'react';
+import {criarServicosEnderecos} from '../../../../packages/operations/enderecos/index.ts';
+import {criarServicosTurmas} from '../../../../packages/operations/turmas/index.ts';
 import MapaWeb,{coordenadaValida} from './MapaWeb';
 
 const vazio={apelido:'',rua:'',numero:'',bairro:'',complemento:'',latitude:null,longitude:null};
-const positive=v=>{if(!/^[1-9][0-9]*$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('ID inválido.');return Number(v);};
 const error=e=>e instanceof Error?e.message:'Erro ao consultar os endereços.';
-const request=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function EnderecoEditor({api,profile,onConcluir}){
  const [enderecos,setEnderecos]=useState([]),[editId,setEditId]=useState(null),[form,setForm]=useState(vazio),[erro,setErro]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
+ const lock=useRef(false);
  const reload=useCallback(async()=>{setErro('');setLoading(true);try{
-  const r=await api('/enderecos/usuario/'+positive(profile.id));
-  if(!Array.isArray(r))throw Error('A API retornou uma lista inválida.');
+  const r=await criarServicosEnderecos(api).listarEnderecos(profile.id);
   setEnderecos(r);
  }catch(e){setErro(error(e));}finally{setLoading(false);}
  },[api,profile.id]);
@@ -19,21 +19,19 @@ function EnderecoEditor({api,profile,onConcluir}){
  const cancel=()=>{setEditId(null);setForm(vazio);};
  async function save(e){
   e.preventDefault();
-  if(busy)return;
+  if(lock.current)return;
   if(!form.apelido.trim()||!form.rua.trim()||!form.numero.trim()||!form.bairro.trim()||!coordenadaValida(form))return setErro('Preencha os campos e confirme o endereço no mapa.');
-  setBusy(true);setErro('');
+  lock.current=true;setBusy(true);setErro('');
   try{
-   const body={...form,apelido:form.apelido.trim(),rua:form.rua.trim(),numero:form.numero.trim(),bairro:form.bairro.trim(),complemento:form.complemento.trim()};
-   const r=await api(editId?'/enderecos/'+positive(editId):'/enderecos/usuario/'+positive(profile.id),request(editId?'PUT':'POST',body));
-   if(!r||!Number.isSafeInteger(r.id)||!coordenadaValida(r))throw Error('Servidor não confirmou o endereço salvo. Atualize antes de tentar novamente.');
+   await criarServicosEnderecos(api).salvarEndereco(profile.id,editId,form);
    cancel();await reload();onConcluir?.();
-  }catch(e){setErro(error(e));}finally{setBusy(false);}
+  }catch(e){setErro(error(e));}finally{lock.current=false;setBusy(false);}
  }
  async function remove(a){
-  if(busy||!window.confirm('Excluir o endereço '+a.apelido+'? Confirme que não está sendo usado numa presença.'))return;
-  setBusy(true);setErro('');
-  try{await api('/enderecos/'+positive(a.id),{method:'DELETE'});await reload();onConcluir?.();}
-  catch(e){setErro(error(e));}finally{setBusy(false);}
+  if(lock.current||!window.confirm('Excluir o endereço '+a.apelido+'? Confirme que não está sendo usado numa presença.'))return;
+  lock.current=true;setBusy(true);setErro('');
+  try{await criarServicosEnderecos(api).excluirEndereco(a.id);await reload();onConcluir?.();}
+  catch(e){setErro(error(e));}finally{lock.current=false;setBusy(false);}
  }
  const selecionado=coordenadaValida(form)?[{latitude:form.latitude,longitude:form.longitude,nome:form.apelido||'Ponto selecionado'}]:[];
  return <div className="be-live-stack">
@@ -56,22 +54,20 @@ function EnderecoEditor({api,profile,onConcluir}){
 }
 function OrigemDestino({api,profile}){
  const [turmas,setTurmas]=useState([]),[selected,setSelected]=useState(''),[tipo,setTipo]=useState('ORIGEM'),[nome,setNome]=useState(''),[coord,setCoord]=useState(null),[erro,setErro]=useState(''),[busy,setBusy]=useState(false);
+ const lock=useRef(false);
  const reload=useCallback(async()=>{
-  try{const r=await api('/turmas/motorista/'+positive(profile.id));if(!Array.isArray(r))throw Error('Lista de turmas inválida.');setTurmas(r);}
+  try{setTurmas(await criarServicosTurmas(api).listarTurmasMotorista(profile.id));}
   catch(e){setErro(error(e));}
  },[api,profile.id]);
  useEffect(()=>{Promise.resolve().then(()=>reload());},[reload]);
  function escolherPonto(turma,tipoAtual){const prefix=tipoAtual==='ORIGEM'?'origem':'destino';setNome(turma?.[prefix+'Nome']||'');const p={latitude:turma?.[prefix+'Latitude'],longitude:turma?.[prefix+'Longitude']};setCoord(coordenadaValida(p)?p:null);}
  async function save(){
-  if(!selected||!nome.trim()||!coordenadaValida(coord)||busy)return;
-  setBusy(true);setErro('');
+  if(!selected||!nome.trim()||!coordenadaValida(coord)||lock.current)return;
+  lock.current=true;setBusy(true);setErro('');
   try{
-   const prefix=tipo==='ORIGEM'?'origem':'destino';
-   const body={[prefix+'Nome']:nome.trim(),[prefix+'Latitude']:coord.latitude,[prefix+'Longitude']:coord.longitude};
-   const r=await api('/turmas/'+positive(selected),request('PUT',body));
-   if(!r||r.id!==Number(selected)||Math.abs(r[prefix+'Latitude']-coord.latitude)>1e-7||Math.abs(r[prefix+'Longitude']-coord.longitude)>1e-7)throw Error('Origem/destino não confirmados no servidor.');
+   await criarServicosTurmas(api).salvarPontoTurma(String(profile.id),selected,tipo,{nome:nome.trim(),...coord});
    await reload();
-  }catch(e){setErro(error(e));}finally{setBusy(false);}
+  }catch(e){setErro(error(e));}finally{lock.current=false;setBusy(false);}
  }
  return <section className="be-card"><h2>Pontos das turmas (motorista)</h2>
   {erro&&<p className="be-error" role="alert">{erro}</p>}
