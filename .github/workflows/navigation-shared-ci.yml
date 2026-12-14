@@ -24,6 +24,12 @@ jobs:
       revision: ${{ github.event.pull_request.head.sha }}
   shared:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, America/Recife]
+    env:
+      TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@v4
         with:
