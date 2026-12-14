@@ -7,7 +7,7 @@ import {useSyncExternalStore} from 'react';
 import {firebaseApiKey} from './bevans-auth.mjs';
 import {criarAcesso} from './acesso-autenticado.mjs';
 import {apiRequest} from './bevans-api.mjs';
-import {respostaDirections} from './directions-transport.mjs';
+import {consultarDirectionsAutenticado} from './directions-transport.mjs';
 
 let auth;
 function autenticacao() {
@@ -16,6 +16,7 @@ function autenticacao() {
     const nome = 'bevans-web';
     const app = getApps().find(item => item.name === nome) || initializeApp({apiKey: firebaseApiKey()}, nome);
     auth = initializeAuth(app, {persistence: [indexedDBLocalPersistence, browserLocalPersistence]});
+    auth.beforeAuthStateChanged?.(next=>{if(auth.currentUser!==next)acesso.invalidar(auth.currentUser);},()=>acesso.restaurarTransicao(auth.currentUser));
   }
   return auth;
 }
@@ -27,6 +28,7 @@ function assinar(listener) {
   ouvintes.add(listener);
   if (!observar) {
     const atualizar = user => {
+      acesso.identidadeObservada(user);
       identidade = user;
       for (const notify of ouvintes) notify();
     };
@@ -49,15 +51,12 @@ export async function entrar(email, senha) {
 }
 export const contaAtual = user => !!user && autenticacao().currentUser === user;
 export async function sair(user) {
-  if (contaAtual(user)) await signOut(autenticacao());
+  if (contaAtual(user)) { acesso.invalidar(user); await signOut(autenticacao()); }
 }
 
-export const {consultar, obterToken} = criarAcesso({contaAtual, sair, request:apiRequest});
+const acesso=criarAcesso({contaAtual,sair,request:apiRequest});
+export const {consultar,obterToken}=acesso;
 
-export async function consultarDirections(user,path,options){
- const token=await obterToken(user);
- if(!contaAtual(user)||options?.signal?.aborted)throw Error('Sessão ou consulta encerrada.');
- const resposta=await respostaDirections(token,path,options);
- if(!contaAtual(user)||options?.signal?.aborted)throw Error('Sessão ou consulta encerrada.');
- return resposta;
+export async function consultarDirections(user,path,options={}){
+ return consultarDirectionsAutenticado(acesso,user,path,options);
 }

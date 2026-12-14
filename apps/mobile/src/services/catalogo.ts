@@ -1,21 +1,14 @@
 import { apiRequest, apiFetch, readApiError } from '../config/api';
 
-export type Pagina<T> = { itens: T[]; pagina: number; totalPaginas: number; total: number };
+import {idSeguro as recursoId,paginaValida} from '../../../../packages/types/validation.ts';
+import type {Pagina} from '../../../../packages/types/index.ts';
+export {recursoId,paginaValida};
+export type {Pagina};
 export type ResumoRota = { id: number; nome: string; cidade: string; destino: string; motoristaNome: string;
     categoria: string; modo: string; favorita: boolean; horarioIda: string | null; horarioVolta: string | null;
     vagas: { capacidade: number | null; ocupados: number; disponiveis: number | null } };
 export type FiltrosCatalogo = { cidade: string; destino: string; categoria: string; somenteFavoritas: boolean;
     origem?: string; campus?: string; data?: string; turno?: string; modo?: string; somenteComVagas?: boolean };
-export function recursoId(value: number | string): number {
-    if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw new Error('Identificador inválido.');
-    return Number(value);
-}
-export function paginaValida<T>(value: Pagina<T> | null): Pagina<T> {
-    if (!value || !Array.isArray(value.itens) || !Number.isInteger(value.pagina) || value.pagina < 0
-        || !Number.isInteger(value.totalPaginas) || value.totalPaginas < 0 || !Number.isInteger(value.total) || value.total < 0)
-        throw new Error('O servidor retornou uma página inválida.');
-    return value;
-}
 export async function consultarCatalogo(filtros: FiltrosCatalogo, pagina: number, signal?: AbortSignal) {
     const params = new URLSearchParams({ pagina: String(pagina), tamanho: '20' });
     for (const key of ['cidade', 'destino', 'categoria'] as const) if (filtros[key].trim()) params.set(key, filtros[key].trim());

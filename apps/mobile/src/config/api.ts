@@ -1,5 +1,10 @@
 import { API_URL } from './config';
 import { auth } from './firebase';
+import {fetch as expoFetch} from 'expo/fetch';
+// SDK 57: o adapter Expo aplica redirect:error no OkHttp, ao contrário de depender de um polyfill global.
+const transporteNativo=expoFetch as unknown as typeof fetch;
+import {criarRenovacaoToken,definitiveCode,classifyUnauthorized,limparTokens,type TokenState} from '../../../../packages/auth/index.ts';
+import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP} from '../../../../packages/api/index.ts';
 
 export type ApiErrorKind = 'http' | 'network' | 'firebase' | 'timeout' | 'aborted' | 'session' | 'invalid-response';
 
@@ -48,29 +53,20 @@ export function onSessionExpired(listener: () => void) {
 
 
 export type ApiSession = { readonly owner: NonNullable<typeof auth.currentUser>; readonly signal: AbortSignal };
-type TokenSnapshot = { token: string; version: number };
-type RefreshAttempt = { rejected: string; version: number; result: Promise<TokenSnapshot>; retryAt: number };
-type SessionState = ApiSession & {
-    controller: AbortController; reason?: ApiError; token?: string; version: number;
-    read?: Promise<TokenSnapshot>; refresh?: RefreshAttempt; last?: RefreshAttempt; cleanup?: AbortController;
-};
+type SessionState = ApiSession & TokenState & {controller:AbortController;reason?:ApiError;cleanup?:AbortController};
 let current: SessionState | null = null;
 const responseSessions = new WeakMap<Response, ApiSession>();
-const REFRESH_COOLDOWN_MS = 3000;
 const MAX_AUTH_RETRIES = 1;
 const sessionChanged = () => new ApiError('Sua sessão mudou. Entre novamente.', 'session', undefined, 'auth/session-changed');
 
 function closeSession(session: SessionState, reason: ApiError) {
     if (session.reason) return;
     session.reason = reason;
-    session.token = undefined;
-    session.read = undefined;
-    session.refresh = undefined;
-    session.last = undefined;
+    limparTokens(session);
     dataRevision++;
     session.controller.abort();
 }
-function synchronizeSession() {
+function synchronizeSession():SessionState|null {
     const owner = auth.currentUser;
     if (current?.owner === owner) return current;
     if (current) { current.cleanup?.abort(); closeSession(current, sessionChanged()); }
@@ -111,26 +107,6 @@ function expireSession(session: SessionState, code: string): never {
     for (const listener of expiredListeners) { try { listener(); } catch { /* Other session observers must still run. */ } }
     throw reason;
 }
-function definitiveCode(code: unknown): string | undefined {
-    switch (code) {
-        case 'auth/id-token-revoked': case 'auth/token-revoked': case 'ID_TOKEN_REVOKED':
-            return 'auth/id-token-revoked';
-        case 'auth/user-disabled': case 'USER_DISABLED': return 'auth/user-disabled';
-        case 'auth/user-token-expired': case 'auth/invalid-user-token': case 'auth/user-not-found':
-        case 'auth/invalid-credential': case 'INVALID_ID_TOKEN': case 'INVALID_SESSION':
-            return 'auth/invalid-session';
-        default: return undefined;
-    }
-}
-type Unauthorized = { kind: 'expired' | 'revoked' | 'invalid' | 'unknown'; code?: string };
-function classifyUnauthorized(code: unknown): Unauthorized {
-    if (code === 'ID_TOKEN_EXPIRED' || code === 'auth/id-token-expired' || code === 'TOKEN_EXPIRED')
-        return { kind: 'expired', code: 'auth/id-token-expired' };
-    const definitive = definitiveCode(code);
-    if (definitive) return { kind: definitive === 'auth/id-token-revoked' ? 'revoked' : 'invalid', code: definitive };
-    // The current server sends a generic 401; do not infer revocation from its message.
-    return { kind: 'unknown' };
-}
 function tokenFailure(session: SessionState, error: unknown): never {
     assertApiSession(session);
     const code = (error as { code?: unknown })?.code;
@@ -141,56 +117,7 @@ function tokenFailure(session: SessionState, error: unknown): never {
     // Unknown SDK errors are not evidence of revocation. Do not propagate raw SDK messages.
     throw new ApiError('A autenticação está temporariamente indisponível. Tente novamente.', 'firebase', undefined, 'auth/temporarily-unavailable');
 }
-function snapshot(session: SessionState): TokenSnapshot {
-    return { token: session.token!, version: session.version };
-}
-async function readToken(session: SessionState): Promise<TokenSnapshot> {
-    assertApiSession(session);
-    if (session.refresh) return session.refresh.result;
-    if (session.last && Date.now() < session.last.retryAt) return session.last.result;
-    if (session.read) return session.read;
-    const version = session.version;
-    const task = (async () => {
-        let token: string;
-        try { token = await session.owner.getIdToken(false); }
-        catch (error) { return tokenFailure(session, error); }
-        assertApiSession(session);
-        if (session.refresh) return session.refresh.result;
-        if (session.version !== version && session.token) return snapshot(session);
-        if (token !== session.token) { session.token = token; session.version++; }
-        return snapshot(session);
-    })();
-    session.read = task;
-    void task.finally(() => { if (session.read === task) session.read = undefined; }).catch(() => {});
-    return task;
-}
-function refreshToken(session: SessionState, rejected: TokenSnapshot): Promise<TokenSnapshot> {
-    assertApiSession(session);
-    if (session.refresh) return session.refresh.result;
-    if (session.token && session.token !== rejected.token) return Promise.resolve(snapshot(session));
-    const last = session.last;
-    if (last && last.rejected === rejected.token &&
-        (rejected.version < last.version || Date.now() < last.retryAt)) return last.result;
-    const version = ++session.version;
-    const attempt: RefreshAttempt = { rejected: rejected.token, version, retryAt: 0, result: undefined! };
-    // Defer invocation so the flight is published before the SDK can resolve or reject.
-    attempt.result = Promise.resolve().then(async () => {
-        assertApiSession(session);
-        try {
-            const token = await session.owner.getIdToken(true);
-            assertApiSession(session);
-            session.token = token;
-            return snapshot(session);
-        } catch (error) {
-            assertApiSession(session);
-            attempt.retryAt = Date.now() + REFRESH_COOLDOWN_MS;
-            return tokenFailure(session, error);
-        }
-    });
-    session.refresh = session.last = attempt;
-    void attempt.result.finally(() => { if (session.refresh === attempt) session.refresh = undefined; }).catch(() => {});
-    return attempt.result;
-}
+const {readToken,refreshToken}=criarRenovacaoToken<SessionState>(assertApiSession,tokenFailure);
 
 export async function authenticatedResponse<R extends { status: number; text(): Promise<string> }>(
     handle: ApiSession, send: (token: string) => Promise<R>, check: () => void, retryAllowed: boolean
@@ -223,10 +150,9 @@ export async function authenticatedResponse<R extends { status: number; text(): 
 }
 
 function authorizationHeaders(initial: HeadersInit | undefined, token: string) {
-    const headers = new Headers(initial);
+    const headers = cabecalhosAutorizados(initial,token);
     if (/\.loca\.lt(?:\/|$)/i.test(API_URL || '') && (!process.env.EXPO_PUBLIC_APP_ENV || process.env.EXPO_PUBLIC_APP_ENV === 'development')) headers.set('Bypass-Tunnel-Reminder', 'true');
     else headers.delete('Bypass-Tunnel-Reminder');
-    headers.set('Authorization', `Bearer ${token}`);
     return headers;
 }
 
@@ -244,14 +170,17 @@ export function beginApiLogout(owner: typeof auth.currentUser): (installation: s
         used = true;
         const controller = new AbortController();
         session.cleanup = controller;
-        const timer = setTimeout(() => controller.abort(), 5000);
+        const base=API_URL;
         try {
-            const response = await fetch(`${API_URL}/notificacoes/dispositivos/${installation}`, {
-                method: 'DELETE', headers: authorizationHeaders(undefined, token), signal: controller.signal,
-            });
-            if (auth.currentUser !== owner || synchronizeSession() !== session) throw sessionChanged();
-            if (!response.ok) throw new ApiError('Não foi possível revogar o dispositivo.', 'http', response.status);
-        } finally { clearTimeout(timer); if(session.cleanup===controller)session.cleanup=undefined; }
+            await executarComCancelamento(async(signal,conferir)=>{
+                const response=await requisitarHTTP(transporteNativo,base,`/notificacoes/dispositivos/${installation}`,{
+                    method:'DELETE',headers:authorizationHeaders(undefined,token),signal,
+                },token);
+                conferir();
+                if(auth.currentUser!==owner||synchronizeSession()!==session)throw sessionChanged();
+                if(!response.ok)throw new ApiError('Não foi possível revogar o dispositivo.','http',response.status);
+            },{timeoutMs:5000,signals:[controller.signal],erro:cause=>cause==='aborted'?sessionChanged():new ApiError('A revogação demorou. Confira o dispositivo.','timeout')});
+        } finally { if(session.cleanup===controller)session.cleanup=undefined; }
     };
 }
 
@@ -265,17 +194,7 @@ export async function readApiError(response: Response): Promise<ApiError> {
     const text = await response.text();
     if (session) assertApiSession(session);
     const messages:Record<number,string>={403:'Você não tem permissão para esta operação.',404:'O recurso não está disponível para sua conta.',409:'Os dados mudaram ou há vínculos que impedem esta alteração. Atualize e tente novamente.',503:'O serviço está temporariamente indisponível. Tente novamente em instantes.'};
-    let message = messages[response.status] || `Não foi possível concluir a operação (HTTP ${response.status}).`;
-    let code: string | undefined;
-    try {
-        const body = JSON.parse(text);
-        const detail = body?.erro || body?.message || body?.detail;
-        const codigo = body?.codigo || body?.code;
-        if (typeof codigo === 'string' && codigo.trim()) code = codigo.trim();
-        if (typeof detail === 'string' && detail.trim()) message = detail;
-    } catch {
-        if (text.trim() && !text.trim().startsWith('<')) message = text;
-    }
+    const {message,code}=interpretarErroHTTP(response.status,text,messages[response.status]);
     return new ApiError(message, 'http', response.status, code);
 }
 
@@ -296,56 +215,33 @@ type ApiOptions = RequestInit & { timeoutMs?: number; affectsData?: boolean };
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
     const { timeoutMs = 20000, affectsData, signal, ...requestOptions } = options;
     const session = getApiSession();
-    const controller = new AbortController();
-    let timedOut = false;
-    const cancellation = () => session?.signal.aborted
+    const cancellation = (cause:'timeout'|'aborted') => session?.signal.aborted
         ? (session as SessionState).reason ?? sessionChanged()
-        : new ApiError(timedOut ? 'O servidor demorou para responder. Tente novamente.' : 'Operação cancelada.', timedOut ? 'timeout' : 'aborted');
-    const aborted = new Promise<never>((_, reject) => {
-        controller.signal.addEventListener('abort', () => reject(cancellation()), { once: true });
-    });
-    const abort = () => controller.abort();
-    signal?.addEventListener('abort', abort, { once: true });
-    session?.signal.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted || session?.signal.aborted) controller.abort();
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+        : new ApiError(cause==='timeout'?'O servidor demorou para responder. Tente novamente.':'Operação cancelada.',cause);
     try {
-        const execute = async () => {
+        return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
-            if (!API_URL) throw new ApiError('O endereço do servidor não está configurado.', 'invalid-response');
-            const check = () => {
-                assertApiSession(session);
-                if (controller.signal.aborted) throw cancellation();
-            };
+            const base=API_URL;
+            if (!base) throw new ApiError('O endereço do servidor não está configurado.', 'invalid-response');
+            const check = () => {assertApiSession(session);conferir();};
             const method = (requestOptions.method || 'GET').toUpperCase();
-            const safe = ['GET', 'HEAD', 'OPTIONS'].includes(method);
-            // Geocoding is a read-only query encoded as POST. The Firebase filter
-            // rejects 401 before the provider is invoked; the JSON body is replayable.
-            // affectsData:false alone never authorizes replay of an arbitrary mutation.
+            const safe = metodoSeguro(method);
             const retryAllowed = safe || (method === 'POST' && path === '/geocoding/search' && affectsData === false && typeof requestOptions.body === 'string');
-            const response = await authenticatedResponse(session, token => fetch(`${API_URL}${path}`, {
-                ...requestOptions, headers: authorizationHeaders(requestOptions.headers, token), signal: controller.signal,
-            }), check, retryAllowed);
+            const response = await authenticatedResponse(session, token => requisitarHTTP(transporteNativo,base,path,{
+                ...requestOptions,headers:authorizationHeaders(requestOptions.headers,token),signal:transportSignal,
+            },token), check, retryAllowed);
             const body = await response.text();
             check();
             if (response.ok && (affectsData ?? !safe)) dataRevision++;
-            const result = new Response([204, 205, 304].includes(response.status) ? null : body, {
-                status: response.status, statusText: response.statusText, headers: response.headers,
-            });
+            const result = materializarResposta(response,body);
             responseSessions.set(result, session);
             return result;
-        };
-        return await Promise.race([execute(), aborted]);
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        if (session && !isApiSessionActive(session)) assertApiSession(session);
-        if (controller.signal.aborted) throw cancellation();
-        throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.', 'network');
-    } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', abort);
-        session?.signal.removeEventListener('abort', abort);
+        },{timeoutMs,signals:[signal,session?.signal],erro:cancellation});
+    } catch(error) {
+        if(error instanceof ApiError)throw error;
+        if(session&&!isApiSessionActive(session))assertApiSession(session);
+        throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.','network');
     }
 }
 

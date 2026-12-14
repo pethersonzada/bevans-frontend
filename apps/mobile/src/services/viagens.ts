@@ -1,4 +1,5 @@
 import { apiFetch, readApiError, apiRequest } from '../config/api';
+import {caminhoPosicao,criarAmostraPosicao} from '../../../../packages/tracking/index.ts';
 
 // O servidor já confirmou o encerramento; falhas locais não revertem esse resultado.
 async function encerrarGpsLocal(viagemId: number) {
@@ -37,11 +38,13 @@ export async function encerrarViagem(turmaId: number, viagemId: number) {
     await encerrarGpsLocal(viagemId);
 }
 
-export type EstadoViagem = { status: 'ATIVA' | 'INATIVA'; viagemId?: number; sentido?: string; modalidade?: 'PRIVADA'|'PUBLICA'; rotaPublicaId?: number; estado?: string; ultimaViagemId?: number };
+import type {EstadoViagem} from '../../../../packages/types/index.ts';
+import {estadoViagemValido} from '../../../../packages/types/validation.ts';
+export type {EstadoViagem};
 export async function consultarEstadoViagem(turmaId: number): Promise<EstadoViagem> {
     turmaIdValido(turmaId);
     const r = await apiRequest<EstadoViagem>(`/rota/status-atual?turmaId=${turmaId}`);
-    if (!r || !['ATIVA', 'INATIVA'].includes(r.status) || (r.status === 'ATIVA' && (!Number.isSafeInteger(r.viagemId) || r.viagemId! <= 0))) throw new Error('Não foi possível confirmar o estado da viagem.');
+    if (!estadoViagemValido(r)) throw new Error('Não foi possível confirmar o estado da viagem.');
     return r;
 }
 export async function encerrarViagemConferida(turmaId: number, viagemEsperada: number): Promise<void> {
@@ -162,9 +165,9 @@ export async function enviarPosicaoVan(viagemId: number, latitude: number, longi
         throw new Error('Coordenadas da van inválidas.');
     }
     if (!amostra || !Number.isFinite(amostra.precisao) || amostra.precisao < 0) throw new Error('Precisão GPS indisponível.');
-    const response = await apiFetch(`/viagens/${viagemId}/localizacao`, { method: 'PUT', signal, timeoutMs: 8000, affectsData: false,
+    const response = await apiFetch(caminhoPosicao('VIAGEM',viagemId), { method: 'PUT', signal, timeoutMs: 8000, affectsData: false,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ latitude, longitude, ...amostra, amostraId: `gps-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
+        body: JSON.stringify(criarAmostraPosicao({ latitude, longitude, ...amostra },`gps-${Date.now()}-${Math.random().toString(36).slice(2)}`)),
     });
     if (!response.ok) throw await readApiError(response);
 }

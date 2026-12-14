@@ -5,16 +5,7 @@ export function normalizarPontos(lista){
   latitude:p.latitude,longitude:p.longitude,nome:String(p.nome||p.tipo||'Ponto'),tipo:p.tipo||'PARADA'
  })):[];
 }
-export function gpsRecente(p,now=Date.now()){
- if(!p||p.estado!=='ATUALIZADA'||!coordenadaValida(p))return null;
- const idade=now-Date.parse(p.observadoEm||'');
- return Number.isFinite(idade)&&idade>=-5000&&idade<30000?{latitude:p.latitude,longitude:p.longitude}:null;
-}
-export function caminhoPosicao(tipo,ref){
- if(!['VIAGEM','EXCURSAO'].includes(tipo))throw Error('Tipo de operação inválido.');
- if(!/^[1-9][0-9]*$/.test(String(ref))||!Number.isSafeInteger(Number(ref)))throw Error('Identificador inválido.');
- return '/'+(tipo==='VIAGEM'?'viagens':'execucoes-excursao')+'/'+Number(ref)+'/localizacao';
-}
+export {posicaoRecente as gpsRecente,caminhoPosicao} from '../../../../packages/tracking/index.ts';
 export function validarRotaDirecoes(response,quantidade){
  const r=response?.routes?.[0];
  return response?.code==='Ok' && Array.isArray(r?.geometry?.coordinates) && r.geometry.coordinates.length>=2 &&
