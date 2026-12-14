@@ -1,5 +1,5 @@
 import {validarRoteiroOperacional,conferirSnapshotRoteiro,assinaturaRoteiroWeb} from './roteiro-operacional-web.mjs';
-import {pedidoGateway,buscarDirecoes,ErroDirecoes} from '../../../../packages/navigation/direcoes.ts';
+import {pedidoGateway,identidadeRetentativa,buscarDirecoes,ErroDirecoes} from '../../../../packages/navigation/direcoes.ts';
 import {obterSessaoDirecoes,iniciarConsulta,reservarEnvio,finalizarConsulta,confirmarContador} from '../../../../packages/navigation/economia.ts';
 import {medirRota,posicaoCompativelComTrecho} from '../../../../packages/maps/index.ts';
 import {selecionarJanelaDirecoes,reconciliarFilaDirecoes} from '../../../../packages/navigation/roteiro.ts';
@@ -37,8 +37,8 @@ export function reconciliarPercursoWeb(contexto,percurso,anterior,atual,fix=null
 }
 // O servidor seleciona a origem GPS autorizada;
 // não envia novamente coordenadas privadas nem tenta outro provedor.
-export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signal,agora=Date.now()}){
- if(typeof uid!=='string'||!uid||typeof requisitar!=='function'||signal?.aborted)throw Error('Sessão ou consulta encerrada.');
+export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signal,agora=Date.now(),retentativa=null,vigente=()=>true}){
+ if(typeof uid!=='string'||!uid||typeof requisitar!=='function'||signal?.aborted||!vigente())throw Error('Sessão ou consulta encerrada.');
  assinaturaSnapshotWeb(contexto,snapshot);
  const inicio=snapshot.concluidas.length+1,ultimo=snapshot.pontos.length-1;
  if(inicio>ultimo)throw Error('Todas as paradas já foram concluídas.');
@@ -49,8 +49,15 @@ export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signa
  const sessao=obterSessaoDirecoes({usuarioId:uid,turmaId:contexto.turmaId,viagemId:contexto.viagemId,sentido:contexto.sentido,privadaConfirmada:snapshot.modalidade==='PRIVADA'});
  if(!iniciarConsulta(sessao,agora))throw new ErroDirecoes(sessao.orcamentoEsgotado?'Orcamento':'EmCurso');
  try{
-  const pedido=pedidoGateway(contexto.viagemId,snapshot.revisao,indices,'PADRAO');
-  const result=await buscarDirecoes(pedido,requisitar,signal,undefined,()=>reservarEnvio(sessao,agora),n=>confirmarContador(sessao,n));
+  const escopo=JSON.stringify([uid,contexto.turmaId,contexto.viagemId,contexto.sentido]);
+  const pedido=identidadeRetentativa(pedidoGateway(contexto.viagemId,snapshot.revisao,indices,'PADRAO'),retentativa?.escopo===escopo?retentativa.pedido:undefined);
+  const result=await buscarDirecoes(pedido,requisitar,signal,undefined,()=>{
+   if(signal?.aborted||!vigente()||!reservarEnvio(sessao,agora))return false;
+   if(retentativa){retentativa.escopo=escopo;retentativa.pedido=pedido;}
+   return true;
+  },n=>confirmarContador(sessao,n));
+  if(retentativa?.pedido===pedido)retentativa.pedido=undefined;
+  if(signal?.aborted||!vigente())throw Error('Consulta cancelada.');
   if(result.indicesWaypoints.length!==indices.length+1||
      result.indicesWaypoints.some((v,i)=>!Number.isSafeInteger(v)||v<0||v>=result.coordenadas.length||(i&&v<result.indicesWaypoints[i-1])))throw new ErroDirecoes('RespostaInvalida');
   const medidas=medirRota(result.coordenadas),limite=result.indicesWaypoints[1];
@@ -61,7 +68,7 @@ export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signa
   sessao.ultimoSucesso=agora;
   return {geometria:result.coordenadas,instrucoes,inicioAtual:0,indicesWaypoints:result.indicesWaypoints,duracoes:result.duracoes,limiteAtual:limite>0?limite:null,pendentes,destinosJanela:indices.length,inicio,fim,restantesAposJanela:pendentes-indices.length,distancia:medidas.acumuladas.at(-1),manobras:result.manobras,duracaoAtual:result.duracoes[0]??null};
  }catch(e){
-  if(e instanceof ErroDirecoes){sessao.esperaProvedor=Math.max(sessao.esperaProvedor,agora+e.tentarAposMs);if(e.codigo==='Orcamento')sessao.orcamentoEsgotado=true;}
+  if(e instanceof ErroDirecoes){if(retentativa&&['SemGps','Revisao','Limite','Orcamento','OrcamentoGlobal','SemAcesso','Desativado','NoRoute','NoSegment','InvalidInput','TrechoLocal'].includes(e.codigo))retentativa.pedido=undefined;sessao.esperaProvedor=Math.max(sessao.esperaProvedor,agora+e.tentarAposMs);if(e.codigo==='Orcamento')sessao.orcamentoEsgotado=true;}
   throw e;
  }finally{finalizarConsulta(sessao);}
 }
