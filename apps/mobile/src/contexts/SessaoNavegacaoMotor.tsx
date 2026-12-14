@@ -33,7 +33,7 @@ import { useSessionPolling } from '../hooks/useFocusedPolling';
 import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConclusao, restaurarConclusoes, type ChegadaPonto, type PainelParadas } from '../services/conclusaoParada';
 import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
-import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, selecionarJanelaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
+import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, selecionarJanelaDirecoes, reconciliarFilaDirecoes, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
 import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, selecionarManobra, posicaoPertoDoInicio, origemEfetivaCompativel, politicaDirecoes, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
@@ -684,12 +684,8 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         limparResumoCompacto();
         const antes = paradasRef.current, medidas = medidasRotaRef.current;
         reiniciarRecalculoPrivado();
-        const deslocamento = antes.length - pendentes.length;
-        const restante = antes.slice(Math.max(0, deslocamento));
-        const mesmoSufixo = medidas && deslocamento >= 0 && restante.length === pendentes.length &&
-            (!restante.length || restante[0].indiceRota >= 0) &&
-            restante.every((p, i) => p.chave === pendentes[i].chave &&
-                p.ponto.latitude === pendentes[i].latitude && p.ponto.longitude === pendentes[i].longitude);
+        const { deslocamento, restante, mesmoSufixo: sufixoOficial } = reconciliarFilaDirecoes(antes, pendentes);
+        const mesmoSufixo = medidas && sufixoOficial;
         chegadaRef.current = null; setChegada(null);
         setManobraAtual(null); setEstimativaProxima(null);
         const fix = posicaoUtilizavel();
