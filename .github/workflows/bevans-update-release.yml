@@ -158,6 +158,7 @@ jobs:
         env:
           FIREBASE_CONFIG: ${{ secrets.BEVANS_RELEASE_GOOGLE_SERVICES_JSON }}
           EXPO_PUBLIC_API_URL: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_API_URL_PRODUCTION: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_API_URL }}
           EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_API_KEY }}
           EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_APP_ID }}
           EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
@@ -199,12 +200,16 @@ jobs:
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
           printf '{"versionCode":%s}\n' "$RELEASE_CODE" > "$RUNNER_TEMP/approved-code.json"
           python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
+      - name: Criptografar arquivos antes de qualquer artifact
+        env:
+          BEVANS_TRANSFER_PUBLIC_PEM: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
+        run: node .github/scripts/release-seal.mjs seal "$RUNNER_TEMP/signed" "$RUNNER_TEMP/sealed" "bevans-$VARIANT.apk" "evidence-$VARIANT.json"
       - uses: actions/upload-artifact@v4
         with:
           name: signed-${{ matrix.variant }}
-          path: ${{ runner.temp }}/signed/*
+          path: ${{ runner.temp }}/sealed/*.enc
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
   prepare:
     needs: [authorize, build]
     environment: android-release-manifest
@@ -220,7 +225,11 @@ jobs:
         with:
           pattern: signed-*
           merge-multiple: true
-          path: ${{ runner.temp }}/signed
+          path: ${{ runner.temp }}/sealed
+      - name: Abrir arquivos autenticados em área temporária privada
+        env:
+          BEVANS_TRANSFER_PRIVATE_PEM: ${{ secrets.BEVANS_RELEASE_TRANSFER_PRIVATE_KEY }}
+        run: node .github/scripts/release-seal.mjs open "$RUNNER_TEMP/sealed" "$RUNNER_TEMP/signed" bevans-arm64.apk evidence-arm64.json bevans-universal.apk evidence-universal.json
       - name: Preparar manifesto autenticado e checksums
         env:
           MANIFEST_KEY: ${{ secrets.BEVANS_RELEASE_MANIFEST_PRIVATE_KEY }}
@@ -237,18 +246,22 @@ jobs:
           printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
           node --experimental-strip-types .github/scripts/prepare-update-release.mjs "$RUNNER_TEMP/signed" "$RUNNER_TEMP/release" "$EXPECTED_SHA" "$PREVIOUS" "$RELEASE_CODE" "$RUNNER_TEMP/notes.md" "$key" "$CHANNEL"
           node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/release"
+      - name: Criptografar bundle privado
+        env:
+          BEVANS_TRANSFER_PUBLIC_PEM: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
+        run: node .github/scripts/release-seal.mjs seal "$RUNNER_TEMP/release" "$RUNNER_TEMP/prepared" bevans-arm64.apk bevans-universal.apk update-manifest.json update-manifest.json.sig checksums.sha256 release-notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: bevans-release-prepared
-          path: ${{ runner.temp }}/release/*
+          path: ${{ runner.temp }}/prepared/*.enc
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
   publish:
     needs: [authorize, prepare]
     if: inputs.publish == true && vars.BEVANS_RELEASE_PUBLISH_ENABLED == 'true'
     environment: android-release-publish
     permissions:
-      contents: write
+      contents: read
       actions: read
     runs-on: ubuntu-latest
     steps:
@@ -261,7 +274,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: bevans-release-prepared
-          path: ${{ runner.temp }}/release
+          path: ${{ runner.temp }}/prepared
+      - name: Abrir bundle privado
+        env:
+          BEVANS_TRANSFER_PRIVATE_PEM: ${{ secrets.BEVANS_RELEASE_TRANSFER_PRIVATE_KEY }}
+        run: node .github/scripts/release-seal.mjs open "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/release" bevans-arm64.apk bevans-universal.apk update-manifest.json update-manifest.json.sig checksums.sha256 release-notes.md
       - name: Conferir aprovação final e publicar somente o par autenticado
         env:
           GH_TOKEN: ${{ github.token }}
@@ -274,15 +291,25 @@ jobs:
           BACKEND_APPROVED_SHA: ${{ vars.BEVANS_BACKEND_RESERVA_APPROVED_SHA }}
           BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
           TAG: ${{ needs.authorize.outputs.tag }}
+          VM_HOST: ${{ vars.BEVANS_UPDATE_VM_HOST }}
+          VM_KNOWN_HOSTS: ${{ secrets.BEVANS_UPDATE_VM_KNOWN_HOSTS }}
+          VM_SSH_KEY: ${{ secrets.BEVANS_UPDATE_VM_SSH_KEY }}
+          BEVANS_VM_API_ORIGIN: ${{ vars.BEVANS_UPDATE_VM_API_ORIGIN }}
+          BEVANS_VM_SMOKE_ID_TOKEN: ${{ secrets.BEVANS_UPDATE_VM_SMOKE_ID_TOKEN }}
         run: |
           set -euo pipefail
           node --experimental-strip-types .github/scripts/release-authorize.mjs
           test "$(node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/release" | tail -1)" = "$TAG"
           dir="$RUNNER_TEMP/release"
-          opts=()
-          if [ "$CHANNEL" = experimental ]; then opts+=(--prerelease --latest=false); else opts+=(--latest=false); fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$EXPECTED_SHA" --title "$TAG" --notes-file "$dir/release-notes.md" "${opts[@]}" "$dir/bevans-arm64.apk" "$dir/bevans-universal.apk" "$dir/update-manifest.json" "$dir/update-manifest.json.sig" "$dir/checksums.sha256" "$dir/release-notes.md"
-          test "$(gh release view "$TAG" --json isDraft,targetCommitish --jq '.isDraft and (.targetCommitish == env.EXPECTED_SHA)')" = true
-          gh release download "$TAG" --dir "$RUNNER_TEMP/review" --pattern '*'
-          test "$(node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/review" | tail -1)" = "$TAG"
-          if [ "$CHANNEL" = stable ]; then gh release edit "$TAG" --draft=false --latest=true; else gh release edit "$TAG" --draft=false --prerelease --latest=false; fi
+          [[ "$VM_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ ]]
+          test -n "$VM_KNOWN_HOSTS" && test -n "$VM_SSH_KEY"
+          node .github/scripts/private-release-smoke.mjs "$dir" preflight
+          umask 077
+          key="$RUNNER_TEMP/bevans-publish-ssh"
+          known="$RUNNER_TEMP/bevans-known-hosts"
+          trap 'rm -f "$key" "$known"' EXIT
+          printf '%s\n' "$VM_SSH_KEY" > "$key"
+          printf '%s\n' "$VM_KNOWN_HOSTS" > "$known"
+          ssh-keygen -F "$VM_HOST" -f "$known" >/dev/null
+          tar -C "$dir" -cf - bevans-arm64.apk bevans-universal.apk update-manifest.json update-manifest.json.sig checksums.sha256 release-notes.md | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" -o IdentitiesOnly=yes -o ForwardAgent=no -i "$key" "bevans-publish@$VM_HOST"
+          node .github/scripts/private-release-smoke.mjs "$dir"
