@@ -1,0 +1,17 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+android {
+ namespace 'expo.modules.bevansupdates'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'com.bevans.app'
+  minSdk 28
+  targetSdk 35
+  versionCode (project.findProperty('fixtureVersion') ?: '1').toInteger()
+  versionName "0.0.${versionCode}"
+ }
+ sourceSets.main.java.srcDirs += rootProject.file('../../../apps/mobile/modules/bevans-updates/android/src/main/java/expo/modules/bevansupdates')
+ // Build the exact production PackageInstaller implementation, not the Expo bridge.
+ sourceSets.main.java.exclude '**/BevansUpdatesModule.kt'
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ kotlinOptions { jvmTarget = '17' }
+}
