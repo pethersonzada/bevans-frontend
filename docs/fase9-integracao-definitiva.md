@@ -12,3 +12,6 @@ Os merges #162, #163 e #164 estão no experimental, SHA ff40fb3e38aa220c6da9f2ac
 
 ### BEV-AUD-012
 HEAD experimental 0f7a070a159b521c27f235d7d436f19d0b40d439 aprovado em 18/18 checks, inclusive Kotlin e PackageInstaller (49351322013). Homologação física, publicação e configuração remota permanecem gates da Fase 9, não defeitos de implementação. #165 exige CI próprio e pós-merge; segurança Maven #103 independente; gateway de excursões depende de backend autorizado.
+
+### Gate após #165
+Merge experimental 24f40321ccde75dc32a0936a4bc54e80de7bb2b1: 17/17 checks aprovados, inclusive 49364498201 (Kotlin e PackageInstaller). Backend #141 e consumidor de gateway separados: integrar após testes, reconciliar numeração 039 provisória do #141 com #140, manter feature flag desligada até homologação. Não confundir guia manual de excursão com navegação operacional completa. Maven #103: OSV baseline 142 achados, candidato 5 antes do pin commons-compress, restam riscos Spring a resolver. Não liberar produção com análise incompleta.
