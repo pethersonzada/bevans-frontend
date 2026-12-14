@@ -1,12 +1,10 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { criarSessaoNavegacao, persistenciaIdentidade, chaveIdentidadeNavegacao, type PedidoSessao } from '../services/sessaoNavegacao';
+import { criarSessaoNavegacao, persistenciaIdentidade, chaveIdentidadeNavegacao, registrarMonitorAtualizacao, type PedidoSessao } from '../services/sessaoNavegacao';
 import { getApiSession, isApiSessionActive } from '../config/api';
 import { useMotorNavegacao } from './SessaoNavegacaoMotor';
 type Controle = ReturnType<typeof criarSessaoNavegacao<ReactNode>>;
 const Contexto = createContext<Controle|null>(null);
-let monitorNavegacao:{controle:Controle;pronto:boolean}|null=null;
-export function navegacaoAtualizacaoOcupada(){return monitorNavegacao===null||!monitorNavegacao.pronto||monitorNavegacao.controle.consultar()!==null;}
 // A fila é compartilhada com logout para preservar a ordem de writes.
 export function useSessaoNavegacao(){return useContext(Contexto);}
 function MotorPersistente({controle,pedido,chave}:{controle:Controle;pedido:PedidoSessao;chave:string}) {
@@ -39,10 +37,10 @@ export function SessaoNavegacaoProvider({uid,children}:{uid:string|null;children
     const pedido=useSyncExternalStore(controle.assinar,controle.consultar,controle.consultar);
     const chave=chaveIdentidadeNavegacao(uid??'');
     useLayoutEffect(()=>{
-        const monitor={controle,pronto:!uid};monitorNavegacao=monitor;
+        let pronto=!uid;const remover=registrarMonitorAtualizacao(()=>!pronto||controle.consultar()!==null);
         let vigente=true;
-        if(uid)void persistenciaIdentidade.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente){controle.restaurar(raw);monitor.pronto=true;}}).catch(()=>{});
-        return()=>{vigente=false;if(monitorNavegacao===monitor)monitorNavegacao=null;};
+        if(uid)void persistenciaIdentidade.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente){controle.restaurar(raw);pronto=true;}}).catch(()=>{});
+        return()=>{vigente=false;remover();};
     },[uid,chave,controle]);
     return <Contexto.Provider value={uid?controle:null}>{children}{uid&&pedido&&<MotorPersistente key={pedido.id} controle={controle} pedido={pedido} chave={chave}/>}</Contexto.Provider>;
 }

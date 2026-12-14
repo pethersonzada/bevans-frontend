@@ -56,25 +56,28 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
    }
    if(!s.current()||!await d.localIdle(s))return null;
    guard=d.freeze();if(!guard)return null;heldUid=s.uid;
-   const record={id:d.newId(),uid:s.uid};
+   let record:MaintenanceRecord|null=null;
    try{
+    record={id:d.newId(),uid:s.uid};
     if(!validLeaseId(record.id))throw Error('Identificador inválido.');
     await d.write(record); // persist before network, even if reply is lost
     const proof=await grant(s,record,'PREPARACAO','POST','');
     if(!s.current()||!await d.localIdle(s)||!guard.acknowledge(true))throw Error('Estado operacional alterado.');
     return proof;
-   }catch{await release(s,record);unlock();return null;}
+   }catch{if(record)await release(s,record);unlock();return null;}
   }),
   confirm:(id)=>serial(async()=>{
    const s=d.session(),record=await d.read();
    if(!s||!record||record.uid!==s.uid||record.id!==id||!s.current()||!guard||heldUid!==s.uid||!await d.localIdle(s))return null;
    try{
     const proof=await grant(s,record,'CONFIRMACAO','POST','/'+id+'/confirmar');
-    return s.current()&&await d.localIdle(s)&&guard.acknowledge(true)?proof:null;
+    if(!s.current()||!await d.localIdle(s)||!guard.acknowledge(true))return null;
+    lastVerified=d.now();return proof;
    }catch{return null;}
   }),
   reconcile:(status)=>serial(async()=>{
-   const s=d.session(),record=await d.read();
+   const s=d.session();let record:MaintenanceRecord|null=null;
+   try{record=await d.read();}catch{if(status.sessionId>=0){try{await d.cancelNative();}catch{}}unlock();return;}
    if(heldUid&&heldUid!==s?.uid)unlock();
    if(status.sessionId<0){
     if(record&&s?.uid===record.uid&&s.current())await release(s,record);
@@ -85,7 +88,7 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
    // Cancel if ownership, local state, server proof or previous in-process lock cannot be verified.
    let valid=false;
    if(s&&record&&s.uid===record.uid&&status.leaseId===record.id&&s.current()&&heldUid===s.uid&&guard&&await d.localIdle(s)){
-    try{await grant(s,record,null,'GET','/'+record.id);valid=true;}catch{}
+    try{await grant(s,record,null,'GET','/'+record.id);lastVerified=d.now();valid=true;}catch{}
    }
    if(valid)return;
    let ended=false;try{ended=await d.cancelNative();}catch{}

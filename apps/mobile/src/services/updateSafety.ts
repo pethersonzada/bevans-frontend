@@ -5,8 +5,7 @@ import {apiRequest,getApiSession,isApiSessionActive,estadoMutacoesAtualizacao,pr
 import {TAREFA_GPS,gpsSegundoPlanoAtualizacaoOcupado} from './gpsSegundoPlano';
 import {existeMotorSegundoPlano} from './amostrasSegundoPlano';
 import {pipNativo} from './pipNativo';
-import {navegacaoAtualizacaoOcupada} from '../contexts/SessaoNavegacaoContext';
-import {chaveIdentidadeNavegacao,persistenciaIdentidade} from './sessaoNavegacao';
+import {chaveIdentidadeNavegacao,persistenciaIdentidade,navegacaoAtualizacaoOcupada} from './sessaoNavegacao';
 import {createMaintenanceCoordinator,validLeaseId,type MaintenanceRecord} from '../../../../packages/updates/maintenance.ts';
 import type {UpdateTransport} from '../../../../packages/updates/controller.ts';
 const KEY='@bevans:reserva-atualizacao:v1';
