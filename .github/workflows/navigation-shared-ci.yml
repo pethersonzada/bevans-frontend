@@ -1,7 +1,7 @@
 name: Núcleo compartilhado (sem credenciais)
 on:
   pull_request:
-    branches: [integracao/monorepo-frontend]
+    branches: [integracao/monorepo-frontend, feat/nucleo-navegacao-compartilhado]
     paths: ['packages/**','apps/**','.github/workflows/navigation-shared-ci.yml','.github/workflows/navigation-contract-integration.yml']
 permissions:
   contents: read
