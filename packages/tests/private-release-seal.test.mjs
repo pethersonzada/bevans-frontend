@@ -37,3 +37,15 @@ test('private release artifacts: authenticated encryption rejects tampering, sub
   assert.notEqual(run(['seal',source,encrypted,'../escape.apk']).status,0);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('prévia experimental só publica evidência, não APK aberto',()=>{
+ const preview=readFileSync(new URL('../../.github/workflows/android-preview.yml',import.meta.url),'utf8');
+ const uploads=preview.split('uses: actions/upload-artifact@v4').slice(1);
+ assert.equal(uploads.length,1);
+ const path=uploads[0].split('if-no-files-found:')[0];
+ assert.match(path,/bevans-preview-evidence/);assert.match(path,/bevans-apk-metadata\.json/);
+ assert.doesNotMatch(path,/bevans-preview\.apk\s*\n/);
+ const pair=readFileSync(new URL('../../.github/workflows/android-release-pair.yml',import.meta.url),'utf8');
+ assert.match(pair,/pattern: bevans-preview-evidence\*/);
+ assert.match(pair,/evidencias\/bevans-preview-evidence-arm64\/bevans-apk-metadata\.json/);
+});
