@@ -12,7 +12,7 @@ export default function AtualizacaoWeb(){
    const c=new AbortController();controller=c;
    try{const r=await fetch('/api/build-info',{cache:'no-store',redirect:'error',credentials:'omit',signal:c.signal});
     if(!r.ok)return;const data=await r.json();
-    if(live&&!c.signal.aborted&&data.channel==='stable'&&webVersionChanged(installed,data.commitSha))setChanged(true);
+    if(live&&!c.signal.aborted&&data.environment==='production'&&webVersionChanged(installed,data.commit))setChanged(true);
    }catch{}finally{if(controller===c)controller=null;}
   };
   const timer=setInterval(check,300000);document.addEventListener('visibilitychange',check);void check();
