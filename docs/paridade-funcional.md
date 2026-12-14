@@ -437,3 +437,12 @@ BEV-AUD-001 / backend #103 permanece independente; isolamento de homologação n
 - `isolamento-api.spec.mjs`
 - `jornadas.spec.mjs`
 - `playwright.config.mjs`
+
+## Incremento do gateway de viagens (PR #153)
+
+- Compartilhados: roteiro, validação do snapshot, pedido e interpretação de Directions, economia de consultas, seleção de manobra e estimativa para a próxima parada.
+- Web lê snapshot transacional, confere revisão e prefixo de conclusões, consulta somente o gateway autenticado para VIAGEM, revalida antes e depois da consulta, descarta resultados obsoletos e usa a primeira perna oficial. A origem vem da telemetria reconhecida pelo servidor; não há reenvio de coordenadas privadas nem fallback direto para Mapbox no modo VIAGEM. Excursões mantêm contrato separado.
+- Recálculo recomendado pelo detector, sem disparo automático. Sem confirmação de parada, avanço autônomo da janela ou homologação física. A assinatura específica da UI Web permanece separada; API geral, autenticação, rastreamento, operações e design tokens ainda exigem paridade incremental.
+- CORS: o transporte usa cache:no-store sem enviar cabeçalho Cache-Control fora da allowlist, preservando o Retry-After exposto pelo backend.
+- Os carregadores VM legados passam a resolver imports TypeScript explícitos e os reexports reais. Nenhum teste removido ou convertido em mock da lógica compartilhada.
+- PR #152 é o primeiro incremento. PR #153 é empilhado sobre #152 para revisar apenas o gateway, sem mudança na branch consolidada ou produção.
