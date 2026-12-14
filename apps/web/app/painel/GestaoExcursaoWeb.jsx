@@ -1,28 +1,29 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useMemo,useState} from 'react';
+import {criarExcursoes,impedimentoInicioExcursao} from '../../../../packages/operations/excursoes/index.ts';
 import MapaWeb,{coordenadaValida,normalizarPontos} from './MapaWeb';
 import ColetaExcursaoWeb from './ColetaExcursaoWeb';
-const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const positive=x=>{if(!/^[1-9][0-9]*$/.test(String(x))||!Number.isSafeInteger(Number(x)))throw Error('Identificador inválido.');return Number(x);};
 const message=e=>e instanceof Error?e.message:'Ocorreu uma falha.';
 const empty={titulo:'',destinoNome:'',destinoLatitude:null,destinoLongitude:null,origemNome:'',origemLatitude:null,origemLongitude:null,partidaEm:'',retornoEm:'',capacidade:12};
 function inputISO(text){if(!text)return null;const d=new Date(text);if(!Number.isFinite(d.getTime()))throw Error('Data inválida.');return d.toISOString();}
 function fromISO(text){if(!text)return '';const d=new Date(text);if(!Number.isFinite(d.getTime()))return '';return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 export default function GestaoExcursaoWeb({api}){
+ const excursoes=useMemo(()=>criarExcursoes(api),[api]);
  const [pinTarget,setPinTarget]=useState('DESTINO');
  const [list,setList]=useState([]),[selected,setSelected]=useState(''),[editing,setEditing]=useState(false),[form,setForm]=useState(empty),[detail,setDetail]=useState(null),[pontos,setPontos]=useState([]),[inscritos,setInscritos]=useState([]),[convites,setConvites]=useState([]),[execucoes,setExecucoes]=useState([]),[sentido,setSentido]=useState('IDA'),[preview,setPreview]=useState([]),[validade,setValidade]=useState(''),[conviteToken,setConviteToken]=useState(''),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[busy,setBusy]=useState(false);
- const refresh=useCallback(async()=>{setError('');try{const p=await api('/excursoes?pagina=0&tamanho=50');if(!Array.isArray(p?.itens))throw Error('Lista inválida.');setList(p.itens);}catch(e){setError(message(e));}},[api]);
+ const refresh=useCallback(async()=>{setError('');try{const p=await excursoes.listarExcursoes(0,undefined,50);if(!Array.isArray(p?.itens))throw Error('Lista inválida.');setList(p.itens);}catch(e){setError(message(e));}},[excursoes]);
  useEffect(()=>{Promise.resolve().then(()=>refresh());},[refresh]);
  async function open(key){
   setSelected(String(key));setPreview([]);setConviteToken('');setError('');setEditing(false);
   try{
    const n=positive(key);
    const [d,p,i,c,x]=await Promise.all([
-    api('/excursoes/'+n),
-    api('/excursoes/'+n+'/inscricoes?pagina=0&tamanho=50'),
-    api('/excursoes/'+n+'/inscricoes/vagas'),
-    api('/excursoes/'+n+'/convites'),
-    api('/excursoes/'+n+'/execucoes')
+    excursoes.buscarExcursao(String(n)),
+    excursoes.participantesExcursao(n,0,undefined,50),
+    excursoes.vagasExcursao(n),
+    excursoes.convitesExcursao(n),
+    excursoes.listarExecucoes(n)
    ]);
    if(!d||d.id!==n||!Array.isArray(p?.itens)||!Array.isArray(c)||!Array.isArray(x))throw Error('Dados da excursão incompletos.');
    setDetail({...d,vagas:i});setInscritos(p.itens);setConvites(c);setExecucoes(x);setPontos(normalizarPontos(d.paradas));
@@ -41,11 +42,11 @@ export default function GestaoExcursaoWeb({api}){
   if(!coordenadaValida({latitude:form.destinoLatitude,longitude:form.destinoLongitude}))return setError('Confirme o destino no mapa.');
   if((form.origemNome||form.origemLatitude!=null||form.origemLongitude!=null)&&!coordenadaValida({latitude:form.origemLatitude,longitude:form.origemLongitude}))return setError('Confirme também a origem.');
   const body={titulo:form.titulo.trim(),destinoNome:form.destinoNome.trim(),destinoLatitude:form.destinoLatitude,destinoLongitude:form.destinoLongitude,
-   origemNome:form.origemNome.trim()||null,origemLatitude:form.origemNome.trim()?form.origemLatitude:null,origemLongitude:form.origemNome.trim()?form.origemLongitude:null,
+   origemNome:form.origemNome?.trim()||null,origemLatitude:form.origemNome?.trim()?form.origemLatitude:null,origemLongitude:form.origemNome?.trim()?form.origemLongitude:null,
    partidaEm:inputISO(form.partidaEm),retornoEm:inputISO(form.retornoEm),capacidade:Number(form.capacidade)};
   if(detail)body.versao=detail.versao;
   await perform(async()=>{
-   const r=await api(detail?'/excursoes/'+positive(detail.id):'/excursoes',json(detail?'PUT':'POST',body));
+   const r=await excursoes.salvarExcursao(detail?positive(detail.id):null,body);
    if(!r||!Number.isSafeInteger(r.id))throw Error('Servidor não confirmou a edição. Consulte antes de repetir.');
    setSelected(String(r.id));setDetail(r);setEditing(false);
   },newDoc?'Excursão cadastrada.':'Excursão atualizada.',false);
@@ -59,13 +60,13 @@ export default function GestaoExcursaoWeb({api}){
   {nome:'Destino',latitude:form.destinoLatitude,longitude:form.destinoLongitude}
  ]);
  async function plan(){
-  await perform(async()=>{const p=await api('/excursoes/'+positive(selected)+'/planejamento?sentido='+sentido+'&otimizar=false',{method:'POST'});if(!Array.isArray(p)||!p.every(coordenadaValida))throw Error('Planejamento incompleto.');setPreview(normalizarPontos(p));},'Prévia carregada.',false);
+  await perform(async()=>{const p=await excursoes.planejarExcursao(positive(selected),sentido,false);if(!Array.isArray(p)||!p.every(coordenadaValida))throw Error('Planejamento incompleto.');setPreview(normalizarPontos(p));},'Prévia carregada.',false);
  }
  async function createInvite(){
-  if(!validade)throw setError('Informe o prazo de expiração do convite.');
+  if(!validade)return setError('Informe o prazo de expiração do convite.');
   await perform(async()=>{
-   const r=await api('/excursoes/'+positive(selected)+'/convites',json('POST',{expiraEm:inputISO(validade)}));
-   if(!r?.token||!r?.convite?.id)throw Error('Convite não confirmado. Confira antes de gerar outro.');
+   const r=await excursoes.criarConviteExcursao(positive(selected),inputISO(validade),detail.partidaEm);
+   if(!r?.token||!r?.id)throw Error('Convite não confirmado. Confira antes de gerar outro.');
    setConviteToken(r.token);
   },'Convite emitido. Copie o link agora: o token não poderá ser recuperado.',false);
  }
@@ -92,27 +93,27 @@ export default function GestaoExcursaoWeb({api}){
     <p><strong>{detail.estado}</strong> · {detail.modoColeta} · versão {detail.versao}</p>
     <p className="be-muted">Vagas: {detail.vagas?.disponiveis??'não informadas'}. Cada alteração é validada pelo backend.</p>
     <div className="be-actions">
-     {detail.estado==='RASCUNHO'&&<button className="be-btn primary" disabled={busy} onClick={()=>{if(window.confirm('Publicar a excursão?'))perform(()=>api('/excursoes/'+positive(selected)+'/publicacao',json('PUT',{versao:detail.versao})),'Excursão publicada.');}}>Publicar</button>}
-     {['RASCUNHO','PUBLICADA'].includes(detail.estado)&&<button className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Cancelar a excursão? Inscrições e execuções podem ser afetadas.'))perform(()=>api('/excursoes/'+positive(selected)+'/cancelamento',json('PUT',{versao:detail.versao})),'Excursão cancelada.');}}>Cancelar excursão</button>}
+     {detail.estado==='RASCUNHO'&&<button className="be-btn primary" disabled={busy} onClick={()=>{if(window.confirm('Publicar a excursão?'))perform(()=>excursoes.acaoExcursao(positive(selected),'publicacao',detail.versao),'Excursão publicada.');}}>Publicar</button>}
+     {['RASCUNHO','PUBLICADA'].includes(detail.estado)&&<button className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Cancelar a excursão? Inscrições e execuções podem ser afetadas.'))perform(()=>excursoes.acaoExcursao(positive(selected),'cancelamento',detail.versao),'Excursão cancelada.');}}>Cancelar excursão</button>}
     </div>
     {['RASCUNHO','PUBLICADA'].includes(detail.estado)&&<ColetaExcursaoWeb key={detail.id+':'+detail.versao} api={api} excursao={detail} onSaved={()=>open(selected)}/>}
     <h3>Planejamento e execução</h3>
     <div className="be-fieldset"><label>Sentido<select value={sentido} onChange={e=>setSentido(e.target.value)}><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select></label><button type="button" className="be-btn" disabled={busy} onClick={plan}>Prévia do roteiro oficial</button>
-    {detail.estado==='PUBLICADA'&&<button className="be-btn primary" disabled={busy} onClick={()=>{if(window.confirm('Iniciar execução '+sentido+'?'))perform(()=>api('/excursoes/'+positive(selected)+'/execucoes?sentido='+sentido+'&otimizar=false',{method:'POST'}),'Execução iniciada.');}}>Iniciar execução</button>}</div>
+    {detail.estado==='PUBLICADA'&&<button className="be-btn primary" disabled={busy} onClick={()=>{const impedimento=impedimentoInicioExcursao(detail,sentido,execucoes);if(impedimento)return setError(impedimento.mensagem);if(window.confirm('Iniciar execução '+sentido+'?'))perform(()=>excursoes.iniciarExcursao(positive(selected),sentido),'Execução iniciada.');}}>Iniciar execução</button>}</div>
     {preview.length>0&&<MapaWeb pontos={preview} altura={340}/>}
     {execucoes.map(x=><div className="be-item" key={x.id}><strong>#{x.id} · {x.sentido} · {x.estado}</strong><div className="be-actions">
      <button className="be-btn" type="button" onClick={()=>setPreview(normalizarPontos(x.pontos))}>Ver pontos</button>
-     {x.estado==='EM_ANDAMENTO'&&<button className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Finalizar execução? Confirme todos os desembarques.'))perform(()=>api('/excursoes/'+positive(selected)+'/execucoes/'+positive(x.id)+'/finalizacao',{method:'PUT'}),'Execução finalizada.');}}>Finalizar</button>}
+     {x.estado==='EM_ANDAMENTO'&&<button className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Finalizar execução? Confirme todos os desembarques.'))perform(()=>excursoes.finalizarExcursao(positive(selected),positive(x.id)),'Execução finalizada.');}}>Finalizar</button>}
     </div></div>)}
     <h3>Inscrições</h3>
     <div className="be-list">{inscritos.map(p=><div className="be-item" key={p.id}><strong>{p.nome}</strong> · {p.estado}
-     {p.estado==='SOLICITADA'&&<button className="be-btn" disabled={busy} onClick={()=>{if(window.confirm('Confirmar a inscrição?'))perform(()=>api('/excursoes/'+positive(selected)+'/inscricoes/'+positive(p.id)+'/confirmacao',{method:'PUT'}),'Inscrição confirmada.');}}>Confirmar inscrição</button>}
+     {p.estado==='SOLICITADA'&&<button className="be-btn" disabled={busy} onClick={()=>{if(window.confirm('Confirmar a inscrição?'))perform(()=>excursoes.confirmarParticipante(positive(selected),positive(p.id)),'Inscrição confirmada.');}}>Confirmar inscrição</button>}
     </div>)}</div>
     <h3>Convites</h3><p className="be-muted">Somente o destinatário deve receber o link. O token é entregue apenas no momento da emissão.</p>
     <div className="be-fieldset"><label>Expira em<input type="datetime-local" value={validade} onChange={e=>setValidade(e.target.value)}/></label><button type="button" className="be-btn" disabled={busy} onClick={createInvite}>Emitir convite</button></div>
     {inviteLink&&<div className="be-item"><label>Link individual de convite<input className="be-control" readOnly value={inviteLink}/></label><button type="button" className="be-btn" onClick={()=>navigator.clipboard.writeText(inviteLink)}>Copiar link</button></div>}
     {convites.map(c=><div key={c.id} className="be-item">Convite #{c.id} · {c.revogadoEm?'Revogado':'Válido até '+new Date(c.expiraEm).toLocaleString('pt-BR')}
-     {!c.revogadoEm&&<button type="button" className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Revogar convite?'))perform(()=>api('/excursoes/'+positive(selected)+'/convites/'+positive(c.id),{method:'DELETE'}),'Convite revogado.');}}>Revogar</button>}
+     {!c.revogadoEm&&<button type="button" className="be-btn danger" disabled={busy} onClick={()=>{if(window.confirm('Revogar convite?'))perform(()=>excursoes.revogarConviteExcursao(positive(selected),positive(c.id)),'Convite revogado.');}}>Revogar</button>}
     </div>)}
    </>}
   </section>}
