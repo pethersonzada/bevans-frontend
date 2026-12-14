@@ -1,4 +1,5 @@
 'use client';
+import AlteracaoViagemWeb from './AlteracaoViagemWeb';
 import HistoricoWeb from './HistoricoWeb';
 import FavoritosWeb from './FavoritosWeb';
 import {useEffect,useRef,useState,useMemo} from 'react';
@@ -375,8 +376,9 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
      {['VOLTA','AMBOS'].includes(presenca)&&coletaVolta?.modo!=='PARADAS_DEFINIDAS'&&<label>Endereço da volta<select value={volta} onChange={e=>setVolta(e.target.value)}><option value="">Selecione</option>{enderecos.map(e=><option key={e.id} value={e.id}>{e.apelido||e.rua}</option>)}</select></label>}
     </div>
     {estado?.status==='INATIVA'&&<FavoritosWeb key={JSON.stringify([uid,profile.id,driver,turmaId])} owner={profile.id} turmaId={turmaId} addresses={enderecos} coletaIda={coletaIda} coletaVolta={coletaVolta} ida={ida} volta={volta} setIda={setIda} setVolta={setVolta} busy={busy||load}/>}
-    <button type="button" className="be-btn primary" disabled={busy||load||!estado||!presenca} onClick={confirmPresence}>Salvar presença</button>
+    <button type="button" className="be-btn primary" disabled={busy||load||estado?.status!=='INATIVA'||!presenca} onClick={confirmPresence}>Salvar presença</button>
    </Painel>}
+   {tipo==='VIAGEM'&&active&&<AlteracaoViagemWeb key={JSON.stringify([uid,profile.id,driver,turmaId,active])} api={api} viagemId={Number(active)} driver={driver} addresses={enderecos} disabled={busy||load} onChanged={refresh}/>}
    {tipo==='VIAGEM'&&<HistoricoWeb key={JSON.stringify([uid,profile.id,driver,turmaId])} api={api} turmaId={Number(turmaId)} driver={driver}/>}
    {driver&&tipo==='VIAGEM'&&estado&&!load&&<Painel titulo="Passageiros e confirmação"><p>{passageiros.length} passageiro(s) vinculados</p><div className="be-list">{passageiros.map(p=><div className="be-item" key={p.id}><strong>{p.nome}</strong> · {p.status||'Sem resposta'}</div>)}</div></Painel>}
   </div>:<p className="be-muted">Selecione uma turma ou excursão para consultar a operação.</p>}
