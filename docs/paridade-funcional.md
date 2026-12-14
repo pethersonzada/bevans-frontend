@@ -559,3 +559,17 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 ## BEV-IMP-008.1: integração experimental
 - #161 integrado via 1ca7e6a27e4d5e80fdbc360c977add6b01760a2b após CI 49341363954 8/8 no HEAD 97681e9de5323bbe79f6d40eae93196644edea7a; regressão Web de troca de turma com resposta histórica atrasada aprovada.
 - #160 reconciliado por merge commit com a integração experimental, preservando ambas as coberturas EAS. Exigir CI integral no novo HEAD, incluindo reserva operacional no backend #140 exato. Distribuição real permanece desabilitada.
+
+
+## Fase 8 — incrementos de paridade (BEV-IMP-008.1)
+- #161 integrado via 1ca7e6a27e4d5e80fdbc360c977add6b01760a2b; histórico e favoritos locais compartilhados. #149/#150 ainda abertos.
+- #162: notificações, contratos e preferências compartilhados, CI 8/8; draft. Push nativo preservado, destino autorizado e reconexão ainda pendentes.
+- #163: excursões, serviços e validações compartilhados; draft. Primeiro CI 7/8; correção de loader e novo CI necessários. Não equivale a todas as jornadas de passageiros e execução.
+- Alteração ativa: pacote comum de pedidos e aprovação, Android preserva interface, Web oferece consulta e ações por execução e impede confirmação direta durante viagem ativa. Candidato independente, exigir CI e revisão funcional.
+- Pendências: catálogo completo, vagas, embarque/desembarque, ausência operacional, cancelamento/substituição de viagens, assistentes, histórico operacional completo e design system. GPS background/push não são equivalentes ao browser.
+- Fase 9: consultar docs/fase9-integracao-definitiva.md. Sem alterações em main, release, deployment ou credenciais.
+
+
+## Fechamento cumulativo da Fase 8
+- #162, #163 e #164 integrados por merge após checks do candidato reconciliado. HEAD funcional: `ff40fb3e38aa220c6da9f2ac2d901514e2d3263d`.
+- #160 reconciliado sobre esse HEAD; aprovação depende dos novos checks, não de resultados anteriores.

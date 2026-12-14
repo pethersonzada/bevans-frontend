@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import {criarExcursoes} from '../../../../packages/operations/excursoes/index.ts';
 import MapaWeb,{coordenadaValida,normalizarPontos} from './MapaWeb';
 
 const initial=()=>({id:null,nome:'',latitude:null,longitude:null,horario:'',instrucoes:''});
@@ -26,9 +27,7 @@ export default function ColetaExcursaoWeb({api,excursao,onSaved}){
   if(!window.confirm('Salvar a coleta da excursão? Com reservas ativas, o backend pode bloquear a alteração.'))return;
   setBusy(true);setErro('');setNotice('');
   try{
-   const r=await api('/excursoes/'+excursao.id+'/coleta',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    modo,versao:excursao.versao,paradas:quantidade===0?[]:bodyParadas(pontos)
-   })});
+   const r=await criarExcursoes(api).salvarColetaExcursao(excursao.id,modo,excursao.versao,quantidade===0?[]:bodyParadas(pontos));
    if(!r||r.id!==excursao.id||r.modoColeta!==modo||!Number.isSafeInteger(r.versao)||r.versao<=excursao.versao)throw Error('Servidor não confirmou a atualização. Consulte a excursão antes de repetir.');
    setNotice('Coleta atualizada.');await onSaved();
   }catch(e){setErro(e?.message||'Falha ao salvar.');}

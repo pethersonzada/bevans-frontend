@@ -1,7 +1,7 @@
 // Executa as bibliotecas reais, preservando relógio e transporte injetados pela bancada.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const root=path.resolve(__dirname,'../../../../packages');
-const prefix=/^(?:\.\.\/)+packages\/(?:types|api|auth|tracking|operations)\//;
+const prefix=/^(?:\.\.\/)+packages\/(?:types|api|auth|tracking|operations|notifications)\//;
 const scripts=new Map();
 function loadShared(name,globals={}){
  const relative=name.replace(/^(?:\.\.\/)+packages\//,'');
