@@ -15,7 +15,6 @@ jobs:
     timeout-minutes: 20
     env:
       BACKEND_SHA: '7e01d109061daaa0011084fbda7d88d9325eaf14'
-      BEVANS_PASSAGEIRO_FIXTURE: ${{ runner.temp }}/passageiro-sintetico.json
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -40,6 +39,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$FRONTEND_SHA"
           test "$(git -C backend-validation rev-parse HEAD)" = "$BACKEND_SHA"
+          echo "BEVANS_PASSAGEIRO_FIXTURE=$RUNNER_TEMP/passageiro-sintetico.json" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/bevans-maven-settings.xml" <<'EOF'
           <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><mirrors><mirror><id>central-google-mirror</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
           EOF
