@@ -4,7 +4,7 @@ import MapaWeb,{coordenadaValida,normalizarPontos} from './MapaWeb';
 import {gpsRecente,caminhoPosicao} from '../lib/mapa-web.mjs';
 import {criarOrientacaoWeb} from '../lib/orientacao-web.mjs';
 import {calcularPercursoCompleto} from '../lib/percurso-segmentado.mjs';
-import {lerSnapshotWeb,assinaturaSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb} from '../lib/gateway-web.mjs';
+import {lerSnapshotWeb,assinaturaSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb,percursoCompativelWeb} from '../lib/gateway-web.mjs';
 import {assinaturaRoteiroWeb,conferirContextoRoteiro} from '../lib/roteiro-operacional-web.mjs';
 import {fixRoteavel} from '../../../../packages/navigation/index.ts';
 
@@ -138,7 +138,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
    if(config?.escopo===escopoGps){
     if(configAnterior!==config){orientador?.perderSinal();orientador=criarOrientacaoWeb({geometria:config.trace,inicio:config.janela?.inicio??0,limite:config.janela?.limite,manobras:config.janela?.manobras,duracaoAtual:config.janela?.duracao});configAnterior=config;}
     const valor=orientador.processar(position);
-    gpsOperacional.current=valor?.fix?{escopo:escopoGps,contexto:config.contexto,fix:valor.fix,recalculo:valor.recalculoSugerido,evento:valor.eventoDesde}:null;
+    gpsOperacional.current=valor?.fix?{escopo:escopoGps,contexto:config.contexto,fix:valor.fix,recalculo:valor.recalculoSugerido,evento:valor.eventoDesde,registrarEnvio:()=>orientador?.registrarEnvio()}:null;
     if(!valor?.fix)consultaGps.current?.abort();
     if(valor?.fix?.instante===position.timestamp)fixDoEnvio=valor.fix;
     setOrientacao(valor?{contexto:config.contexto,trace:config.trace,valor}:null);
@@ -222,7 +222,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
       agora-ultimoRecalculo>=20000&&(gps.evento===null||gps.evento!==ultimoEvento);
     if(percurso&&!recalcular)return;
     consultaGps.current=consulta;
-    const resultado=await calcularGatewayWeb({snapshot:atual,contexto,uid,requisitar:apiDirections,signal:consulta.signal,retentativa:retentativa.current,vigente:()=>vigente()&&!!fixVigente()});
+    const resultado=await calcularGatewayWeb({snapshot:atual,contexto,uid,requisitar:apiDirections,signal:consulta.signal,retentativa:retentativa.current,vigente:()=>vigente()&&!!fixVigente(),aoEnviar:()=>{if(recalcular){gps.registrarEnvio();ultimoRecalculo=Date.now();}}});
     if(!vigente()||!fixVigente())return;
     const final=lerSnapshotWeb(await api(caminho,{signal:consulta.signal}),contexto.viagemId,contexto.sentido);
     if(!vigente()||!fixVigente())return;
@@ -232,6 +232,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     const estadoFinal=await api('/rota/status-atual?turmaId='+contexto.turmaId,{signal:consulta.signal});
     if(!vigente()||!fixVigente())return;
     if(!statusVigente(estadoFinal)){encerrar();return;}
+    if(!percursoCompativelWeb(resultado,gps.fix,fixVigente()?.fix)){limparPercurso();return;}
     publicarPercurso(resultado,selo,atual);
     // A identidade do snapshot usado pela janela precisa ser a mesma do estado.
     publicarSnapshot(atual,selo);
