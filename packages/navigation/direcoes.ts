@@ -143,14 +143,30 @@ export function identidadeRetentativa(pedido: PedidoGateway, anterior?: PedidoGa
 
 export async function buscarDirecoes(pedido: PedidoGateway, requisitar: Requisitar, signal: AbortSignal,
     registrar?: RegistrarTentativa, antesEnviar?: () => boolean, atualizarContador?: (n:number)=>void): Promise<Direcoes> {
+    const {viagemId,...body}=pedido;
+    return buscarDirecoesNoCaminho(`/viagens/${viagemId}/directions`,body,requisitar,signal,registrar,antesEnviar,atualizarContador);
+}
+
+export type PedidoGatewayExcursao = Omit<PedidoGateway,'viagemId'|'origem'> & {excursaoId:number;execucaoId:number};
+export function pedidoGatewayExcursao(excursaoId:number,execucaoId:number,revisao:number,indices:number[],tentativa:PedidoGateway['tentativa']):PedidoGatewayExcursao {
+    if(!Number.isSafeInteger(excursaoId)||excursaoId<=0||!Number.isSafeInteger(execucaoId)||execucaoId<=0||
+        !Number.isSafeInteger(revisao)||revisao<0||!indices.length||indices.length>24||
+        indices.some((n,i)=>!Number.isSafeInteger(n)||n<1||(i>0&&n!==indices[i-1]+1)))throw new ErroDirecoes('TrechoLocal',15000);
+    return {excursaoId,execucaoId,revisao,inicio:indices[0],fim:indices[indices.length-1],tentativa,requestId:novoRequestId()};
+}
+export function buscarDirecoesExcursao(pedido:PedidoGatewayExcursao,requisitar:Requisitar,signal:AbortSignal):Promise<Direcoes>{
+    const {excursaoId,execucaoId,...body}=pedido;
+    return buscarDirecoesNoCaminho(`/excursoes/${excursaoId}/execucoes/${execucaoId}/directions`,body,requisitar,signal);
+}
+async function buscarDirecoesNoCaminho(caminho:string,pedido:Omit<PedidoGateway,'viagemId'>,requisitar:Requisitar,signal:AbortSignal,
+    registrar?:RegistrarTentativa,antesEnviar?:()=>boolean,atualizarContador?:(n:number)=>void):Promise<Direcoes>{
     if(signal.aborted)throw new Error('Consulta cancelada.');
     if(antesEnviar&&!antesEnviar())throw new ErroDirecoes('EmCurso');
-    const {viagemId,...body}=pedido;
     const inicio=Date.now(), etapa=pedido.tentativa==='RAIO'?'raio':'padrao';
     let resposta:Response;
     try{
-        resposta=await requisitar(`/viagens/${viagemId}/directions`,{method:'POST',signal,timeoutMs:15000,affectsData:false,
-            headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
+        resposta=await requisitar(caminho,{method:'POST',signal,timeoutMs:15000,affectsData:false,
+            headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(pedido)});
     }catch{
         registrar?.({etapa,codigo:signal.aborted?'Cancelada':'Rede',ms:Date.now()-inicio});
         if(signal.aborted)throw new Error('Consulta cancelada.');
