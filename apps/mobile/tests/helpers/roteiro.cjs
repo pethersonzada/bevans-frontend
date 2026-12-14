@@ -1,3 +1,4 @@
+const {isSharedImport,loadShared}=require('./shared.cjs');
 const fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript');
 const scripts = new Map();
 function load(file, mocks = {}, globals = {}) {
@@ -11,7 +12,7 @@ function load(file, mocks = {}, globals = {}) {
         scripts.set(file, compilado);
     }
     const exports = {};
-    compilado.script.runInNewContext({ exports, require: name => {if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
+    compilado.script.runInNewContext({ exports, require: name => {if(isSharedImport(name))return loadShared(name,globals);if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
         // Execute as reexportações reais; apenas estes imports puros são autorizados.
         if (file === 'src/services/geometriaNavegacao.ts' && name === '../../../../packages/maps/index')
             return load('../../packages/maps/index.ts', {}, globals);
