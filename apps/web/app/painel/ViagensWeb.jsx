@@ -1,5 +1,7 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useMemo} from 'react';
+import {criarViagens} from '../../../../packages/operations/viagens/index.ts';
+import {criarPresenca} from '../../../../packages/operations/presenca/index.ts';
 import MapaWeb,{normalizarPontos} from './MapaWeb';
 import {gpsRecente,caminhoPosicao} from '../lib/mapa-web.mjs';
 import {criarOrientacaoWeb} from '../lib/orientacao-web.mjs';
@@ -18,6 +20,9 @@ function Aviso({error}){return error?<p role="alert" className="be-error">{error
 function formatPonto(value){return value.latitude.toFixed(5)+', '+value.longitude.toFixed(5);}
 const montarJanela=(percurso,selo,snapshot)=>({inicio:percurso.inicioAtual,limite:percurso.limiteAtual,manobras:percurso.manobras,duracao:percurso.duracaoAtual,selo,snapshot,percurso});
 export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
+ const viagens=useMemo(()=>criarViagens(api),[api]);
+ const presencas=useMemo(()=>criarPresenca(api),[api]);
+ const escritaPendente=useRef(false);
  const [turmas,setTurmas]=useState([]),[turmaId,setTurmaId]=useState('');
  const [tipo,setTipo]=useState('VIAGEM'),[excursaoId,setExcursaoId]=useState(''),[excursoes,setExcursoes]=useState([]),[execucaoId,setExecucaoId]=useState('');
  const [estado,setEstado]=useState(null),[pontos,setPontos]=useState([]),[posicao,setPosicao]=useState(null),[trace,setTrace]=useState(null),[instrucoes,setInstrucoes]=useState([]),[manobra,setManobra]=useState(0);
@@ -251,9 +256,9 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
   return()=>{live=false;clearInterval(timer);controller?.abort();document.removeEventListener('visibilitychange',ocultar);};
  },[sharing,driver,active,tipo,load,busy,uid,api,apiDirections,escopoGps,profile.id,turmaId,estado?.sentido]);
  async function write(work,success){
-  if(busy)return;setBusy(true);setErro('');setFeedback('');
+  if(escritaPendente.current)return;escritaPendente.current=true;setBusy(true);setErro('');setFeedback('');
   try{await work();setFeedback(success);await refresh();}
-  catch(e){setErro(err(e));}finally{setBusy(false);}
+  catch(e){setErro(err(e));}finally{escritaPendente.current=false;setBusy(false);}
  }
  async function start(){
   if(!chosenTurma)return;
@@ -268,9 +273,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
   if(!window.confirm('Encerrar a viagem ativa? Confira antes os embarques e desembarques pendentes.'))return;
   setSharing(false);
   await write(async()=>{
-   await api('/rota/encerrar?turmaId='+id(turmaId),{method:'POST'});
-   const check=await api('/rota/status-atual?turmaId='+id(turmaId));
-   if(check?.status!=='INATIVA')throw Error('O encerramento não foi confirmado.');
+   await viagens.encerrarViagemConferida(id(turmaId),id(active),true);
   },'Viagem encerrada.');
  }
  async function confirmPresence(){
@@ -284,10 +287,9 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     if(coletaVolta?.modo!=='PARADAS_DEFINIDAS'&&!volta)return setErro('Selecione o endereço da volta.');
    }
   }
-  const params=new URLSearchParams({usuarioId:String(id(profile.id)),turmaId:String(id(turmaId)),status:presenca});
-  if(['IDA','AMBOS'].includes(presenca)&&coletaIda?.modo!=='PARADAS_DEFINIDAS'&&ida)params.set('enderecoIda',String(id(ida)));
-  if(['VOLTA','AMBOS'].includes(presenca)&&coletaVolta?.modo!=='PARADAS_DEFINIDAS'&&volta)params.set('enderecoVolta',String(id(volta)));
-  await write(()=>api('/rota/confirmar?'+params,{method:'POST'}),'Confirmação atualizada.');
+  const enderecoIda=['IDA','AMBOS'].includes(presenca)&&coletaIda?.modo!=='PARADAS_DEFINIDAS'&&ida?id(ida):undefined;
+  const enderecoVolta=['VOLTA','AMBOS'].includes(presenca)&&coletaVolta?.modo!=='PARADAS_DEFINIDAS'&&volta?id(volta):undefined;
+  await write(()=>presencas.salvarPresencaPassageiro(String(id(profile.id)),id(turmaId),presenca,enderecoIda,enderecoVolta),'Confirmação atualizada.');
  }
  async function directions(){
   if(consultaAbort.current)return;
