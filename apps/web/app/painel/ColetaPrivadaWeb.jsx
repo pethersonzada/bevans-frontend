@@ -1,11 +1,11 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useState,useRef} from 'react';
+import {criarServicosColeta} from '../../../../packages/operations/coleta/index.ts';
 import MapaWeb,{coordenadaValida,normalizarPontos} from './MapaWeb';
 import {normalizarColeta,validarEscolha} from '../lib/coleta-web.mjs';
 
 const basePoint=()=>({id:null,nome:'',latitude:null,longitude:null,horario:'',pontoConfirmado:true});
 const id=value=>{if(!/^[1-9]\d*$/.test(String(value))||!Number.isSafeInteger(Number(value)))throw Error('Identificador inválido.');return Number(value);};
-const opts=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const note=e=>e instanceof Error?e.message:'Não foi possível concluir a operação.';
 const order=ps=>ps.map((p,index)=>({...p,ordem:index}));
 export const coletarParadas=paradas=>paradas.map(p=>({
@@ -17,6 +17,7 @@ export default function ColetaPrivadaWeb({api,profile,driver}){
  const [modo,setModo]=useState('PORTA_A_PORTA'),[paradas,setParadas]=useState([]),[novo,setNovo]=useState(basePoint),[editing,setEditing]=useState(null);
  const [enderecos,setEnderecos]=useState([]),[enderecoId,setEnderecoId]=useState(''),[paradaId,setParadaId]=useState('');
  const [preview,setPreview]=useState([]),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[optimize,setOptimize]=useState(false);
+ const lock=useRef(false),seq=useRef(0);
  const refreshTurmas=useCallback(async()=>{
   try{const [groups,addresses]=await Promise.all([
    api(driver?'/turmas/motorista/'+id(profile.id):'/turmas/usuario/'+id(profile.id)+'/todas'),
@@ -28,21 +29,21 @@ export default function ColetaPrivadaWeb({api,profile,driver}){
  },[api,profile.id,driver]);
  useEffect(()=>{Promise.resolve().then(()=>refreshTurmas());},[refreshTurmas]);
  const load=useCallback(async(turma=turmaId,direction=sentido,add=enderecoId)=>{
+  const atual=++seq.current;
   if(!turma){setConfig(null);return;}
   setError('');setLoading(true);setPreview([]);
   try{
-   const q=!driver&&add?'?enderecoId='+id(add):'';
-   const result=await api('/turmas/'+id(turma)+'/coleta/'+direction+q);
-   if(!result||result.turmaId!==id(turma)||result.sentido!==direction||!['PORTA_A_PORTA','PARADAS_DEFINIDAS'].includes(result.modo)||!Number.isSafeInteger(result.versao)||!Array.isArray(result.paradas))throw Error('Configuração de coleta inválida.');
+   const result=await criarServicosColeta(api).consultarColetaPrivada(turma,direction,driver?'':add);
+   if(atual!==seq.current)return;
    setConfig(result);setModo(result.modo);setParadas(order(result.paradas));setParadaId(String(result.escolhidaId||''));
-  }catch(e){setConfig(null);setError(note(e));}
-  finally{setLoading(false);}
+  }catch(e){if(atual===seq.current){setConfig(null);setError(note(e));}}
+  finally{if(atual===seq.current)setLoading(false);}
  },[api,driver,turmaId,sentido,enderecoId]);
  useEffect(()=>{if(turmaId)Promise.resolve().then(()=>load());},[turmaId,sentido,load]);
  async function mutate(task,success){
-  if(busy)return;setBusy(true);setError('');setMessage('');
+  if(lock.current)return;lock.current=true;setBusy(true);setError('');setMessage('');
   try{await task();setMessage(success);await load();}
-  catch(e){setError(note(e));}finally{setBusy(false);}
+  catch(e){setError(note(e));}finally{lock.current=false;setBusy(false);}
  }
  function editPoint(p,index){setEditing(index);setNovo({...basePoint(),...p,horario:p.horario||''});}
  function placePoint(){
@@ -58,23 +59,23 @@ export default function ColetaPrivadaWeb({api,profile,driver}){
   try{payload=normalizarColeta(modo,config.versao,paradas);}catch(e){return setError(note(e));}
   if(!window.confirm('Salvar nova configuração da coleta? Presenças e escolhas ativas podem bloquear alterações.'))return;
   await mutate(async()=>{
-   const result=await api('/turmas/'+id(turmaId)+'/coleta/'+sentido,opts('PUT',payload));
+   const result=await criarServicosColeta(api).salvarColetaPrivada(turmaId,sentido,payload.versao,payload.modo,paradas);
    if(!result||result.versao<=config.versao||result.modo!==modo)throw Error('O backend não confirmou a nova versão. Atualize antes de repetir.');
   },'Coleta configurada.');
  }
  async function choose(){
   if(!config||!paradaId)return;
   let payload;try{payload=validarEscolha(config,id(paradaId));}catch(e){return setError(note(e));}
-  await mutate(()=>api('/turmas/'+id(turmaId)+'/coleta/'+sentido+'/minha-parada',opts('PUT',payload)),'Parada escolhida.');
+  await mutate(()=>criarServicosColeta(api).escolherParadaPrivada(turmaId,sentido,payload.versao,payload.paradaId),'Parada escolhida.');
  }
  async function clear(){if(!window.confirm('Remover sua escolha de parada?'))return;
-  await mutate(()=>api('/turmas/'+id(turmaId)+'/coleta/'+sentido+'/minha-parada',{method:'DELETE'}),'Escolha removida.');
+  await mutate(()=>criarServicosColeta(api).removerEscolhaPrivada(turmaId,sentido,config.versao),'Escolha removida.');
  }
  async function plan(){
-  if(!driver||busy)return;
-  setBusy(true);setError('');setMessage('');
+  if(!driver||lock.current)return;
+  lock.current=true;setBusy(true);setError('');setMessage('');
   try{
-   const p=await api('/turmas/'+id(turmaId)+'/coleta/'+sentido+'/planejamento?otimizar='+optimize,{method:'POST'});
+   const p=await criarServicosColeta(api).planejarColetaPrivada(turmaId,sentido,optimize);
    if(!Array.isArray(p)||p.some(x=>!coordenadaValida(x)))throw Error('O planejamento não retornou pontos válidos.');
    setPreview(normalizarPontos(p));setMessage('Planejamento consultado. A prévia não altera a ordem gravada.');
   }catch(e){setPreview([]);setError(note(e));}finally{setBusy(false);}
@@ -85,9 +86,9 @@ export default function ColetaPrivadaWeb({api,profile,driver}){
   <p className="be-muted">Coleta definida separadamente para ida e volta. Apenas o motorista autorizado configura paradas; passageiros aprovados escolhem a própria parada.</p>
   {error&&<p className="be-error" role="alert">{error}</p>}{message&&<p className="be-alert" role="status">{message}</p>}
   <div className="be-fieldset">
-   <label>Turma<select value={turmaId} onChange={e=>{setTurmaId(e.target.value);setConfig(null);setPreview([]);}}><option value="">Selecione</option>{turmas.map(t=><option key={t.id} value={t.id}>{t.nome}</option>)}</select></label>
-   <label>Sentido<select value={sentido} onChange={e=>{setSentido(e.target.value);setConfig(null);}}><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select></label>
-   {!driver&&<label>Meu endereço (para sugestão)<select value={enderecoId} onChange={e=>{setEnderecoId(e.target.value);if(turmaId)load(turmaId,sentido,e.target.value);}}><option value="">Sem sugestão</option>{enderecos.map(a=><option value={a.id} key={a.id}>{a.apelido||a.rua}</option>)}</select></label>}
+   <label>Turma<select value={turmaId} disabled={busy} onChange={e=>{seq.current++;setTurmaId(e.target.value);setConfig(null);setPreview([]);}}><option value="">Selecione</option>{turmas.map(t=><option key={t.id} value={t.id}>{t.nome}</option>)}</select></label>
+   <label>Sentido<select value={sentido} disabled={busy} onChange={e=>{seq.current++;setSentido(e.target.value);setConfig(null);}}><option value="IDA">Ida</option><option value="VOLTA">Volta</option></select></label>
+   {!driver&&<label>Meu endereço (para sugestão)<select value={enderecoId} disabled={busy} onChange={e=>{seq.current++;setEnderecoId(e.target.value);setConfig(null);}}><option value="">Sem sugestão</option>{enderecos.map(a=><option value={a.id} key={a.id}>{a.apelido||a.rua}</option>)}</select></label>}
   </div>
   {loading&&<p className="be-muted">Buscando configuração…</p>}
   {config&&<div className="be-live-stack">
