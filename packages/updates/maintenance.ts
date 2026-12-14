@@ -73,12 +73,12 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
    try{
     const proof=await grant(s,record,'CONFIRMACAO','POST','/'+id+'/confirmar');
     if(!s.current()||!await d.localIdle(s)||!guard.acknowledge(true))return null;
-    lastVerified=d.now();return proof;
+    holdDeadline=Math.min(holdDeadline,d.now()+proof.validForMs);return proof;
    }catch{return null;}
   }),
   reconcile:(status)=>serial(async()=>{
    const s=d.session();let record:MaintenanceRecord|null=null;
-   try{record=await d.read();}catch{if(status.sessionId>=0){try{await d.cancelNative();}catch{}}unlock();return;}
+   try{record=await d.read();}catch{let ended=status.sessionId<0;if(!ended){try{ended=await d.cancelNative();}catch{}}if(ended){await d.write(null);unlock();}return;}
    if(heldUid&&heldUid!==s?.uid)unlock();
    if(status.sessionId<0){
     if(record&&s?.uid===record.uid&&s.current())await release(s,record);
@@ -89,7 +89,7 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
    // Cancel if ownership, local state, server proof or previous in-process lock cannot be verified.
    let valid=false;
    if(s&&record&&s.uid===record.uid&&status.leaseId===record.id&&s.current()&&heldUid===s.uid&&guard&&await d.localIdle(s)){
-    try{await grant(s,record,null,'GET','/'+record.id);lastVerified=d.now();valid=true;}catch{}
+    try{const proof=await grant(s,record,null,'GET','/'+record.id);holdDeadline=Math.min(holdDeadline,d.now()+proof.validForMs);valid=true;}catch{}
    }
    if(valid)return;
    let ended=false;try{ended=await d.cancelNative();}catch{}
