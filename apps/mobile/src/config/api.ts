@@ -1,5 +1,8 @@
 import { API_URL } from './config';
 import { auth } from './firebase';
+import {fetch as expoFetch} from 'expo/fetch';
+// SDK 57: o adapter Expo aplica redirect:error no OkHttp, ao contrário de depender de um polyfill global.
+const transporteNativo=expoFetch as unknown as typeof fetch;
 import {criarRenovacaoToken,definitiveCode,classifyUnauthorized,limparTokens,type TokenState} from '../../../../packages/auth/index.ts';
 import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP} from '../../../../packages/api/index.ts';
 
@@ -167,14 +170,17 @@ export function beginApiLogout(owner: typeof auth.currentUser): (installation: s
         used = true;
         const controller = new AbortController();
         session.cleanup = controller;
-        const timer = setTimeout(() => controller.abort(), 5000);
+        const base=API_URL;
         try {
-            const response = await fetch(`${API_URL}/notificacoes/dispositivos/${installation}`, {
-                method: 'DELETE', headers: authorizationHeaders(undefined, token), signal: controller.signal,
-            });
-            if (auth.currentUser !== owner || synchronizeSession() !== session) throw sessionChanged();
-            if (!response.ok) throw new ApiError('Não foi possível revogar o dispositivo.', 'http', response.status);
-        } finally { clearTimeout(timer); if(session.cleanup===controller)session.cleanup=undefined; }
+            await executarComCancelamento(async(signal,conferir)=>{
+                const response=await requisitarHTTP(transporteNativo,base,`/notificacoes/dispositivos/${installation}`,{
+                    method:'DELETE',headers:authorizationHeaders(undefined,token),signal,
+                },token);
+                conferir();
+                if(auth.currentUser!==owner||synchronizeSession()!==session)throw sessionChanged();
+                if(!response.ok)throw new ApiError('Não foi possível revogar o dispositivo.','http',response.status);
+            },{timeoutMs:5000,signals:[controller.signal],erro:cause=>cause==='aborted'?sessionChanged():new ApiError('A revogação demorou. Confira o dispositivo.','timeout')});
+        } finally { if(session.cleanup===controller)session.cleanup=undefined; }
     };
 }
 
@@ -222,7 +228,7 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
             const method = (requestOptions.method || 'GET').toUpperCase();
             const safe = metodoSeguro(method);
             const retryAllowed = safe || (method === 'POST' && path === '/geocoding/search' && affectsData === false && typeof requestOptions.body === 'string');
-            const response = await authenticatedResponse(session, token => requisitarHTTP(fetch,base,path,{
+            const response = await authenticatedResponse(session, token => requisitarHTTP(transporteNativo,base,path,{
                 ...requestOptions,headers:authorizationHeaders(requestOptions.headers,token),signal:transportSignal,
             },token), check, retryAllowed);
             const body = await response.text();
