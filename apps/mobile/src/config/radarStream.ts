@@ -1,6 +1,8 @@
 import { fetch as streamingFetch } from 'expo/fetch';
 import { apiFetch, readApiJson, readApiError, getApiSession, assertApiSession, isApiSessionActive, authenticatedResponse } from './api';
 import { API_URL } from './config';
+import {requisitarHTTP} from '../../../../packages/api/index.ts';
+import {idSeguro} from '../../../../packages/types/validation.ts';
 import { consumirRadar, criarParserRadar, type SnapshotRadar } from '../services/radarEventos';
 
 export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:SnapshotRadar)=>void) {
@@ -31,9 +33,10 @@ export function acompanharRadar(viagemId:number, signal:AbortSignal, receive:(s:
                 controller.signal.addEventListener('abort',cancelHandshake,{once:true});
                 if(controller.signal.aborted)cancelHandshake();
             });
-            const pending=authenticatedResponse(session,token=>streamingFetch(API_URL+'/viagens/'+viagemId+'/localizacao/eventos',{
-                headers:{...headers,Authorization:'Bearer '+token},signal:controller.signal,
-            }),check,true);
+            const base=API_URL;
+            const pending=authenticatedResponse(session,token=>requisitarHTTP(streamingFetch as unknown as typeof fetch,base,`/viagens/${idSeguro(viagemId)}/localizacao/eventos`,{
+                headers,signal:controller.signal,
+            },token),check,true);
             const response=await Promise.race([pending,cancelled]).finally(()=>controller.signal.removeEventListener('abort',cancelHandshake));
             check();
             if(!response.ok) throw await readApiError(response as unknown as Response);
