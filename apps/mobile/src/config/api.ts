@@ -1,5 +1,6 @@
 import { API_URL } from './config';
 import { auth } from './firebase';
+import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP} from '../../../../packages/api/index.ts';
 
 export type ApiErrorKind = 'http' | 'network' | 'firebase' | 'timeout' | 'aborted' | 'session' | 'invalid-response';
 
@@ -223,10 +224,9 @@ export async function authenticatedResponse<R extends { status: number; text(): 
 }
 
 function authorizationHeaders(initial: HeadersInit | undefined, token: string) {
-    const headers = new Headers(initial);
+    const headers = cabecalhosAutorizados(initial,token);
     if (/\.loca\.lt(?:\/|$)/i.test(API_URL || '') && (!process.env.EXPO_PUBLIC_APP_ENV || process.env.EXPO_PUBLIC_APP_ENV === 'development')) headers.set('Bypass-Tunnel-Reminder', 'true');
     else headers.delete('Bypass-Tunnel-Reminder');
-    headers.set('Authorization', `Bearer ${token}`);
     return headers;
 }
 
@@ -265,17 +265,7 @@ export async function readApiError(response: Response): Promise<ApiError> {
     const text = await response.text();
     if (session) assertApiSession(session);
     const messages:Record<number,string>={403:'Você não tem permissão para esta operação.',404:'O recurso não está disponível para sua conta.',409:'Os dados mudaram ou há vínculos que impedem esta alteração. Atualize e tente novamente.',503:'O serviço está temporariamente indisponível. Tente novamente em instantes.'};
-    let message = messages[response.status] || `Não foi possível concluir a operação (HTTP ${response.status}).`;
-    let code: string | undefined;
-    try {
-        const body = JSON.parse(text);
-        const detail = body?.erro || body?.message || body?.detail;
-        const codigo = body?.codigo || body?.code;
-        if (typeof codigo === 'string' && codigo.trim()) code = codigo.trim();
-        if (typeof detail === 'string' && detail.trim()) message = detail;
-    } catch {
-        if (text.trim() && !text.trim().startsWith('<')) message = text;
-    }
+    const {message,code}=interpretarErroHTTP(response.status,text,messages[response.status]);
     return new ApiError(message, 'http', response.status, code);
 }
 
@@ -296,56 +286,32 @@ type ApiOptions = RequestInit & { timeoutMs?: number; affectsData?: boolean };
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
     const { timeoutMs = 20000, affectsData, signal, ...requestOptions } = options;
     const session = getApiSession();
-    const controller = new AbortController();
-    let timedOut = false;
-    const cancellation = () => session?.signal.aborted
+    const cancellation = (cause:'timeout'|'aborted') => session?.signal.aborted
         ? (session as SessionState).reason ?? sessionChanged()
-        : new ApiError(timedOut ? 'O servidor demorou para responder. Tente novamente.' : 'Operação cancelada.', timedOut ? 'timeout' : 'aborted');
-    const aborted = new Promise<never>((_, reject) => {
-        controller.signal.addEventListener('abort', () => reject(cancellation()), { once: true });
-    });
-    const abort = () => controller.abort();
-    signal?.addEventListener('abort', abort, { once: true });
-    session?.signal.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted || session?.signal.aborted) controller.abort();
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+        : new ApiError(cause==='timeout'?'O servidor demorou para responder. Tente novamente.':'Operação cancelada.',cause);
     try {
-        const execute = async () => {
+        return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
             if (!API_URL) throw new ApiError('O endereço do servidor não está configurado.', 'invalid-response');
-            const check = () => {
-                assertApiSession(session);
-                if (controller.signal.aborted) throw cancellation();
-            };
+            const check = () => {assertApiSession(session);conferir();};
             const method = (requestOptions.method || 'GET').toUpperCase();
-            const safe = ['GET', 'HEAD', 'OPTIONS'].includes(method);
-            // Geocoding is a read-only query encoded as POST. The Firebase filter
-            // rejects 401 before the provider is invoked; the JSON body is replayable.
-            // affectsData:false alone never authorizes replay of an arbitrary mutation.
+            const safe = metodoSeguro(method);
             const retryAllowed = safe || (method === 'POST' && path === '/geocoding/search' && affectsData === false && typeof requestOptions.body === 'string');
-            const response = await authenticatedResponse(session, token => fetch(`${API_URL}${path}`, {
-                ...requestOptions, headers: authorizationHeaders(requestOptions.headers, token), signal: controller.signal,
-            }), check, retryAllowed);
+            const response = await authenticatedResponse(session, token => requisitarHTTP(fetch,API_URL,path,{
+                ...requestOptions,headers:authorizationHeaders(requestOptions.headers,token),signal:transportSignal,
+            },token), check, retryAllowed);
             const body = await response.text();
             check();
             if (response.ok && (affectsData ?? !safe)) dataRevision++;
-            const result = new Response([204, 205, 304].includes(response.status) ? null : body, {
-                status: response.status, statusText: response.statusText, headers: response.headers,
-            });
+            const result = materializarResposta(response,body);
             responseSessions.set(result, session);
             return result;
-        };
-        return await Promise.race([execute(), aborted]);
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        if (session && !isApiSessionActive(session)) assertApiSession(session);
-        if (controller.signal.aborted) throw cancellation();
-        throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.', 'network');
-    } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', abort);
-        session?.signal.removeEventListener('abort', abort);
+        },{timeoutMs,signals:[signal,session?.signal],erro:cancellation});
+    } catch(error) {
+        if(error instanceof ApiError)throw error;
+        if(session&&!isApiSessionActive(session))assertApiSession(session);
+        throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.','network');
     }
 }
 
