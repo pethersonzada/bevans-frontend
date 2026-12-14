@@ -1238,3 +1238,33 @@ test('motorista edita turma somente com capacidade válida e usa vínculos autor
  await page.locator('.be-item').filter({hasText:'Passageiro QA'}).getByRole('button',{name:'Remover passageiro'}).click();
  await expect(page.getByText('Passageiro removido.',{exact:true})).toBeVisible();expect(remocoes).toBe(1);
 });
+
+test('histórico descarta resposta atrasada ao trocar a turma',async ({page})=>{
+ await mockedLogin(page);
+ const handle=fn=>route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):fn(route);
+ await page.route('https://api.bevans.invalid/turmas/motorista/7',handle(route=>respond(route,[{id:41,nome:'Turma anterior'},{id:42,nome:'Turma atual'}])));
+ let release,started=false,settled=false;
+ const pending=new Promise(resolve=>{release=resolve;});
+ const record=(id,date)=>({viagemId:id,sentido:'IDA',dataCriacao:date,modalidade:'PRIVADA',status:'FINALIZADA'});
+ await page.route('https://api.bevans.invalid/turmas/41/historico',handle(async route=>{
+  started=true;
+  await pending;
+  try{await respond(route,[record(100,'2026-12-12T07:30:00')]);}catch{/* requisição abortada ao desmontar */}
+  finally{settled=true;}
+ }));
+ await page.route('https://api.bevans.invalid/turmas/42/historico',handle(route=>respond(route,[record(101,'2026-12-13T08:30:00')])));
+ try{
+  await abrirArea(page,'Mapa e viagens');
+  const select=page.getByRole('combobox',{name:'Turma'});
+  await select.selectOption('41');
+  await page.getByRole('button',{name:'Consultar histórico'}).click();
+  await expect.poll(()=>started).toBe(true);
+  await select.selectOption('42');
+  await page.getByRole('button',{name:'Consultar histórico'}).click();
+  await expect(page.getByText('13/12/2026 às 08:30',{exact:true})).toBeVisible();
+  release();
+  await expect.poll(()=>settled).toBe(true);
+  await expect(page.getByText('13/12/2026 às 08:30',{exact:true})).toBeVisible();
+  await expect(page.getByText('12/12/2026 às 07:30',{exact:true})).toHaveCount(0);
+ }finally{release();}
+});
