@@ -1,3 +1,4 @@
+const {isSharedImport,loadShared}=require('./helpers/shared.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +10,7 @@ function load(file, mocks, globals = {}) {
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
-    vm.runInNewContext(code, { exports, process: { env: {} }, Headers, Response, AbortController, setTimeout, clearTimeout, Error, require: name => {if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
+    vm.runInNewContext(code, { exports, process: { env: {} }, Headers, Response, AbortController, setTimeout, clearTimeout, Error, require: name => {if(isSharedImport(name))return loadShared(name,globals);if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
         if (!(name in mocks)) throw new Error(`Unexpected import: ${name}`);
         return mocks[name];
     }, ...globals });
