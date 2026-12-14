@@ -1,0 +1,44 @@
+// Offline packaging only. Never contacts GitHub/EAS or publishes a release.
+import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync,statSync,readdirSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {resolve,join} from 'node:path';
+import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {manifestFromEvidence,signRelease} from './release-contract.mjs';
+const [source,out,approvedSha,previousCode,remoteCode,notesPath,keyPath]=process.argv.slice(2);
+if(!source||!out||!notesPath||!keyPath||!/^([1-9]\d*|0)$/.test(previousCode||'')||!/^[1-9]\d*$/.test(remoteCode||'')||!/^[a-f0-9]{40}$/.test(approvedSha||''))throw Error('Uso: source out approvedSha previousCode remoteCode notesPath privateKeyPath');
+if(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==approvedSha)throw Error('Checkout diverge do SHA autorizado.');
+if(execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim())throw Error('Checkout possui alterações rastreadas.');
+if(existsSync(out))throw Error('Diretório de saída já existe; não sobrescrever release.');
+if(!statSync(source).isDirectory())throw Error('Diretório de APKs inválido.');
+const key=createPrivateKey(readFileSync(keyPath)),publicKey=createPublicKey(key);
+const evidence=[],identities=[];
+const temp=resolve(out+'.preparation');
+if(existsSync(temp))throw Error('Preparação anterior existe; conferir antes de repetir.');
+mkdirSync(temp,{recursive:false});
+try{
+ const remote=join(temp,'remote.json');writeFileSync(remote,JSON.stringify({versionCode:Number(remoteCode)}));
+ for(const variant of ['arm64','universal']){
+  const apk=resolve(source,'bevans-'+variant+'.apk');
+  const meta=join(temp,variant+'.json');
+  execFileSync('python3',['.github/scripts/apk-evidence.py',apk,variant,approvedSha,remote,meta],{stdio:'pipe'});
+  const evidenceItem=JSON.parse(readFileSync(meta,'utf8'));
+  const identity=JSON.parse(execFileSync('python3',['-c','import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.namelist().count("assets/bevans-release.json")==1; d=z.read("assets/bevans-release.json"); assert len(d)<=8192; print(d.decode("utf-8"))',apk],{encoding:'utf8'}));
+  const aapt=execFileSync('python3',['-c','import sys;sys.path.insert(0,".github/scripts");import importlib; m=importlib.import_module("apk-evidence"); print(m.tool("aapt"))'],{encoding:'utf8'}).trim();
+  const badging=execFileSync(aapt,['dump','badging',apk],{encoding:'utf8'});
+  evidenceItem.minAndroidSdk=Number(badging.match(/^sdkVersion:'(\d+)'/m)?.[1]);
+  evidenceItem.debuggable=/^application-debuggable/m.test(badging);
+  evidence.push(evidenceItem);identities.push(identity);
+ }
+ const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey});
+ const result=await signRelease(manifest,key);
+ mkdirSync(out);
+ for(const variant of ['arm64','universal'])copyFileSync(resolve(source,'bevans-'+variant+'.apk'),join(out,'bevans-'+variant+'.apk'));
+ writeFileSync(join(out,'update-manifest.json'),result.raw,{flag:'wx'});
+ writeFileSync(join(out,'update-manifest.json.sig'),result.signature,{flag:'wx'});
+ writeFileSync(join(out,'checksums.sha256'),result.checksums,{flag:'wx'});
+ writeFileSync(join(out,'release-notes.md'),manifest.notes,{flag:'wx'});
+ console.log('Pacote preparado localmente para '+result.tag+'; nenhuma publicação realizada.');
+}finally{
+ // Only intermediate inspection files; retain output for manual review.
+ const {rmSync}=await import('node:fs');rmSync(temp,{recursive:true,force:true});
+}

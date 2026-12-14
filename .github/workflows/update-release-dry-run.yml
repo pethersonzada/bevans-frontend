@@ -1,0 +1,43 @@
+name: Atualizações - classificação e preparação sem publicação
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/**','apps/**','.github/scripts/*release*','.github/workflows/update-release-dry-run.yml']
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: SHA inicial para classificação
+        required: true
+        type: string
+      expected_sha:
+        description: SHA exato do checkout
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir revisão e classificar impacto
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node --experimental-strip-types .github/scripts/classify-release.mjs "$BASE_SHA" "$HEAD_SHA" | tee release-classification.json
+      - name: Validar assinatura, versão, compatibilidade e preparação com fixtures
+        run: node --experimental-strip-types --test packages/tests/updates.test.mjs packages/tests/release-contract.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-classification
+          path: release-classification.json
+          retention-days: 7

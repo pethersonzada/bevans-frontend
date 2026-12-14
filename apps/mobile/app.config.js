@@ -40,6 +40,7 @@ export default {
     plugins: [
       "expo-router",
       "./plugins/withNavigationPip.cjs",
+      "./plugins/withReleaseIdentity.cjs",
       ["expo-location", { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
       ["expo-notifications", { defaultChannel: "operacional" }],
       "expo-font",
