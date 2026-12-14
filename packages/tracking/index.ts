@@ -50,6 +50,6 @@ export function createPositionSender(ownerId:string,context:()=>Contexto,publica
     return generation===geracao&&!controller.signal.aborted&&latest.mounted&&latest.online&&latest.active&&latest.userId===ownerId&&latest.viagemId===snapshot.viagemId;
    }finally{if(current===controller){lastAttempt=agora();current=null;}}
   },
-  cancel(){generation++;current?.abort();current=null;lastAttempt=agora();}
+  cancel(){generation++;current?.abort();current=null;}
  };
 }
