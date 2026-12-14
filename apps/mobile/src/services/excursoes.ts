@@ -18,9 +18,6 @@ export function linkConvite(base:string|undefined,token:string) {
 
 export async function planejarExcursao(id:number,sentido:'IDA'|'VOLTA',otimizar:boolean,signal?:AbortSignal){
     const response=await apiFetch(caminhoPlanejamentoExcursao(id,sentido,otimizar),{method:'POST',signal});
-    // Development diagnostics contain no names, coordinates or participant data.
-    if(typeof __DEV__!=='undefined'&&__DEV__)console.info('[ExcursaoPlanejamentoHTTP]',JSON.stringify({sentido,otimizar,status:response.status}));
     const pontos=validarPontosPlanejamento(await readApiJson<unknown>(response));
-    if(typeof __DEV__!=='undefined'&&__DEV__)console.info('[ExcursaoPlanejamentoPontos]',JSON.stringify({sentido,quantidade:pontos.length,tipos:pontos.map(p=>p.tipo??'SEM_TIPO'),coordenadasValidas:true}));
     return pontos;
 }
