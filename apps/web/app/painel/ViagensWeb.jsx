@@ -34,8 +34,8 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  const activeType=tipo;
  const escopoGps=JSON.stringify([profile.id,driver,turmaId,excursaoId,activeType,active]);
  const contextoGps=JSON.stringify([escopoGps,roteiroSelo]);
- const limiteGateway=tipo==='VIAGEM'&&janelaGateway?.selo===roteiroSelo&&janelaGateway?.snapshot===snapshot?janelaGateway?.limite:null;
- useEffect(()=>{navConfig.current={escopo:escopoGps,contexto:contextoGps,trace,limite:limiteGateway};},[escopoGps,contextoGps,trace,limiteGateway]);
+ const janelaAtual=tipo==='VIAGEM'&&janelaGateway?.selo===roteiroSelo&&janelaGateway?.snapshot===snapshot?janelaGateway:null;
+ useEffect(()=>{navConfig.current={escopo:escopoGps,contexto:contextoGps,trace,janela:janelaAtual};},[escopoGps,contextoGps,trace,janelaAtual]);
  useEffect(()=>()=>{consultaPercurso.current++;consultaAbort.current?.abort();consultaAbort.current=null;},[escopoGps]);
  const orientacaoAtual=sharing&&orientacao?.contexto===contextoGps&&orientacao?.trace===trace?orientacao.valor:null;
  const clearLocation=()=>{setOrientacao(null);setJanelaGateway(null);setSnapshot(null);consultaAbort.current?.abort();consultaAbort.current=null;consultaPercurso.current++;setPosicao(null);setTrace(null);setInstrucoes([]);setManobra(0);};
@@ -133,7 +133,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
    if(!live||!sharing||document.visibilityState!=='visible')return;
    const config=navConfig.current;
    if(config?.escopo===escopoGps){
-    if(configAnterior!==config){orientador?.perderSinal();orientador=criarOrientacaoWeb({geometria:config.trace,limite:config.limite});configAnterior=config;}
+    if(configAnterior!==config){orientador?.perderSinal();orientador=criarOrientacaoWeb({geometria:config.trace,limite:config.janela?.limite,manobras:config.janela?.manobras,duracaoAtual:config.janela?.duracao});configAnterior=config;}
     const valor=orientador.processar(position);
     setOrientacao(valor?{contexto:config.contexto,trace:config.trace,valor}:null);
    }
@@ -223,7 +223,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     if(!vigente())return;
     if(assinaturaSnapshotWeb(contexto,final)!==selo)throw Error('Snapshot da viagem mudou. Atualize o roteiro antes de navegar.');
     setTrace(percurso.geometria);setInstrucoes(percurso.instrucoes);setManobra(0);
-    setJanelaGateway({limite:percurso.limiteAtual,selo:roteiroSelo,snapshot});
+    setJanelaGateway({limite:percurso.limiteAtual,manobras:percurso.manobras,duracao:percurso.duracaoAtual,selo:roteiroSelo,snapshot});
     setFeedback('Percurso viário autorizado: '+percurso.pendentes+' paradas pendentes. Distância do traçado: '+(percurso.distancia/1000).toFixed(1)+' km.');
    }else{
     const token=process.env.NEXT_PUBLIC_BEVANS_MAPBOX_TOKEN;
@@ -259,7 +259,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     </div>
     <p className="be-muted">GPS: {posicao?'posição recente ('+formatPonto(posicao)+')':'sem localização atual (aguardando ou expirada)'}. Consulta a cada 10 segundos com a aba visível.</p>
     {driver&&sharing&&<p className="be-alert">Seu GPS está sendo enviado durante esta viagem. A transmissão para ao fechar, ocultar a aba ou clicar em parar. O navegador não fornece rastreamento confiável em segundo plano.</p>}
-    {driver&&sharing&&orientacaoAtual&&<p className="be-muted" role="status">Orientação GPS: {orientacaoAtual.estado}{orientacaoAtual.restante!==null?' · '+Math.round(orientacaoAtual.restante)+' m restantes até a próxima parada no traçado visual':''}{orientacaoAtual.desvio?' · desvio detectado':''}. Indicador local, sem confirmar paradas ou recalcular automaticamente.</p>}
+    {driver&&sharing&&orientacaoAtual&&<p className="be-muted" role="status">Orientação GPS: {orientacaoAtual.estado}{orientacaoAtual.restante!==null?' · '+Math.round(orientacaoAtual.restante)+' m restantes até a próxima parada no traçado visual':''}{orientacaoAtual.desvio?' · desvio detectado':''}{orientacaoAtual.recalculoSugerido?' · recálculo recomendado':''}{orientacaoAtual.etaMinutos!==null?' · ETA próxima parada: '+orientacaoAtual.etaMinutos+' min':''}{orientacaoAtual.manobra?' · '+orientacaoAtual.manobra+' em '+Math.round(orientacaoAtual.distanciaManobra)+' m':''}. Indicador local, sem confirmar paradas ou recalcular automaticamente.</p>}
      {driver&&instrucoes.length>0&&<section className="be-item" aria-label="Instruções do trajeto"><h3>Navegação por etapas</h3><p className="be-muted">Guia manual de manobras do percurso. A etapa não avança automaticamente com o GPS. Respeite a sinalização e não opere a interface dirigindo.</p><p role="status" aria-live="polite"><strong>{manobra+1}/{instrucoes.length}: {instrucoes[manobra]?.instruction}</strong></p><p className="be-muted">{Math.round(instrucoes[manobra]?.distance||0)} metros previstos nesta etapa</p><div className="be-actions"><button type="button" className="be-btn" disabled={manobra===0} onClick={()=>setManobra(i=>Math.max(0,i-1))}>Etapa anterior</button><button type="button" className="be-btn primary" disabled={manobra>=instrucoes.length-1} onClick={()=>setManobra(i=>Math.min(instrucoes.length-1,i+1))}>Próxima etapa</button></div></section>}
    </Painel>
    <Painel titulo="Mapa da operação">

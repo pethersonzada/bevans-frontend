@@ -42,9 +42,26 @@ test('respeita revisão, orçamento e bloqueio de consulta concorrente',async()=
 });
 test('transporte conserva HTTP e Retry-After sem reenviar POST',async()=>{
  process.env.NEXT_PUBLIC_BEVANS_API_URL='https://api.example.invalid';let calls=0;
- const resp=await respostaDirections('synthetic','/viagens/77/directions',{method:'POST',body:'{}',signal:signal()},async(url,options)=>{
-  calls++;assert.equal(url,'https://api.example.invalid/viagens/77/directions');assert.equal(options.headers.get('Authorization'),'Bearer synthetic');assert.equal(options.redirect,'error');return Response.json({message:'limit'},{status:429,headers:{'Retry-After':'12'}});
+ const resp=await respostaDirections('synthetic','/viagens/77/directions',{method:'POST',body:'{}',headers:{'Cache-Control':'no-store'},signal:signal()},async(url,options)=>{
+  calls++;assert.equal(url,'https://api.example.invalid/viagens/77/directions');assert.equal(options.headers.get('Authorization'),'Bearer synthetic');assert.equal(options.redirect,'error');assert.equal(options.headers.has('Cache-Control'),false);return Response.json({message:'limit'},{status:429,headers:{'Retry-After':'12'}});
  });
  assert.equal(resp.status,429);assert.equal(resp.headers.get('Retry-After'),'12');assert.equal(calls,1);
  await assert.rejects(respostaDirections('synthetic','/execucoes-excursao/77/directions',{method:'POST'}));
+});
+
+import {criarOrientacaoWeb} from '../app/lib/orientacao-web.mjs';
+import {selecionarManobra} from '../../../packages/navigation/direcoes.ts';
+test('projeção, ETA e manobra não passam da primeira perna oficial',()=>{
+ const geometria=[[-35,-8],[-34.999,-8],[-34.998,-8]];
+ const manobras=[{instrucao:'Chegue à primeira parada',tipo:'arrive',coordenada:geometria[1],indiceRota:1},{instrucao:'Parada futura',tipo:'arrive',coordenada:geometria[2],indiceRota:2}];
+ assert.equal(selecionarManobra(manobras,[0,110,220],0,1,20).instrucao,'Chegue à primeira parada');
+ const web=criarOrientacaoWeb({geometria,limite:1,manobras,duracaoAtual:120});
+ let confirmado=false;
+ for(let i=0;i<12;i++){const timestamp=100000+i*1000;const x=web.processar({timestamp,coords:{latitude:-8,longitude:-35+i*0.00005,accuracy:5,speed:5,heading:90}},timestamp);if(x?.metros!==null&&x?.manobra){confirmado=true;assert.equal(x.manobra,manobras[0].instrucao);assert.ok(x.restante<112);assert.ok(x.etaMinutos<=2);}}
+ assert.ok(confirmado);
+});
+test('consulta já cancelada não envia uma mutação',async()=>{
+ const c=new AbortController();c.abort();let chamadas=0;
+ await assert.rejects(calcularGatewayWeb({snapshot:lerSnapshotWeb(fixture(),77,'IDA'),contexto:ctx,uid:'fixture-cancelada',signal:c.signal,requisitar:async()=>{chamadas++;}}));
+ assert.equal(chamadas,0);
 });

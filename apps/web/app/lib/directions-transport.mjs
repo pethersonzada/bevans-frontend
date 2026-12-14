@@ -10,7 +10,9 @@ export async function respostaDirections(token,path,options={},fetcher=fetch){
  const timeout=setTimeout(abort,options.timeoutMs||15000);
  try{
   if(controller.signal.aborted)throw Error('Consulta cancelada.');
-  const headers=new Headers(options.headers);headers.set('Authorization','Bearer '+token);
+  const headers=new Headers(options.headers);
+  // Cache-Control não faz parte da allowlist CORS do backend; cache:no-store já é aplicado pelo fetch.
+  headers.delete('Cache-Control');headers.set('Authorization','Bearer '+token);
   const response=await fetcher(apiBase()+path,{method:'POST',headers,body:options.body,signal:controller.signal,cache:'no-store',redirect:'error'});
   const body=await response.text();
   if(controller.signal.aborted)throw Error('Consulta cancelada.');
