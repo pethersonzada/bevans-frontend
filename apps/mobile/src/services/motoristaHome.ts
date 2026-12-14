@@ -1,27 +1,9 @@
-import { apiFetch, apiRequest, readApiError } from '../config/api';
-import { recursoId } from './catalogo';
-import type { EnderecoConfirmadoTurma, PassageiroTurma, SolicitacaoTurma } from '../types/turma';
-export { listarTurmasMotorista as fetchTurmasMotorista } from './turmas';
-
-async function fetchList<T>(path: string): Promise<T[]> {
-    const data = await apiRequest<T[]>(path);
-    if (!Array.isArray(data)) throw new Error('O servidor retornou uma lista inválida. Tente novamente.');
-    return data;
-}
-
-export async function fetchPassageirosTurma(turmaId: number) {
-    const lista = await fetchList<PassageiroTurma>(`/turmas/${recursoId(turmaId)}/passageiros`);
-    const ids = new Set<number>();
-    for (const p of lista) {
-        if (!p || !Number.isSafeInteger(p.id) || p.id <= 0 || ids.has(p.id) ||
-            typeof p.nome !== 'string' || (p.status != null && typeof p.status !== 'string') ||
-            [p.enderecoIda,p.enderecoVolta].some(e=>e!=null&&(!Number.isSafeInteger(e.id)||e.id<=0)))
-            throw new Error('O servidor retornou uma lista de passageiros inválida.');
-        ids.add(p.id);
-    }
-    return lista;
-}
-
+import {apiFetch,apiRequest,readApiError} from '../config/api';
+import type {EnderecoConfirmadoTurma,PassageiroTurma} from '../types/turma';
+import {criarServicosPassageiros} from '../../../../packages/operations/passageiros/index.ts';
+export {listarTurmasMotorista as fetchTurmasMotorista} from './turmas';
+const servicos=criarServicosPassageiros(apiRequest,async(path,options)=>{const r=await apiFetch(path,options);if(!r.ok)throw await readApiError(r);});
+export const {fetchPassageirosTurma,fetchSolicitacoesTurma,removerPassageiroTurma}=servicos;
 /** O resumo só usa passageiros e estados oficiais da consulta atual. */
 export function resumoPresencas(lista: PassageiroTurma[]) {
     const resultado = { total: lista.length, ida: 0, volta: 0, ausentes: 0, pendentes: 0 };
@@ -70,12 +52,4 @@ export function acumularMudancasPresenca(pendentes:readonly MudancaPresenca[],no
 // A data operacional do backend é America/Recife, não o fuso configurado no telefone.
 export function diaOperacionalPresenca(em:number) {
     return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit'}).format(em);
-}
-export function fetchSolicitacoesTurma(turmaId: number) {
-    return fetchList<SolicitacaoTurma>(`/turmas/${recursoId(turmaId)}/pendentes`);
-}
-
-export async function removerPassageiroTurma(turmaId: number, passageiroId: number): Promise<void> {
-    const response = await apiFetch(`/turmas/${recursoId(turmaId)}/alunos/${recursoId(passageiroId)}`, { method: 'DELETE' });
-    if (!response.ok) throw await readApiError(response);
 }
