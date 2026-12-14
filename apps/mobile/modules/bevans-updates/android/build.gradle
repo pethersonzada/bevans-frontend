@@ -1,0 +1,15 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+def publicKey = System.getenv('BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64') ?: 'UNCONFIGURED'
+if (publicKey != 'UNCONFIGURED' && !(publicKey ==~ /[A-Za-z0-9+\/=]{100,4096}/)) {
+  throw new GradleException('Invalid update public key')
+}
+android {
+  namespace 'expo.modules.bevansupdates'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    resValue 'string', 'bevans_update_public_key', publicKey
+  }
+}
