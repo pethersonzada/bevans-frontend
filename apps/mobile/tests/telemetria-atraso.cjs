@@ -9,15 +9,15 @@ for(const failure of [false,true])test(`GPS aguarda cinco segundos após envio d
   return Promise.resolve();
  }}},{Date:{now:()=>now}});
  const context={userId:'1',viagemId:10,online:true,active:true,mounted:true};
- const sender=m.createPositionSender('1',()=>context),point={latitude:-8,longitude:-35};
- const first=sender.send(point);now=30000;
- assert.equal(await sender.send(point),false,'requisição em andamento bloqueia concorrência');
+ const sender=m.createPositionSender('1',()=>context),point={latitude:-8,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()};
+ const first=sender.send({...point,observadoEm:new Date(now).toISOString()});now=30000;
+ assert.equal(await sender.send({...point,observadoEm:new Date(now).toISOString()}),false,'requisição em andamento bloqueia concorrência');
  finish();
  if(failure)await assert.rejects(first,/rede/);else assert.equal(await first,true);
- assert.equal(await sender.send(point),false,'resposta tardia não libera uma rajada imediata');
- now+=4999;assert.equal(await sender.send(point),false);
+ assert.equal(await sender.send({...point,observadoEm:new Date(now).toISOString()}),false,'resposta tardia não libera uma rajada imediata');
+ now+=4999;assert.equal(await sender.send({...point,observadoEm:new Date(now).toISOString()}),false);
  assert.equal(calls,1);
- now++;assert.equal(await sender.send({...point,latitude:-8.1}),true);
+ now++;assert.equal(await sender.send({...point,latitude:-8.1,observadoEm:new Date(now).toISOString()}),true);
  assert.equal(calls,2);
 });
 
@@ -26,10 +26,10 @@ test('telemetria retoma após recuo do relógio sem fila nem rajada',async()=>{
  const m=load('src/services/telemetria.ts',{'./viagens':{enviarPosicaoVan:async()=>{envios++;}}},{Date:{now:()=>now}});
  const ctx={userId:'1',viagemId:10,online:true,active:true,mounted:true};
  const sender=m.createPositionSender('1',()=>ctx);
- assert.equal(await sender.send({latitude:-8,longitude:-35}),true);
+ assert.equal(await sender.send({latitude:-8,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()}),true);
  now-=60000;
- assert.equal(await sender.send({latitude:-8.0001,longitude:-35}),true);
+ assert.equal(await sender.send({latitude:-8.0001,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()}),true);
  now+=1000;
- assert.equal(await sender.send({latitude:-8.0002,longitude:-35}),false);
+ assert.equal(await sender.send({latitude:-8.0002,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()}),false);
  assert.equal(envios,2);
 });
