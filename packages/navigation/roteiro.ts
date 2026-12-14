@@ -97,14 +97,16 @@ export function selecionarJanelaDirecoes<T>(pendentes: readonly T[]): T[] {
 // Reconciliar somente o sufixo oficial. Pontos fora da janela carregam
 // indiceRota -1; nunca avançar a geometria para uma parada sem mapeamento.
 export function reconciliarFilaDirecoes<T extends { chave: string; ponto: CoordenadaRoteiro; indiceRota: number }>(
-    antes: readonly T[], pendentes: readonly PontoNavegacao[]) {
+    antes: readonly T[], pendentes: readonly PontoNavegacao[], inicioAnterior = 0) {
     const deslocamento = antes.length - pendentes.length;
     const restante = antes.slice(Math.max(0, deslocamento));
     const mesmoSufixo = deslocamento >= 0 && restante.length === pendentes.length &&
         (!restante.length || restante[0].indiceRota >= 0) &&
         restante.every((p, i) => p.chave === pendentes[i].chave &&
             p.ponto.latitude === pendentes[i].latitude && p.ponto.longitude === pendentes[i].longitude);
-    return { deslocamento, restante, mesmoSufixo };
+    return { deslocamento, restante, mesmoSufixo,
+        inicioRestante: deslocamento > 0 ? antes[deslocamento - 1]?.indiceRota : inicioAnterior,
+        proxima: restante[0] ?? null };
 }
 
 export function pontosParaDirecoes(posicao: CoordenadaRoteiro, pendentes: PontoNavegacao[]): CoordenadaRoteiro[] {
