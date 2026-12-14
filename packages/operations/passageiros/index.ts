@@ -1,14 +1,14 @@
 import type {PassageiroTurma,SolicitacaoTurma,Turma} from '../../types/index.ts';
 import {identifier,type Request,type Write} from '../turmas/index.ts';
 export function criarServicosPassageiros(request:Request,write:Write=request){
-async function fetchList<T>(path: string): Promise<T[]> {
-    const data = await request(path);
+async function fetchList<T>(path: string,signal?:AbortSignal): Promise<T[]> {
+    const data = await request(path,signal?{signal}:undefined);
     if (!Array.isArray(data)) throw new Error('O servidor retornou uma lista inválida. Tente novamente.');
     return data as T[];
 }
 
-async function fetchPassageirosTurma(turmaId: number) {
-    const lista = await fetchList<PassageiroTurma>(`/turmas/${identifier(turmaId)}/passageiros`);
+async function fetchPassageirosTurma(turmaId: number,signal?:AbortSignal) {
+    const lista = await fetchList<PassageiroTurma>(`/turmas/${identifier(turmaId)}/passageiros`,signal);
     const ids = new Set<number>();
     for (const p of lista) {
         if (!p || !Number.isSafeInteger(p.id) || p.id <= 0 || ids.has(p.id) ||

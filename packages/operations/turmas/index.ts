@@ -109,8 +109,8 @@ async function salvarPontoTurma(userId: string, turmaId: string, tipo: 'ORIGEM' 
 }
 
 
-async function consultarVagasTurma(turmaId: string | number): Promise<VagasTurma> {
-    const value = await request(`/turmas/${identifier(turmaId)}/vagas`);
+async function consultarVagasTurma(turmaId: string | number,signal?:AbortSignal): Promise<VagasTurma> {
+    const value = await request(`/turmas/${identifier(turmaId)}/vagas`,signal?{signal}:undefined);
     if (!value || typeof value !== 'object') throw new Error('Resposta de vagas inválida.');
     const v = value as VagasTurma;
     if (!Number.isSafeInteger(v.ocupados) || v.ocupados < 0 || typeof v.configurada !== 'boolean') throw new Error('Resposta de vagas inválida.');
