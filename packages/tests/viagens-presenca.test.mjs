@@ -33,3 +33,32 @@ test('presença ausente exige DTO explícito e leitura indisponível não vira s
  const p=criarPresenca(async()=>{throw Error('indisponível')},async()=>{});
  await assert.rejects(p.salvarPresencaPassageiro('3',2,'LIMPAR'),PresencaIndeterminadaError);
 });
+
+test('transições conflitantes compartilham a trava de turma, sem bloquear leitura',async()=>{
+ let state=active,release;const writes=[];
+ const v=criarViagens(async()=>state,async(path)=>{writes.push(path);await new Promise(r=>release=r);state=done;});
+ const end=v.encerrarViagemConferida(2,9);
+ await assert.rejects(v.cancelarViagemConferida(2,9),/andamento/);
+ await assert.rejects(v.reiniciarViagem(2,'IDA',9),/andamento/);
+ await assert.rejects(v.iniciarViagem(2,'IDA'),/andamento/);
+ assert.equal((await v.consultarEstadoViagem(2)).viagemId,9);
+ release();await end;assert.equal(writes.length,1);
+});
+test('troca de sessão durante encerramento não consulta nem inicia com a nova conta',async()=>{
+ let scope={},state=active,release;const writes=[],finished=[];
+ const v=criarViagens(async path=>path.startsWith('/operacoes')?{contadores:{naVan:0}}:state,async path=>{writes.push(path);await new Promise(r=>release=r);state=done;},id=>finished.push(id),()=>scope);
+ const pending=v.reiniciarViagem(2,'IDA',9);
+ while(!release)await new Promise(r=>setImmediate(r));
+ scope={};release();await assert.rejects(pending,/substituição|sessão/);
+ assert.equal(writes.length,1);assert.deepEqual(finished,[]);
+});
+test('outra execução surgindo antes da nova partida bloqueia o POST',async()=>{
+ let state=active;const writes=[];
+ const v=criarViagens(async path=>path.startsWith('/operacoes')?{contadores:{naVan:0}}:state,async path=>{writes.push(path);state=done;},()=>{state={...active,viagemId:10};});
+ await assert.rejects(v.reiniciarViagem(2,'IDA',9),e=>e.anteriorEncerrada===true&&e.estado.viagemId===10);
+ assert.equal(writes.length,1);
+});
+test('substituição não reaproveita publicação pública como viagem privada',async()=>{
+ let writes=0;const v=criarViagens(async()=>({...active,modalidade:'PUBLICA'}),async()=>{writes++});
+ await assert.rejects(v.reiniciarViagem(2,'IDA',9));assert.equal(writes,0);
+});

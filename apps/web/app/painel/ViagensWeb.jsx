@@ -260,16 +260,14 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  },[sharing,driver,active,tipo,load,busy,uid,api,apiDirections,escopoGps,profile.id,turmaId,estado?.sentido]);
  async function write(work,success){
   if(escritaPendente.current)return;escritaPendente.current=true;setBusy(true);setErro('');setFeedback('');
-  try{await work();setFeedback(success);await refresh();}
-  catch(e){setErro(err(e));}finally{escritaPendente.current=false;setBusy(false);}
+  try{await work();if(mounted.current){setFeedback(success);await refresh();}}
+  catch(e){if(mounted.current){await refresh();if(mounted.current)setErro(err(e));}}finally{escritaPendente.current=false;if(mounted.current)setBusy(false);}
  }
  async function start(){
   if(!chosenTurma)return;
   if(!window.confirm('Iniciar a viagem '+sentido+'? Os passageiros vinculados poderão acompanhar a localização quando você compartilhar o GPS.'))return;
   await write(async()=>{
-   const r=await api('/rota/iniciar',json('POST',{turmaId:id(turmaId),sentido,modalidade:'PRIVADA'}));
-   const check=await api('/rota/status-atual?turmaId='+id(turmaId));
-   if(check?.status!=='ATIVA'||check.sentido!==sentido)throw Error('O servidor não confirmou o início. Consulte o estado antes de tentar novamente.');
+   await viagens.iniciarViagem(id(turmaId),sentido);
   },'Viagem iniciada.');
  }
  async function finish(){
@@ -281,11 +279,11 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  }
  async function cancelTrip(){
   if(!window.confirm('Cancelar a viagem ativa? A operação é registrada no servidor.'))return;
-  await write(async()=>{await viagens.cancelarViagemConferida(id(turmaId),id(active));setSharing(false);},'Viagem cancelada.');
+  await write(async()=>{await viagens.cancelarViagemConferida(id(turmaId),id(active));if(mounted.current)setSharing(false);},'Viagem cancelada.');
  }
  async function replaceTrip(){
   if(estado?.modalidade!=='PRIVADA'||!window.confirm('Encerrar a execução atual e iniciar uma nova viagem '+sentido+'? Nenhum passageiro pode estar embarcado.'))return;
-  await write(async()=>{await viagens.reiniciarViagem(id(turmaId),sentido,id(active),()=>{setSharing(false);setEstado(null);setSnapshot(null);});},'Nova viagem confirmada.');
+  await write(async()=>{await viagens.reiniciarViagem(id(turmaId),sentido,id(active),()=>{if(mounted.current){setSharing(false);setEstado(null);setSnapshot(null);}});},'Nova viagem confirmada.');
  }
  async function confirmPresence(){
   if(presenca!=='NAO_VOU'&&presenca!=='LIMPAR'){

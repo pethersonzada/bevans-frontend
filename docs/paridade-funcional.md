@@ -582,3 +582,6 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 - Cancelamento de viagem e substituição privada: consumidor Web e Android usam a mesma validação da execução, leitura oficial e bloqueio de duplicação; a substituição de rota pública permanece separada. Nenhum embarque automático.
 
 - #160 integrado no experimental por merge `0f7a070a159b521c27f235d7d436f19d0b40d439`, com 12/12 checks no candidato e revalidação no merge. #165 reconciliado com todos os pacotes e gate EAS. Não liberar produção sem validação cumulativa e homologação física.
+
+### BEV-AUD-012: transições de viagem
+- A falha do teste de encerramento decorria da simulação de leitura indisponível somente após duas escritas. A bancada distingue falha após encerramento e após partida; assertions preservadas. Trava compartilhada por turma/sessão para encerramento, cancelamento, substituição e ida privada. Revalidação antes da nova partida, GPS somente após confirmação e proteção contra mudança de conta. Backend permanece autoridade para passageiros, concorrência entre dispositivos e modalidade. Gates no novo HEAD obrigatórios.
