@@ -5,7 +5,7 @@ on:
     paths: ['apps/mobile/**','packages/**','.github/fixtures/update-installer/**','.github/scripts/*gradle*','.github/scripts/test-package-installer.sh','.github/workflows/update-native-validation.yml']
   pull_request:
     branches: [integracao/monorepo-frontend]
-    paths: ['apps/mobile/modules/bevans-updates/**','apps/mobile/plugins/withReleaseIdentity.cjs','apps/mobile/app.config.js','packages/updates/**','.github/fixtures/update-installer/**','.github/scripts/test-package-installer.sh','.github/scripts/gradle-bevans-retry.sh','.github/workflows/update-native-validation.yml']
+    paths: ['apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/modules/bevans-updates/**','apps/mobile/plugins/withReleaseIdentity.cjs','apps/mobile/app.config.js','packages/updates/**','.github/fixtures/update-installer/**','.github/scripts/test-package-installer.sh','.github/scripts/gradle-bevans-retry.sh','.github/workflows/update-native-validation.yml']
   workflow_dispatch:
   workflow_call:
     inputs:
