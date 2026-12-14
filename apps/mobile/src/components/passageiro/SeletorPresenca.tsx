@@ -18,6 +18,8 @@ import { theme } from '../../styles/theme';
 import type { ConfirmacaoPresenca, EnderecoPresenca } from '../../types/presenca';
 
 type Props = {
+    favoritos?:{ida:number|null;volta:number|null};
+    onFavorito?:(sentido:'ida'|'volta',id:number|null)=>Promise<void>;
     usaParadasIda?: boolean;
     usaParadasVolta?: boolean;
     confirmacao: ConfirmacaoPresenca | null;
@@ -61,6 +63,7 @@ export function SeletorPresenca({
     bloqueio,
     acaoViagemAtiva,
     onRegistrar,
+    favoritos,onFavorito,
     usaParadasIda = false,
     usaParadasVolta = false,
 }: Props) {
@@ -202,6 +205,10 @@ export function SeletorPresenca({
                     />
                 </TouchableOpacity>
 
+                {favoritos&&onFavorito&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
+                    {favoritos[sentido]!==null&&<TouchableOpacity accessibilityRole="button" disabled={salvando} onPress={()=>{const id=favoritos[sentido];if(id!==null&&obterEndereco(id))selecionar(id);}}><Text style={styles.textoSecundario}>Usar favorito</Text></TouchableOpacity>}
+                    {selecionado&&<TouchableOpacity accessibilityRole="button" disabled={salvando} onPress={()=>{void onFavorito(sentido,favoritos[sentido]===selecionado.id?null:selecionado.id).catch(()=>Alert.alert('Favorito indisponível','Não foi possível salvar a preferência.'));}}><Text style={styles.textoSecundario}>{favoritos[sentido]===selecionado.id?'Remover favorito':'Salvar como favorito'}</Text></TouchableOpacity>}
+                </View>}
                 {aberto && (
                     <View style={styles.lista}>
                         {enderecos.length === 0 ? (
