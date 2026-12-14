@@ -55,3 +55,25 @@ test('403 preserva a identidade e não dispara renovação',async()=>{
  assert.deepEqual(renovacoes,[false]);
  assert.equal(auth.ativo(),true);
 });
+
+// Exercita o transporte HTTP real: um Response 401 não é uma exceção de fetch.
+import {consultarDirectionsAutenticado} from '../app/lib/directions-transport.mjs';
+test('Directions 401 renova token sem repetir POST e preserva resposta original',async t=>{
+ const anterior=process.env.NEXT_PUBLIC_BEVANS_API_URL;process.env.NEXT_PUBLIC_BEVANS_API_URL='https://api.example.test';
+ t.after(()=>{if(anterior===undefined)delete process.env.NEXT_PUBLIC_BEVANS_API_URL;else process.env.NEXT_PUBLIC_BEVANS_API_URL=anterior;});
+ let token='antigo',forcadas=0,posts=0;
+ const auth=ambiente(async force=>{if(force){forcadas++;token='novo';}return token;});
+ const fetcher=async(_,o)=>{posts++;assert.equal(o.headers.get('Authorization'),'Bearer antigo');assert.equal(o.method,'POST');return Response.json({codigo:'ID_TOKEN_EXPIRED'},{status:401});};
+ const result=await consultarDirectionsAutenticado(auth,auth.user,'/viagens/42/directions',{method:'POST',body:'{}'},fetcher);
+ assert.equal(result.status,401);assert.equal(forcadas,1);assert.equal(posts,1);assert.equal(await auth.consultar(auth.user,'/perfil'),'novo');
+});
+test('Directions descarta 401 em trânsito após invalidação da conta',async t=>{
+ const anterior=process.env.NEXT_PUBLIC_BEVANS_API_URL;process.env.NEXT_PUBLIC_BEVANS_API_URL='https://api.example.test';
+ t.after(()=>{if(anterior===undefined)delete process.env.NEXT_PUBLIC_BEVANS_API_URL;else process.env.NEXT_PUBLIC_BEVANS_API_URL=anterior;});
+ const gate=Promise.withResolvers(),iniciada=Promise.withResolvers();let forcadas=0,posts=0;
+ const auth=ambiente(async force=>{if(force)forcadas++;return 'antigo';});
+ const pending=consultarDirectionsAutenticado(auth,auth.user,'/viagens/42/directions',{method:'POST',body:'{}'},async()=>{posts++;iniciada.resolve();return gate.promise;});
+ const rejected=assert.rejects(pending,/conta mudou/);
+ await iniciada.promise;auth.invalidar(auth.user);await auth.sair(auth.user);gate.resolve(Response.json({codigo:'ID_TOKEN_EXPIRED'},{status:401}));
+ await rejected;assert.equal(posts,1);assert.equal(forcadas,0);
+});
