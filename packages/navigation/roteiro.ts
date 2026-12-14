@@ -94,6 +94,11 @@ export const LIMITE_DESTINOS_GATEWAY = LIMITE_WAYPOINTS_MAPBOX - 1;
 export function selecionarJanelaDirecoes<T>(pendentes: readonly T[]): T[] {
     return pendentes.slice(0, LIMITE_DESTINOS_GATEWAY);
 }
+// Identidade do pedido: assinatura da execução, revisão e fila oficial ordenada.
+export function seloConsultaOperacional(assinatura: string, revisao: number, chavesPendentes: readonly string[]): string {
+    return JSON.stringify([assinatura, revisao, chavesPendentes]);
+}
+
 // Reconciliar somente o sufixo oficial. Pontos fora da janela carregam
 // indiceRota -1; nunca avançar a geometria para uma parada sem mapeamento.
 export function reconciliarFilaDirecoes<T extends { chave: string; ponto: CoordenadaRoteiro; indiceRota: number }>(
