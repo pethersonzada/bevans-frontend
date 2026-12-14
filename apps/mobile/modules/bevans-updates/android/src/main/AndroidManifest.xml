@@ -3,5 +3,6 @@
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
     <receiver android:name="expo.modules.bevansupdates.BevansInstallReceiver" android:exported="false" />
-  </application>
+    <receiver android:name="expo.modules.bevansupdates.BevansInstallExpiryReceiver" android:exported="false" />
+ </application>
 </manifest>

@@ -9,3 +9,5 @@ test('trava operacional recusa escrita pendente, falta de lease e resultado ince
  const release=b.hold(true);assert.equal(typeof release,'function');assert.throws(()=>b.begin(),/bloqueadas/);assert.equal(b.hold(true),null);
  release();const uncertain=b.begin();uncertain(false);assert.equal(b.snapshot().uncertain,true);assert.equal(b.hold(true),null);
 });
+
+test('congela antes da consulta, libera encerramento seguro e reconcilia incerteza só com lease oficial',()=>{const b=criarBarreiraOperacional();b.begin()(false);const g=b.prepareMaintenance();assert.ok(g);assert.throws(()=>b.begin());const safe=b.begin(true);assert.equal(g.acknowledge(true),false);safe(true);assert.equal(g.acknowledge(false),false);assert.equal(b.snapshot().uncertain,true);assert.equal(g.acknowledge(true),true);assert.equal(b.snapshot().uncertain,false);g.release();assert.equal(b.snapshot().locked,false);});

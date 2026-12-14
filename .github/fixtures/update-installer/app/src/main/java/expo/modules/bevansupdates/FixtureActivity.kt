@@ -12,6 +12,7 @@ import java.io.File
 /** Disposable emulator, no production data or credentials. */
 class FixtureActivity:Activity(){
  private lateinit var result:TextView
+ private var lease=java.util.UUID.randomUUID().toString()
  private val handler=Handler(Looper.getMainLooper())
  private val tick=object:Runnable{override fun run(){render();handler.postDelayed(this,500)}}
  private fun render(){
@@ -26,8 +27,8 @@ class FixtureActivity:Activity(){
   result=TextView(this);list.addView(result)
   fun button(label:String,work:()->Unit){list.addView(Button(this).apply{text=label;setOnClickListener{try{work()}catch(e:Exception){result.text=e.message}}})}
   button("AUTHORIZE SOURCE"){InstallSession.permission(this)}
-  button("PREPARE UPDATE"){Thread{try{InstallSession.begin(this,File(filesDir,"update.apk"),2L,"0.0.2","experimental")}catch(e:Exception){runOnUiThread{result.text=e.message}}}.start()}
-  button("CONFIRM UPDATE"){InstallSession.confirm(this)}
+  button("PREPARE UPDATE"){Thread{try{InstallSession.begin(this,File(filesDir,"update.apk"),2L,"0.0.2","experimental",lease,600000L)}catch(e:Exception){runOnUiThread{result.text=e.message}}}.start()}
+  button("CONFIRM UPDATE"){InstallSession.confirm(this,lease,600000L)}
   button("CANCEL UPDATE"){InstallSession.abandon(this)}
   setContentView(list)
  }
