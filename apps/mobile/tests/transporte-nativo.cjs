@@ -9,4 +9,6 @@ test('Expo instalado aplica redirect:error antes de iniciar a chamada OkHttp',()
  const api=fs.readFileSync('src/config/api.ts','utf8');
  assert.match(api,/import \{fetch as expoFetch\} from 'expo\/fetch'/);
  assert.equal((api.match(/requisitarHTTP\(transporteNativo,/g)||[]).length,2);
+ const radar=fs.readFileSync('src/config/radarStream.ts','utf8');
+ assert.match(radar,/requisitarHTTP\(streamingFetch/);
 });
