@@ -684,12 +684,11 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
         limparResumoCompacto();
         const antes = paradasRef.current, medidas = medidasRotaRef.current;
         reiniciarRecalculoPrivado();
-        const { deslocamento, restante, mesmoSufixo: sufixoOficial } = reconciliarFilaDirecoes(antes, pendentes);
+        const { deslocamento, restante, inicioRestante, mesmoSufixo: sufixoOficial } = reconciliarFilaDirecoes(antes, pendentes, indiceMinimoRef.current);
         const mesmoSufixo = medidas && sufixoOficial;
         chegadaRef.current = null; setChegada(null);
         setManobraAtual(null); setEstimativaProxima(null);
         const fix = posicaoUtilizavel();
-        const inicioRestante = deslocamento > 0 ? antes[deslocamento - 1]?.indiceRota : indiceMinimoRef.current;
         const compativelEspacial = !fix || !restante.length || !!medidas &&
             posicaoCompativelComTrecho(medidas, inicioRestante ?? -1, restante[0].indiceRota, fix.ponto, fix.precisao);
         if (mesmoSufixo && compativelEspacial) {
