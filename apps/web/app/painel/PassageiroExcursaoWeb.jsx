@@ -37,15 +37,17 @@ function Operacao({api,id}){
  </section>;
 }
 export default function PassageiroExcursaoWeb({api}){
- const [pagina,setPagina]=useState(0),[dados,setDados]=useState(null),[id,setId]=useState(null),[erro,setErro]=useState(''),[rev,setRev]=useState(0);
- useEffect(()=>{const c=new AbortController();setDados(null);setId(null);setErro('');
- criarExcursoesPassageiro(api).listar(pagina,c.signal).then(r=>{if(!c.signal.aborted)setDados(r);}).catch(()=>{if(!c.signal.aborted)setErro('Não foi possível consultar as inscrições vinculadas.');});
+ const [pagina,setPagina]=useState(0),[resultado,setResultado]=useState(null),[selecao,setSelecao]=useState(null),[rev,setRev]=useState(0);
+ const atual=resultado?.api===api&&resultado?.pagina===pagina&&resultado?.rev===rev?resultado:null;
+ const dados=atual?.dados??null,erro=atual?.erro??'',id=selecao?.resultado===atual?selecao.id:null;
+ useEffect(()=>{const c=new AbortController();
+ criarExcursoesPassageiro(api).listar(pagina,c.signal).then(r=>{if(!c.signal.aborted)setResultado({api,pagina,rev,dados:r});}).catch(()=>{if(!c.signal.aborted)setResultado({api,pagina,rev,erro:'Não foi possível consultar as inscrições vinculadas.'});});
  return()=>c.abort();},[api,pagina,rev]);
  return <section className="be-section"><h3>Minhas excursões vinculadas</h3>
   <button type="button" className="be-btn" onClick={()=>setRev(v=>v+1)}>Atualizar inscrições</button>
   {erro&&<p role="alert">{erro}</p>}
   {dados?.itens.length===0&&<p>Nenhuma inscrição vinculada.</p>}
-  {dados?.itens.map(i=><div key={i.inscricaoId}><p>{i.titulo} · {i.estadoInscricao}</p>{i.estadoInscricao==='CONFIRMADA'&&i.estadoExcursao!=='CANCELADA'&&<button type="button" className="be-btn" onClick={()=>setId(i.inscricaoId)}>Consultar operação</button>}</div>)}
+  {dados?.itens.map(i=><div key={i.inscricaoId}><p>{i.titulo} · {i.estadoInscricao}</p>{i.estadoInscricao==='CONFIRMADA'&&i.estadoExcursao!=='CANCELADA'&&<button type="button" className="be-btn" onClick={()=>setSelecao({resultado:atual,id:i.inscricaoId})}>Consultar operação</button>}</div>)}
   {pagina>0&&<button type="button" className="be-btn" onClick={()=>setPagina(p=>p-1)}>Anterior</button>}
   {dados&&pagina+1<dados.totalPaginas&&<button type="button" className="be-btn" onClick={()=>setPagina(p=>p+1)}>Próxima</button>}
   {id!==null&&dados?.itens.some(i=>i.inscricaoId===id)&&<Operacao key={id} api={api} id={id}/>}
