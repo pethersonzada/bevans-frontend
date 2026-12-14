@@ -1,6 +1,6 @@
+'use client';
 import {criarServicosTurmas,lerAssentos} from '../../../../packages/operations/turmas/index.ts';
 import {criarServicosPassageiros} from '../../../../packages/operations/passageiros/index.ts';
-'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {obterMenuPainel,abaAtivaNoMenu,tituloDaTela} from '../lib/painel-menu.mjs';
 import {NavegacaoPrincipal,MaisFerramentas} from './PainelNavegacao';
