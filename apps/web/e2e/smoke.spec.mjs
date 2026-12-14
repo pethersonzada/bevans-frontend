@@ -976,3 +976,32 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   await page.screenshot({path:testInfo.outputPath('painel-'+viewport.width+'.png'),fullPage:true,animations:'disabled'});
  });
 }
+
+test('GPS do motorista usa orientação compartilhada e descarta amostras inválidas',async ({page})=>{
+ await page.addInitScript(()=>{
+  let success=null;
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+   watchPosition(fn){success=fn;return 1;},
+   clearWatch(){success=null;},
+  }});
+  window.__fixtureGps=accuracy=>{if(!success)return false;success({timestamp:Date.now(),coords:{latitude:-8.1,longitude:-35.1,accuracy,speed:5,heading:90}});return true;};
+ });
+ await mockedLogin(page);
+ await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',estado:'EM_ANDAMENTO',viagemId:77,sentido:'IDA'}));
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/roteiro',route=>respond(route,[
+  {tipo:'ORIGEM',paradaId:null,nome:'Terminal',latitude:-8.1,longitude:-35.1,passageiros:[]},
+  {tipo:'DESTINO',paradaId:null,nome:'Campus',latitude:-8.2,longitude:-35.2,passageiros:[]},
+ ]));
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77',route=>respond(route,{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',contadores:{esperados:0},registros:[]}));
+ await page.route('https://api.bevans.invalid/viagens/77/localizacao',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):respond(route,{estado:'SEM_LOCALIZACAO'}));
+ await abrirArea(page,'Mapa e viagens');
+ await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+ await page.getByRole('button',{name:'Compartilhar GPS nesta aba'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__fixtureGps(5))).toBe(true);
+ await expect(page.getByText(/Orientação GPS:/)).toBeVisible();
+ await page.evaluate(()=>window.__fixtureGps(0));
+ await expect(page.getByText(/Orientação GPS:/)).toHaveCount(0);
+ await page.getByRole('button',{name:'Parar compartilhamento GPS'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__fixtureGps(5))).toBe(false);
+ await expect(page.getByText(/Orientação GPS:/)).toHaveCount(0);
+});
