@@ -279,6 +279,14 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
    await viagens.encerrarViagemConferida(id(turmaId),id(active),true);
   },'Viagem encerrada.');
  }
+ async function cancelTrip(){
+  if(!window.confirm('Cancelar a viagem ativa? A operação é registrada no servidor.'))return;
+  await write(async()=>{await viagens.cancelarViagemConferida(id(turmaId),id(active));setSharing(false);},'Viagem cancelada.');
+ }
+ async function replaceTrip(){
+  if(estado?.modalidade!=='PRIVADA'||!window.confirm('Encerrar a execução atual e iniciar uma nova viagem '+sentido+'? Nenhum passageiro pode estar embarcado.'))return;
+  await write(async()=>{await viagens.reiniciarViagem(id(turmaId),sentido,id(active),()=>{setSharing(false);setEstado(null);setSnapshot(null);});},'Nova viagem confirmada.');
+ }
  async function confirmPresence(){
   if(presenca!=='NAO_VOU'&&presenca!=='LIMPAR'){
    if(['IDA','AMBOS'].includes(presenca)){
@@ -352,7 +360,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     <p><strong>{load?'Consultando execução…':estado?.status==='ATIVA'?'Viagem ativa':estado?.status==='INATIVA'?'Sem viagem ativa':'Execução não confirmada'}</strong>{estado?.sentido?' · '+estado.sentido:''}{active?' · #'+active:''}</p>
     <div className="be-actions">
      {driver&&tipo==='VIAGEM'&&estado?.status==='INATIVA'&&!load&&<button className="be-btn primary" disabled={busy} onClick={start}>Iniciar {sentido==='IDA'?'ida':'volta'}</button>}
-     {driver&&tipo==='VIAGEM'&&estado?.status==='ATIVA'&&<button className="be-btn danger" disabled={busy} onClick={finish}>Encerrar viagem</button>}
+     {driver&&tipo==='VIAGEM'&&estado?.status==='ATIVA'&&<><button className="be-btn danger" disabled={busy} onClick={finish}>Encerrar viagem</button><button className="be-btn danger" disabled={busy} onClick={cancelTrip}>Cancelar viagem</button>{estado.modalidade==='PRIVADA'&&<button className="be-btn" disabled={busy} onClick={replaceTrip}>Substituir viagem privada</button>}</>}
      {driver&&active&&<button className={'be-btn '+(sharing?'danger':'primary')} onClick={()=>{setErro('');if(!navigator.geolocation){setErro('Geolocalização não disponível neste navegador.');return;}setOrientacao(null);setSharing(x=>!x);}}>{sharing?'Parar compartilhamento GPS':'Compartilhar GPS nesta aba'}</button>}
      {driver&&active&&pontos.length>=2&&<button type="button" className="be-btn" onClick={directions}>Traçar percurso rodoviário</button>}
     </div>

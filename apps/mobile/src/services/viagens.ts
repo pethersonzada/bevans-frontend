@@ -69,74 +69,9 @@ async function concluirIda(turmaId: number, viagemId: number, acao: 'concluir-id
         throw error;
     }
 }
-const cancelamentosPendentes = new Set<number>();
-export async function cancelarViagemConferida(turmaId: number, viagemEsperada: number): Promise<EstadoViagem> {
-    turmaIdValido(turmaId);
-    if (!Number.isSafeInteger(viagemEsperada) || viagemEsperada <= 0) throw new Error('Atualize a viagem antes de cancelar.');
-    if (cancelamentosPendentes.has(turmaId)) throw new Error('Já há um cancelamento em andamento.');
-    cancelamentosPendentes.add(turmaId);
-    const cancelada = (estado: EstadoViagem) => estado.status === 'INATIVA' &&
-        estado.estado === 'CANCELADA' && estado.ultimaViagemId === viagemEsperada;
-    try {
-        const atual = await consultarEstadoViagem(turmaId);
-        if (cancelada(atual)) { await encerrarGpsLocal(viagemEsperada); return atual; }
-        if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('A viagem mudou. Atualize antes de cancelar.');
-        let falha: unknown;
-        try {
-            const response = await apiFetch(`/viagens/${viagemEsperada}/cancelamento`, { method: 'PUT' });
-            if (!response.ok) throw await readApiError(response);
-        } catch (error) { falha = error; }
-        let oficial: EstadoViagem;
-        try { oficial = await consultarEstadoViagem(turmaId); }
-        catch { throw new Error('O cancelamento não foi confirmado. Atualize antes de tentar novamente.'); }
-        if (cancelada(oficial)) { await encerrarGpsLocal(viagemEsperada); return oficial; }
-        if (falha) throw falha;
-        throw new Error('O servidor não confirmou o cancelamento desta viagem. Atualize o estado.');
-    } finally { cancelamentosPendentes.delete(turmaId); }
-}
-
-export class TrocaViagemError extends Error {
-    constructor(public readonly etapa: 'verificar' | 'encerrar' | 'iniciar', public readonly anteriorEncerrada: boolean,
-        public readonly estado: EstadoViagem | null, public readonly original: unknown) {
-        super(anteriorEncerrada
-            ? `A viagem anterior foi encerrada. ${estado?.status === 'INATIVA' ? 'Não há viagem ativa. Use Iniciar para tentar uma nova partida.' : 'Não foi possível confirmar uma nova partida. Atualize o estado antes de continuar.'}`
-            : 'A substituição não foi concluída. Consulte o estado oficial antes de tentar novamente.');
-    }
-}
-const trocasPendentes = new Set<number>();
-export async function reiniciarViagem(turmaId: number, sentido: 'IDA' | 'VOLTA', viagemEsperada: number, onAnteriorEncerrada?: () => void) {
-    turmaIdValido(turmaId);
-    if (!['IDA', 'VOLTA'].includes(sentido) || !Number.isSafeInteger(viagemEsperada) || viagemEsperada <= 0) throw new Error('Confirme a viagem e o sentido antes de substituir.');
-    if (trocasPendentes.has(turmaId)) throw new Error('Já há uma troca de viagem em andamento.');
-    trocasPendentes.add(turmaId);
-    let etapa: 'verificar' | 'encerrar' | 'iniciar' = 'verificar';
-    let encerrada = false;
-    try {
-        const atual = await consultarEstadoViagem(turmaId);
-        if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('A viagem mudou. Atualize antes de confirmar outra substituição.');
-        const operacao = await apiRequest<{ contadores: { naVan: number } }>(`/operacoes/VIAGEM/${viagemEsperada}`);
-        if (!operacao?.contadores || !Number.isSafeInteger(operacao.contadores.naVan) || operacao.contadores.naVan !== 0) throw new Error('A troca exige operação disponível e nenhum passageiro embarcado. Registre os desembarques reais no controle da viagem.');
-        etapa = 'encerrar';
-        if (atual.modalidade === 'PRIVADA' && atual.sentido === 'IDA') {
-            // O backend exige chegada por GPS e resolução dos passageiros; não inventar motivo manual.
-            await concluirIdaConferida(turmaId, viagemEsperada);
-        } else {
-            await encerrarViagem(turmaId, viagemEsperada);
-        }
-        encerrada = true;
-        onAnteriorEncerrada?.();
-        etapa = 'iniciar';
-        await iniciarViagem(turmaId, sentido);
-        const estado = await consultarEstadoViagem(turmaId);
-        if (estado.status !== 'ATIVA' || estado.viagemId === viagemEsperada || estado.sentido !== sentido) throw new Error('A nova partida não foi confirmada.');
-        return estado;
-    } catch (error) {
-        let estado: EstadoViagem | null = null;
-        try { estado = await consultarEstadoViagem(turmaId); } catch { /* Unknown outcome must stay explicit. */ }
-        if (etapa === 'iniciar' && estado?.status === 'ATIVA' && estado.viagemId !== viagemEsperada && estado.sentido === sentido) return estado;
-        throw new TrocaViagemError(etapa, encerrada || (etapa === 'encerrar' && estado?.status === 'INATIVA'), estado, error);
-    } finally { trocasPendentes.delete(turmaId); }
-}
+export {TrocaViagemError} from '../../../../packages/operations/viagens/index.ts';
+export const cancelarViagemConferida=viagensCompartilhadas.cancelarViagemConferida;
+export const reiniciarViagem=viagensCompartilhadas.reiniciarViagem;
 
 export async function enviarPosicaoVan(viagemId: number, latitude: number, longitude: number, signal?: AbortSignal,
     amostra?: { precisao: number; observadoEm: string; velocidade?: number }) {

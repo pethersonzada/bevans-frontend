@@ -558,3 +558,5 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 - Catálogo: validação dos filtros e mutações de favorito/vínculo compartilhadas; Web mantém paginação por página e Android por cursor. Campus e região expostos na Web; filtros exclusivos de cursor ainda são diferença de plataforma.
 
 - Excursões do passageiro: listagem paginada e vínculo por X-Inscricao em Android/Web usando contrato autenticado existente. Operações individuais continuam no portal autorizado; vínculo não equivale a autorização para rastreamento ou acesso a dados do motorista.
+
+- Cancelamento de viagem e substituição privada: consumidor Web e Android usam a mesma validação da execução, leitura oficial e bloqueio de duplicação; a substituição de rota pública permanece separada. Nenhum embarque automático.
