@@ -14,8 +14,8 @@ assert.equal(installed.version,'27.11.0');
 const GitClient = require(path.join(cli,'build/vcs/clients/git')).default;
 const {makeProjectTarballAsync} = require(path.join(cli,'build/build/utils/repository'));
 async function main(){
- const files = execFileSync('git',['ls-files','-z','packages/maps','packages/navigation','packages/types','packages/api','packages/auth','packages/tracking','apps/mobile/metro.config.js','apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/eas.json'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
- for(const required of ['packages/maps/index.ts','packages/navigation/index.ts','packages/navigation/roteiro.ts','packages/navigation/direcoes.ts','packages/navigation/economia.ts','packages/types/index.ts','packages/types/validation.ts','packages/api/index.ts','packages/auth/index.ts','packages/tracking/index.ts','apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/eas.json'])
+ const files = execFileSync('git',['ls-files','-z','packages/maps','packages/navigation','packages/types','packages/api','packages/auth','packages/tracking','packages/operations','apps/mobile/metro.config.js','apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/eas.json'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
+ for(const required of ['packages/maps/index.ts','packages/navigation/index.ts','packages/navigation/roteiro.ts','packages/navigation/direcoes.ts','packages/navigation/economia.ts','packages/types/index.ts','packages/types/validation.ts','packages/api/index.ts','packages/auth/index.ts','packages/tracking/index.ts','packages/operations/turmas/index.ts','packages/operations/passageiros/index.ts','packages/operations/enderecos/index.ts','apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/eas.json'])
   assert.ok(files.includes(required),'Arquivo necessário não versionado: '+required);
  const vcs = new GitClient({maybeCwdOverride:mobile,requireCommit:eas.cli?.requireCommit===true});
  let arquivo;
