@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: pethersonzada/bevans-backend
-          ref: 'df302caa3ce9a5ba4de3bdc9922658a200566b11'
+          ref: '1219a32934692b99b292601e69cabb7184a260a5'
           path: backend-validation
           fetch-depth: 0
           persist-credentials: false
