@@ -36,7 +36,7 @@ export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signa
    return {instruction:m.instrucao,distance:Math.max(0,medidas.acumuladas[prox]-medidas.acumuladas[m.indiceRota])};
   });
   sessao.ultimoSucesso=agora;
-  return {geometria:result.coordenadas,instrucoes,limiteAtual:limite>0?limite:null,pendentes:indices.length,distancia:medidas.acumuladas.at(-1)};
+  return {geometria:result.coordenadas,instrucoes,limiteAtual:limite>0?limite:null,pendentes:indices.length,distancia:medidas.acumuladas.at(-1),manobras:result.manobras,duracaoAtual:result.duracoes[0]??null};
  }catch(e){
   if(e instanceof ErroDirecoes){sessao.esperaProvedor=Math.max(sessao.esperaProvedor,agora+e.tentarAposMs);if(e.codigo==='Orcamento')sessao.orcamentoEsgotado=true;}
   throw e;

@@ -300,3 +300,10 @@ export function estimarSegundosRestantes(duracoes: (number | null)[], limites: n
     }
     return segundos;
 }
+
+/** Seleção por progresso físico, restrita à perna oficial atual. */
+export function selecionarManobra(manobras: Manobra[], acumuladas: number[], inicio: number, fim: number, metros: number): Manobra | null {
+    return manobras.find(m => m.indiceRota >= inicio && m.indiceRota <= fim &&
+        (!m.tipo.startsWith('arrive') || m.indiceRota !== inicio || inicio === fim) &&
+        acumuladas[m.indiceRota] >= metros - 5) ?? null;
+}
