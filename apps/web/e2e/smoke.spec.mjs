@@ -1268,3 +1268,44 @@ test('histórico descarta resposta atrasada ao trocar a turma',async ({page})=>{
   await expect(page.getByText('12/12/2026 às 07:30',{exact:true})).toHaveCount(0);
  }finally{release();}
 });
+
+test('excursão vinculada permite embarque e desembarque versionados, histórico e revogação',async ({page})=>{
+ await mockedLogin(page,'PASSAGEIRO');
+ const handle=fn=>route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):fn(route);
+ const credencial='credencial-sintetica-fase8';
+ const inscricao={inscricaoId:21,excursaoId:7,titulo:'Excursão vinculada QA',destinoNome:'Destino QA',partidaEm:'2026-12-14T12:00:00Z',retornoEm:null,estadoExcursao:'PUBLICADA',estadoInscricao:'CONFIRMADA'};
+ let linked=false,revoked=false,reg={id:31,inscricaoId:21,estado:'AGUARDANDO',versao:0},events=[],changes=[];
+ await page.route('https://api.bevans.invalid/passageiro/excursoes?*',handle(route=>respond(route,{itens:linked?[inscricao]:[],total:linked?1:0,pagina:0,tamanho:20,totalPaginas:linked?1:0})));
+ await page.route('https://api.bevans.invalid/passageiro/excursoes/vincular',handle(route=>{
+  expect(route.request().headers()['x-inscricao']).toBe(credencial);expect(route.request().url()).not.toContain(credencial);linked=true;return respond(route,inscricao);
+ }));
+ await page.route('https://api.bevans.invalid/operacoes/EXCURSAO/inscricao/21/minhas',handle(route=>respond(route,[{execucaoId:9,sentido:'IDA',estado:'EM_ANDAMENTO',iniciadaEm:'2026-12-14T12:00:00Z',finalizadaEm:null}])));
+ await page.route('https://api.bevans.invalid/operacoes/EXCURSAO/9/minha',handle(route=>revoked?respond(route,{message:'Sem acesso'},403):respond(route,reg)));
+ await page.route('https://api.bevans.invalid/operacoes/EXCURSAO/9/minha/historico',handle(route=>respond(route,events)));
+ await page.route('https://api.bevans.invalid/operacoes/EXCURSAO/9/minha/estado',handle(route=>{
+  const payload=route.request().postDataJSON();changes.push(payload);
+  expect(payload.versao).toBe(reg.versao);expect(payload.correcao).toBe(false);
+  const old=reg.estado;reg={...reg,estado:payload.estado,versao:reg.versao+1};
+  events.push({id:reg.versao,anterior:old,novo:reg.estado,criadoEm:'2026-12-14T12:01:00Z',versaoRegistro:reg.versao,correcao:false});return respond(route,reg);
+ }));
+ page.on('dialog',d=>d.accept());
+ await abrirArea(page,'Operações');
+ await page.getByLabel('Credencial individual').fill(credencial);
+ await page.getByRole('button',{name:'Vincular inscrição'}).click();
+ await expect(page.getByText('Excursão vinculada QA · CONFIRMADA')).toBeVisible();
+ await page.getByRole('button',{name:'Consultar operação'}).click();
+ await page.getByRole('button',{name:'Consultar minhas execuções'}).click();
+ await page.getByRole('button',{name:'Ida · EM_ANDAMENTO'}).click();
+ await expect(page.getByText('Meu estado: Aguardando')).toBeVisible();
+ await page.getByRole('button',{name:'Confirmar: Embarcado',exact:true}).click();
+ await expect(page.getByText('Meu estado: Embarcado')).toBeVisible();
+ await page.getByRole('button',{name:'Confirmar: Desembarcado',exact:true}).click();
+ await expect(page.getByText('Meu estado: Desembarcado')).toBeVisible();
+ await page.locator('section.be-card').filter({has:page.getByRole('heading',{name:'Meu embarque e histórico'})}).getByRole('button',{name:'Meu histórico',exact:true}).click();
+ await expect(page.getByText(/Desembarcado · /)).toBeVisible();
+ expect(changes).toEqual([{estado:'EMBARCADO',versao:0,correcao:false},{estado:'DESEMBARCADO',versao:1,correcao:false}]);
+ revoked=true;
+ await page.getByRole('button',{name:'Atualizar meu estado',exact:true}).click();
+ await expect(page.getByText('Consulta ou alteração não confirmada. Atualize antes de repetir.')).toBeVisible();
+ await expect(page.getByText('Meu estado: Desembarcado')).toHaveCount(0);
+});
