@@ -8,10 +8,16 @@ export type UpdateTransport={
  wifi?():Promise<boolean>;
  preferencias?():Promise<{channel:Channel;wifiAuto:boolean}>;
  preferir?(channel:Channel,wifiAuto:boolean):Promise<boolean>;
+ installStatus?():Promise<InstallationStatus>;
+ requestPermission?():Promise<boolean>;
+ prepareInstall?(variant:Artifact['variant']):Promise<number>;
+ confirmInstall?():Promise<boolean>;
+ cancelInstall?():Promise<boolean>;
  addListener(name:'progresso',listener:(p:{bytes:number;total:number})=>void):{remove():void};
 };
-type State={channel:Channel;wifiAuto:boolean;installed:Installed|null;manifest:Manifest|null;decision:UpdateDecision|null;lastCheck:number|null;phase:'idle'|'checking'|'downloading'|'ready'|'error'|'unconfigured';progress:number;message:string};
-const initial:State={channel:'stable',wifiAuto:false,installed:null,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0,message:''};
+export type InstallationStatus={state:string;sessionId:number;canConfirm:boolean;permission:boolean;history:string};
+type State={installation:InstallationStatus|null;channel:Channel;wifiAuto:boolean;installed:Installed|null;manifest:Manifest|null;decision:UpdateDecision|null;lastCheck:number|null;phase:'idle'|'checking'|'downloading'|'ready'|'error'|'unconfigured';progress:number;message:string};
+const initial:State={installation:null,channel:'stable',wifiAuto:false,installed:null,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0,message:''};
 export function createUpdateController(native:UpdateTransport|null,now:()=>number=Date.now){
 let state=initial,generation=0,pending=false,scope='';
 const listeners=new Set<()=>void>();
@@ -21,6 +27,11 @@ return {
  subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
  snapshot:()=>state,
  session(next:string){if(scope!==next){scope=next;generation++;native?.cancelar();state={...initial};for(const listener of listeners)listener();}},
+ async reconcile(){if(!native?.installStatus)return;try{publish({installation:await native.installStatus()});}catch{publish({message:'Não foi possível consultar a instalação pendente.'});}},
+ async install(allowed:()=>Promise<boolean>){if(pending||state.phase!=='ready'||!state.decision?.artifact||!native?.prepareInstall)return;pending=true;try{if(!await allowed()){publish({message:'Instalação bloqueada: segurança operacional não confirmada.'});return;}const status=await native.installStatus?.();if(!status?.permission){publish({message:'Autorize a instalação desta fonte nas configurações do Android.'});return;}await native.prepareInstall(state.decision.artifact.variant);publish({installation:await native.installStatus?.()??null,message:'Confirme pelo instalador Android.'});}catch(e){publish({message:errorText(e)});}finally{pending=false;}},
+ async confirm(allowed:()=>Promise<boolean>){if(pending||!native?.confirmInstall)return;pending=true;try{if(!await allowed()){publish({message:'Instalação bloqueada: segurança operacional não confirmada.'});return;}await native.confirmInstall();}catch(e){publish({message:errorText(e)});}finally{pending=false;}},
+ async cancelInstallation(){if(pending||!native?.cancelInstall)return;pending=true;try{const ok=await native.cancelInstall();publish({installation:await native.installStatus?.()??null,message:ok?'Instalação cancelada.':'Instalação pendente; aguarde o resultado do Android.'});}finally{pending=false;}},
+ async permission(){try{await native?.requestPermission?.();}catch(e){publish({message:errorText(e)});}},
  async preferences(){if(!native?.preferencias)return;const own=generation;try{const p=await native.preferencias();if(own===generation&&['stable','experimental'].includes(p.channel))publish(p);}catch{}},
  async prefer(channel:Channel,wifiAuto:boolean){if(pending||!native?.preferir)return;pending=true;try{await native.preferir(channel,wifiAuto);native.cancelar();generation++;publish({channel,wifiAuto,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0});}finally{pending=false;}},
  async check(force=false){
