@@ -25,6 +25,8 @@ jobs:
           path: backend-validation
           fetch-depth: 0
           persist-credentials: false
+      - name: Triagem semântica de módulos, assets e endpoints
+        run: python3 -B .github/scripts/audit_semantic_refs.py
       - name: Classificar ancestralidade, patches, PRs, pins e recursos
         env:
           GH_TOKEN: ${{ github.token }}
