@@ -17,6 +17,12 @@ function load(file, mocks = {}, globals = {}) {
             return load('../../packages/maps/index.ts', {}, globals);
         if (file === 'src/services/motorNavegacao.ts' && name === '../../../../packages/navigation/index')
             return load('../../packages/navigation/index.ts', {'../maps/index.ts': mocks['./geometriaNavegacao'] ?? load('../../packages/maps/index.ts', {}, globals)}, globals);
+        if (file === 'src/services/roteiroNavegacao.ts' && name === '../../../../packages/navigation/roteiro')
+            return load('../../packages/navigation/roteiro.ts', {'../maps/index.ts':load('../../packages/maps/index.ts',{},globals)},globals);
+        if (file === 'src/services/direcoesNavegacao.ts' && name === '../../../../packages/navigation/direcoes')
+            return load('../../packages/navigation/direcoes.ts', {'../maps/index.ts':mocks['./geometriaNavegacao'] ?? load('src/services/geometriaNavegacao.ts',{},globals),'./roteiro.ts':mocks['./roteiroNavegacao'] ?? load('src/services/roteiroNavegacao.ts',{},globals)},globals);
+        if (file === 'src/services/economiaDirecoes.ts' && name === '../../../../packages/navigation/economia')
+            return load('../../packages/navigation/economia.ts',{},globals);
         if (!(name in mocks)) throw Error(`Import inesperado: ${name}`);
         return mocks[name];
     }, Error, Response, Headers, AbortController, setTimeout, clearTimeout, ...globals });

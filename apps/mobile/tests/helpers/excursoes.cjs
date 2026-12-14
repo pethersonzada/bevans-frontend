@@ -34,7 +34,7 @@ function harness(entry,{services={},resources=()=>({data:null,error:'',reload(){
    if(name.endsWith('AppModal'))return {AppModal:'Modal'};
    if(name.endsWith('AsyncState'))return {AsyncState:'Async'};
    if(name.endsWith('GestaoExcursao'))return {GestaoExcursao:'Management'};
-   if(name.startsWith('.')){const target=path.resolve(path.dirname(file),name);for(const ext of ['.ts','.tsx'])if(fs.existsSync(target+ext))return load(target+ext);}
+   if(name.startsWith('.')){const target=path.resolve(path.dirname(file),name);if(/\.tsx?$/.test(target)&&fs.existsSync(target))return load(target);for(const ext of ['.ts','.tsx'])if(fs.existsSync(target+ext))return load(target+ext);}
    throw Error('Unexpected import '+name+' in '+file);
   }
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:request,process:{env},Date,Error,Number,JSON,Intl,URL,URLSearchParams,console,AbortController,setTimeout,clearTimeout});return exports;
