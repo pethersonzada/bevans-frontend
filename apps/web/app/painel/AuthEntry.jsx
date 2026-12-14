@@ -1,5 +1,6 @@
 'use client';
 import {criarServicosTurmas,lerAssentos,corpoDadosTurma} from '../../../../packages/operations/turmas/index.ts';
+import {criarCatalogo} from '../../../../packages/operations/rotas/catalogo.ts';
 import {criarServicosPassageiros} from '../../../../packages/operations/passageiros/index.ts';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {obterMenuPainel,abaAtivaNoMenu,tituloDaTela} from '../lib/painel-menu.mjs';
@@ -243,7 +244,9 @@ function GestaoTurma({api,profile,turma,reload,onResult}){
  function abrir(){base.current=turma;setNome(turma.nome||'');setTurno(turma.turno||'');setCapacidade(String(turma.capacidade??''));setOpen(v=>!v);}
  return <><Button onClick={abrir}>{open?'Fechar gestão':'Gerenciar turma'}</Button>{open&&<div className="be-form"><Alert error={feedback||detalhes.error}/>{sucesso&&<p role="status">{sucesso}</p>}{detalhes.loading?<Empty>Consultando turma…</Empty>:detalhes.data&&<><p>Ocupados: {detalhes.data[0].ocupados} · Disponíveis: {detalhes.data[0].disponiveis??'não configuradas'}</p><form onSubmit={e=>{e.preventDefault();executar(()=>servicos.salvarDadosTurma(profile.id,base.current,nome,turno,lerAssentos(capacidade)),'Dados da turma atualizados.');}} className="be-form"><label>Nome da turma<input required value={nome} onChange={e=>setNome(e.target.value)}/></label><label>Turno da turma<input required value={turno} onChange={e=>setTurno(e.target.value)}/></label><label>Capacidade da turma<input required type="number" min="1" max="2147483647" value={capacidade} onChange={e=>setCapacidade(e.target.value)}/></label><button className="be-btn primary" disabled={busy}>Salvar dados da turma</button></form><Button disabled={busy} onClick={()=>{if(window.confirm('Regenerar o código de convite?'))executar(()=>servicos.regenerarCodigoTurma(turma.id),'Código regenerado.');}}>Regenerar código</Button><h3>Passageiros aprovados</h3>{detalhes.data[1].length?detalhes.data[1].map(p=><div className="be-item" key={p.id}><strong>{p.nome}</strong><p>{p.status||'Sem confirmação de presença'}</p><Button disabled={busy} onClick={()=>{if(window.confirm('Remover este passageiro da turma?'))executar(()=>passageiros.removerPassageiroTurma(turma.id,p.id),'Passageiro removido.');}}>Remover passageiro</Button></div>):<Empty>Nenhum passageiro aprovado.</Empty>}</>}</div>}</>;
 }
-function Rotas({api,driver,aviso}){
+function Rotas({api,driver,aviso,profile}){
+ const catalogo=criarCatalogo(api);
+ const [vaga,setVaga]=useState('');
  const [filtros,setFiltros]=useState(()=>({...filtrosCatalogoIniciais}));
  const [aplicados,setAplicados]=useState(()=>({}));
  const [paginaAtual,setPaginaAtual]=useState(0);
@@ -259,7 +262,7 @@ function Rotas({api,driver,aviso}){
  const routeRequest=useRef(0);
  function limparDetalhes(){
   routeRequest.current++;
-  setSelected(null);setRoute(null);setLoadingDetails(false);setFeedback('');
+  setSelected(null);setRoute(null);setLoadingDetails(false);setFeedback('');setVaga('');
  }
  function pesquisar(e){
   e.preventDefault();
@@ -285,7 +288,7 @@ function Rotas({api,driver,aviso}){
  }
  const open=useCallback(async(id)=>{
   const request=++routeRequest.current;
-  setFeedback('');setRoute(null);setSelected(id);setLoadingDetails(true);
+  setFeedback('');setRoute(null);setSelected(id);setLoadingDetails(true);setVaga('');
   try{
    const r=await api(ep.rota(id));
    if(r?.id!==id)throw Error('O servidor retornou outra rota.');
@@ -302,7 +305,7 @@ function Rotas({api,driver,aviso}){
    await task();
    list.reload();
    if(selected&&consulta===routeRequest.current)await open(selected);
-  }catch(e){if(consulta===routeRequest.current)setFeedback(e.message);}
+  }catch(e){list.reload();if(consulta===routeRequest.current)setFeedback(e.message);}
   finally{setBusy(false);}
  }
  return <section className="be-section"><div className="be-row"><h2>{driver?'Gerenciamento de rotas públicas':'Catálogo de rotas públicas'}</h2><Button onClick={list.reload}>Atualizar</Button></div><Alert error={list.error||feedback}/>
@@ -311,7 +314,7 @@ function Rotas({api,driver,aviso}){
    <label>Buscar rotas<input maxLength={160} placeholder="Nome, destino, campus ou região" value={filtros.q} onChange={e=>setFiltros(p=>({...p,q:e.target.value}))}/></label>
    <label>Cidade de operação<input maxLength={160} placeholder="Ex.: Recife" value={filtros.cidade} onChange={e=>setFiltros(p=>({...p,cidade:e.target.value}))}/></label>
    <label>Destino<input maxLength={160} placeholder="Destino da rota" value={filtros.destino} onChange={e=>setFiltros(p=>({...p,destino:e.target.value}))}/></label>
-   <label>Turno<input maxLength={160} placeholder="Ex.: Manhã" value={filtros.turno} onChange={e=>setFiltros(p=>({...p,turno:e.target.value}))}/></label>
+   <label>Campus<input maxLength={160} value={filtros.campus} onChange={e=>setFiltros(p=>({...p,campus:e.target.value}))}/></label><label>Região<input maxLength={160} value={filtros.regiao} onChange={e=>setFiltros(p=>({...p,regiao:e.target.value}))}/></label><label>Turno<input maxLength={160} placeholder="Ex.: Manhã" value={filtros.turno} onChange={e=>setFiltros(p=>({...p,turno:e.target.value}))}/></label>
    <label>Categoria<select value={filtros.categoria} onChange={e=>setFiltros(p=>({...p,categoria:e.target.value}))}>
     <option value="">Todas as categorias</option><option value="UNIVERSITARIA">Universitária</option><option value="ESCOLAR">Escolar</option><option value="OUTROS">Outras</option>
    </select></label>
@@ -328,7 +331,7 @@ function Rotas({api,driver,aviso}){
   </div>
   <p className="be-muted">Os filtros são aplicados ao selecionar “Buscar rotas”. Os resultados exibem apenas informações públicas autorizadas.</p>
  </form>}
- {list.loading?<Empty>Consultando rotas…</Empty>:!resultados?.length?<Empty>{list.error?'Não foi possível carregar as rotas. Tente atualizar.':'Nenhuma rota encontrada para os filtros informados.'}</Empty>:<div className="be-grid">{resultados.map(r=><Panel key={r.id} title={r.nome}><p>{r.cidade} {r.modo?`· ${r.modo}`:''}</p><p className="be-muted">{r.destinoNome||r.destino||''}</p><p className="be-muted">{driver?(r.publicada?'Publicada':'Não publicada'):`Vagas: ${r.vagas?.disponiveis??'indisponível'}`}</p><div className="be-actions"><Button onClick={()=>open(r.id)}>Detalhes oficiais</Button>{!driver&&<Button disabled={busy} onClick={()=>write(async()=>{const response=await api(ep.favoritas(r.id),{method:r.favorita?'DELETE':'PUT'});return response;})}>{r.favorita?'Remover favorito':'Favoritar'}</Button>}</div></Panel>)}</div>}
+ {list.loading?<Empty>Consultando rotas…</Empty>:!resultados?.length?<Empty>{list.error?'Não foi possível carregar as rotas. Tente atualizar.':'Nenhuma rota encontrada para os filtros informados.'}</Empty>:<div className="be-grid">{resultados.map(r=><Panel key={r.id} title={r.nome}><p>{r.cidade} {r.modo?`· ${r.modo}`:''}</p><p className="be-muted">{r.destinoNome||r.destino||''}</p><p className="be-muted">{driver?(r.publicada?'Publicada':'Não publicada'):`Vagas: ${r.vagas?.disponiveis??'indisponível'}`}</p><div className="be-actions"><Button onClick={()=>open(r.id)}>Detalhes oficiais</Button>{!driver&&<Button disabled={busy} onClick={()=>write(async()=>{await catalogo.alterarFavorito(r.id,!r.favorita);})}>{r.favorita?'Remover favorito':'Favoritar'}</Button>}</div></Panel>)}</div>}
  {!driver&&!list.loading&&!list.error&&list.data&&<nav className="be-catalogo-pagination" aria-label="Paginação do catálogo">
    <p role="status" className="be-muted">{list.data.total} {list.data.total===1?'rota encontrada':'rotas encontradas'}{list.data.totalPaginas>0?` · Página ${list.data.pagina+1} de ${list.data.totalPaginas}`:''}</p>
    {list.data.totalPaginas>1&&<div className="be-actions">
@@ -339,8 +342,23 @@ function Rotas({api,driver,aviso}){
  {selected&&loadingDetails&&<p role="status" className="be-muted">Carregando a rota selecionada…</p>}
  {selected&&!loadingDetails&&!route&&!feedback&&<Empty>Não foi possível apresentar os detalhes da rota.</Empty>}
  {route&&<Panel title={`Rota: ${route.nome}`}><p>{route.origemNome} → {route.destinoNome}</p><p>{route.modo} · {route.categoria} · IDA {route.horarioIda||'não configurada'} · VOLTA {route.horarioVolta||'não configurada'}</p><p className="be-muted">Dias: {route.dias?.join(', ')}</p><h3>Paradas</h3>{route.paradas?.length?<div className="be-list">{route.paradas.map((p,i)=><div key={p.id||i} className="be-item">{i+1}. {p.nome}</div>)}</div>:<Empty>Sem paradas cadastradas.</Empty>}
- {driver?<><p className="be-alert">A publicação altera o catálogo. Confira os dados e confirme conscientemente.</p><div className="be-actions"><Button disabled={busy} onClick={()=>write(async()=>{if(!window.confirm(`${route.publicada?'Despublicar':'Publicar'} a rota ${route.nome}?`))return;const r=await api(`/rotas-publicas/${idSeguro(route.id)}/publicacao`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:!route.publicada})});if(!r||r.publicada===route.publicada)throw Error('O servidor não confirmou a publicação.');})}>{route.publicada?'Despublicar rota':'Publicar rota'}</Button></div></>:<EmbarquePublicoWeb key={route.id} api={api} rota={route} onChanged={list.reload}/>}
+ {driver?<><p className="be-alert">A publicação altera o catálogo. Confira os dados e confirme conscientemente.</p><div className="be-actions"><Button disabled={busy} onClick={()=>write(async()=>{if(!window.confirm(`${route.publicada?'Despublicar':'Publicar'} a rota ${route.nome}?`))return;const r=await api(`/rotas-publicas/${idSeguro(route.id)}/publicacao`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:!route.publicada})});if(!r||r.publicada===route.publicada)throw Error('O servidor não confirmou a publicação.');})}>{route.publicada?'Despublicar rota':'Publicar rota'}</Button></div></>:<><VinculoRotaWeb key={route.id} api={api} profile={profile} rota={route} vaga={vaga} setVaga={setVaga}/><EmbarquePublicoWeb key={route.id} api={api} rota={route} onChanged={list.reload}/></>}
  </Panel>}</section>;
+}
+
+function VinculoRotaWeb({api,profile,rota,vaga,setVaga}){
+ const vinculos=useAsync(s=>criarServicosTurmas(api).listarTurmasPassageiro(profile.id,s),[profile.id,rota.id]);
+ const trava=useRef(false);
+ const [busy,setBusy]=useState(false);
+ async function pedir(){
+  if(trava.current||vaga||!window.confirm('Solicitar vínculo com esta rota?'))return;
+  trava.current=true;setBusy(true);
+  try{const r=await criarCatalogo(api).solicitarVagaRota(rota.id);setVaga(r.status==='APROVADO'?'Vínculo aprovado.':'Solicitação pendente de aprovação.');}
+  catch{setVaga('Resultado não confirmado. Consulte suas solicitações antes de repetir.');}
+  finally{vinculos.reload();setBusy(false);}
+ }
+ if(!Number.isSafeInteger(rota.turmaId)||rota.turmaId<=0)return null;
+ return <section className="be-section"><h3>Vínculo com a turma</h3><Alert error={vinculos.error}/>{vinculos.data?.some(t=>t.id===rota.turmaId)?<p>Você já possui vínculo com esta turma.</p>:<Button disabled={busy||vinculos.loading||!!vinculos.error||!!vaga} onClick={pedir}>Solicitar vaga na rota</Button>}{vaga&&<p role="status">{vaga}</p>}</section>;
 }
 function Solicitacoes({api,profile,driver}){
  const servicos=criarServicosTurmas(api),passageiros=criarServicosPassageiros(api);
