@@ -8,4 +8,4 @@
 Custo adicional contratado: R$ 0. Nenhuma dessas ações de produção integra o escopo deste documento.
 
 ## Estado da execução de fechamento
-Os merges #162, #163 e #164 estão no experimental, SHA ff40fb3e38aa220c6da9f2ac2d901514e2d3263d. #160 deve passar Kotlin e PackageInstaller no candidato reconciliado; depois, os mesmos gates no merge. Não confundir fixture com homologação física. #165 adiciona consumidores de notificações, catálogo e inscrições vinculadas, ainda sujeitos aos checks. A Fase 9 permanece bloqueada até evidências cumulativas, análise de diferenças restantes e autorização explícita para produção.
+Os merges #162, #163 e #164 estão no experimental, SHA ff40fb3e38aa220c6da9f2ac2d901514e2d3263d. #160 integrado por merge 0f7a070a159b521c27f235d7d436f19d0b40d439 após 12/12 checks no candidato e com revalidação pós-merge iniciada. Não confundir fixture com homologação física. #165 adiciona consumidores de notificações, catálogo e inscrições vinculadas, ainda sujeitos aos checks. A Fase 9 permanece bloqueada até evidências cumulativas, análise de diferenças restantes e autorização explícita para produção.

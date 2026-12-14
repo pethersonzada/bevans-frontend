@@ -1,0 +1,8 @@
+// Resolution fallback for the exact published Foojay plugin, not a replacement plugin.
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.resolutionStrategy.eachPlugin {
+        if (requested.id.id == 'org.gradle.toolchains.foojay-resolver-convention' && requested.version == '1.0.0') {
+            useModule('org.gradle.toolchains:foojay-resolver:1.0.0')
+        }
+    }
+}

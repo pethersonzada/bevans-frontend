@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Location from 'expo-location';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { errorMessage, apiAccountUid, getApiSession, isApiSessionActive } from '../config/api';
+import { errorMessage, apiAccountUid, getApiSession, isApiSessionActive, registrarGpsAtualizacao } from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
 import { criarMotorNavegacao } from '../services/motorNavegacao';
 import { publicarGps, consultarGps } from '../services/rastreamento';
@@ -20,6 +20,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         if (!ativo || !conta) return;
         const authSession=getApiSession();
         if(!authSession)return;
+        const liberarGps=registrarGpsAtualizacao?.();
         const autenticado=()=>isApiSessionActive(authSession);
         let montado = true;
         let terminal = false;
@@ -147,6 +148,7 @@ export function useCompartilhamentoGps(tipo: string, id: string, ativo: boolean,
         });
         return () => {
             montado = false;
+            liberarGps?.();
             authSession.signal.removeEventListener('abort',encerrar);
             verificacao?.abort();
             pausar();
