@@ -16,7 +16,7 @@ function autenticacao() {
     const nome = 'bevans-web';
     const app = getApps().find(item => item.name === nome) || initializeApp({apiKey: firebaseApiKey()}, nome);
     auth = initializeAuth(app, {persistence: [indexedDBLocalPersistence, browserLocalPersistence]});
-    auth.beforeAuthStateChanged?.(next=>{if(auth.currentUser!==next)acesso.invalidar(auth.currentUser);});
+    auth.beforeAuthStateChanged?.(next=>{if(auth.currentUser!==next)acesso.invalidar(auth.currentUser);},()=>acesso.restaurarTransicao(auth.currentUser));
   }
   return auth;
 }
@@ -28,6 +28,7 @@ function assinar(listener) {
   ouvintes.add(listener);
   if (!observar) {
     const atualizar = user => {
+      acesso.identidadeObservada(user);
       identidade = user;
       for (const notify of ouvintes) notify();
     };
