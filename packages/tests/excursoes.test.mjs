@@ -46,3 +46,12 @@ test('operação vinculada usa somente rotas individuais, valida inscrição e v
  assert.equal(calls.at(-1)[0],'/operacoes/EXCURSAO/9/minha/historico');
  r=[...r,...r];await assert.rejects(s.historico(9),/Histórico/);
 });
+
+test('vínculo transmite credencial somente no header individual e aceita cancelamento',async()=>{
+ const {criarExcursoesPassageiro}=await import('../operations/excursoes/passageiro.ts');
+ const controller=new AbortController();let call;
+ const s=criarExcursoesPassageiro(async(path,opts)=>{call={path,opts};return null;});
+ await s.vincular('  sintetica  ',controller.signal);
+ assert.equal(call.path,'/passageiro/excursoes/vincular');assert.equal(call.opts.method,'POST');assert.equal(call.opts.headers['X-Inscricao'],'sintetica');assert.equal(call.opts.signal,controller.signal);
+ await assert.rejects(s.vincular('credencial invalida'),/Credencial/);
+});

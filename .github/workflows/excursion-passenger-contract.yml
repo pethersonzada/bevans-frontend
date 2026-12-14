@@ -1,0 +1,53 @@
+name: Contrato individual de excursões com backend fixado
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/operations/excursoes/**','apps/mobile/src/components/excursoes/**','apps/web/app/painel/**','.github/workflows/excursion-passenger-contract.yml','.github/scripts/excursion-passenger-contract.mjs']
+  push:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/operations/excursoes/**','apps/mobile/src/components/excursoes/**','apps/web/app/painel/**','.github/workflows/excursion-passenger-contract.yml','.github/scripts/excursion-passenger-contract.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  individual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKEND_SHA: '7e01d109061daaa0011084fbda7d88d9325eaf14'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: '7e01d109061daaa0011084fbda7d88d9325eaf14'
+          path: backend-validation
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Conferir revisões e preparar mirror Maven
+        env:
+          FRONTEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$FRONTEND_SHA"
+          test "$(git -C backend-validation rev-parse HEAD)" = "$BACKEND_SHA"
+          echo "BEVANS_PASSAGEIRO_FIXTURE=$RUNNER_TEMP/passageiro-sintetico.json" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/bevans-maven-settings.xml" <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><mirrors><mirror><id>central-google-mirror</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
+          EOF
+      - name: Operação individual HTTP, isolamento, versão e progressão
+        working-directory: backend-validation
+        run: mvn --settings "$RUNNER_TEMP/bevans-maven-settings.xml" --batch-mode --no-transfer-progress -Dtest=ExcursaoPassageiroHttpTest#matrizProgressaoOficialEPassageiroVinculado test
+      - name: Consumir respostas sintéticas reais no núcleo compartilhado
+        run: node --experimental-strip-types .github/scripts/excursion-passenger-contract.mjs "$BEVANS_PASSAGEIRO_FIXTURE"
+      - name: Remover fixture local
+        if: always()
+        run: rm -f "$BEVANS_PASSAGEIRO_FIXTURE"

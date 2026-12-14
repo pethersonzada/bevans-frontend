@@ -38,12 +38,31 @@ function Operacao({api,id}){
 }
 export default function PassageiroExcursaoWeb({api}){
  const [pagina,setPagina]=useState(0),[resultado,setResultado]=useState(null),[selecao,setSelecao]=useState(null),[rev,setRev]=useState(0);
+ const [form,setForm]=useState(null),[status,setStatus]=useState(null);
+ const pedido=useRef(null);
+ const credencial=form?.api===api?form.valor:'';
+ const mensagem=status?.api===api?status.texto:'';
+ const vinculando=status?.api===api&&status.busy===true;
+ useEffect(()=>()=>{pedido.current?.abort();pedido.current=null;},[api]);
+ async function vincular(e){
+  e.preventDefault();if(pedido.current||!credencial.trim())return;
+  const c=new AbortController();pedido.current=c;setStatus({api,busy:true,texto:''});
+  try{await criarExcursoesPassageiro(api).vincular(credencial,c.signal);
+   if(!c.signal.aborted&&pedido.current===c){setForm({api,valor:''});setStatus({api,busy:false,texto:'Vínculo registrado. Consulte a lista atualizada.'});setRev(v=>v+1);}
+  }catch{if(!c.signal.aborted&&pedido.current===c){setStatus({api,busy:false,texto:'Vínculo não confirmado. Consulte a lista antes de repetir.'});setRev(v=>v+1);}}
+  finally{if(pedido.current===c)pedido.current=null;}
+ }
  const atual=resultado?.api===api&&resultado?.pagina===pagina&&resultado?.rev===rev?resultado:null;
  const dados=atual?.dados??null,erro=atual?.erro??'',id=selecao?.resultado===atual?selecao.id:null;
  useEffect(()=>{const c=new AbortController();
  criarExcursoesPassageiro(api).listar(pagina,c.signal).then(r=>{if(!c.signal.aborted)setResultado({api,pagina,rev,dados:r});}).catch(()=>{if(!c.signal.aborted)setResultado({api,pagina,rev,erro:'Não foi possível consultar as inscrições vinculadas.'});});
  return()=>c.abort();},[api,pagina,rev]);
  return <section className="be-section"><h3>Minhas excursões vinculadas</h3>
+  <form className="be-form" onSubmit={vincular}>
+   <label>Credencial individual<input type="password" autoComplete="off" maxLength={512} value={credencial} disabled={vinculando} onChange={e=>setForm({api,valor:e.target.value})}/></label>
+   <button type="submit" className="be-btn" disabled={vinculando||!credencial.trim()}>Vincular inscrição</button>
+  </form>
+  {mensagem&&<p role="status">{mensagem}</p>}
   <button type="button" className="be-btn" onClick={()=>setRev(v=>v+1)}>Atualizar inscrições</button>
   {erro&&<p role="alert">{erro}</p>}
   {dados?.itens.length===0&&<p>Nenhuma inscrição vinculada.</p>}
