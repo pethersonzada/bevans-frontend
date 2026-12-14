@@ -29,7 +29,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  const navConfig=useRef(null),gpsOperacional=useRef(null),gpsPublicado=useRef(null),consultaGps=useRef(null),retentativa=useRef({});
  const [roteiroCompleto,setRoteiroCompleto]=useState([]),[roteiroSelo,setRoteiroSelo]=useState('');
  const watch=useRef(null),lastSend=useRef(0),working=useRef(false);
- const consultaPercurso=useRef(0);
+ const consultaPercurso=useRef(0),recalculoSessao=useRef({ultimo:-Infinity,evento:null,bloqueio:null});
  const mounted=useRef(true),refreshRef=useRef(null),refreshRequest=useRef(0);
  const chosenTurma=turmas.find(t=>String(t.id)===turmaId);
  const active=estado?.status==='ATIVA'?(tipo==='VIAGEM'?estado.viagemId:execucaoId):null;
@@ -38,7 +38,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  const contextoGps=JSON.stringify([escopoGps,roteiroSelo,snapshot?.revisao??null,snapshot?.concluidas?.length??null]);
  const janelaAtual=tipo==='VIAGEM'&&janelaGateway?.selo===roteiroSelo&&janelaGateway?.snapshot===snapshot?janelaGateway:null;
  useEffect(()=>{navConfig.current={escopo:escopoGps,contexto:contextoGps,trace,janela:janelaAtual,snapshot};},[escopoGps,contextoGps,trace,janelaAtual,snapshot]);
- useEffect(()=>()=>{consultaPercurso.current++;consultaAbort.current?.abort();consultaAbort.current=null;gpsOperacional.current=null;gpsPublicado.current=null;retentativa.current={};},[escopoGps]);
+ useEffect(()=>()=>{consultaPercurso.current++;consultaAbort.current?.abort();consultaAbort.current=null;gpsOperacional.current=null;gpsPublicado.current=null;retentativa.current={};recalculoSessao.current={ultimo:-Infinity,evento:null,bloqueio:null};},[escopoGps]);
  const orientacaoAtual=sharing&&orientacao?.contexto===contextoGps&&orientacao?.trace===trace?orientacao.valor:null;
  const clearLocation=()=>{gpsOperacional.current=null;gpsPublicado.current=null;setOrientacao(null);setJanelaGateway(null);setSnapshot(null);consultaAbort.current?.abort();consultaAbort.current=null;consultaPercurso.current++;setPosicao(null);setTrace(null);setInstrucoes([]);setManobra(0);};
  const refresh=async()=>{
@@ -114,20 +114,21 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  useEffect(()=>{if(turmaId||tipo==='EXCURSAO'&&excursaoId)Promise.resolve().then(()=>refreshRef.current?.());},[turmaId,tipo,excursaoId]);
  useEffect(()=>{
   if(!active)return;
-  let live=true;let task;
+  let live=true;let task;let pendente=false;const controller=new AbortController();
   const read=async()=>{
-   if(!live||document.visibilityState!=='visible')return;
+   if(!live||pendente||document.visibilityState!=='visible'||navigator.onLine===false)return;
+   pendente=true;
    try{
-    const p=await api(caminhoPosicao(activeType,active));
+    const p=await api(caminhoPosicao(activeType,active),{signal:controller.signal});
     if(live){setPosicao(gpsRecente(p));if(p?.estado==='FINALIZADA'){setSharing(false);setFeedback('Execução finalizada. Compartilhamento encerrado.');}}
-   }catch(e){if(live){setPosicao(null);setErro(err(e));}}
+   }catch(e){if(live){setPosicao(null);setErro(err(e));}}finally{pendente=false;}
   };
   read();task=setInterval(read,10000);
-  return()=>{live=false;clearInterval(task);setPosicao(null);};
+  return()=>{live=false;controller.abort();clearInterval(task);setPosicao(null);};
  },[api,active,activeType]);
  useEffect(()=>{
   if(!sharing||!driver||!active||!navigator.geolocation){return;}
-  let live=true;lastSend.current=0;working.current=false;
+  let live=true;lastSend.current=0;working.current=false;const publicacao=new AbortController();
   let orientador=null,configAnterior=null;
   const apagarOrientacao=()=>{orientador?.perderSinal();gpsOperacional.current=null;gpsPublicado.current=null;consultaGps.current?.abort();setOrientacao(null);};
   const expirar=setInterval(()=>{if(live&&orientador&&!orientador.atual()){gpsOperacional.current=null;consultaGps.current?.abort();setOrientacao(null);}},1000);
@@ -153,17 +154,17 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
    try{
     const payload={amostraId:crypto.randomUUID(),latitude,longitude,observadoEm:new Date(position.timestamp).toISOString(),precisao:accuracy};
     if(Number.isFinite(speed)&&speed>=0&&speed<=100)payload.velocidade=speed;
-    await api(path,json('PUT',payload));
+    await api(path,{...json('PUT',payload),signal:publicacao.signal});
     if(live){if(fixDoEnvio)gpsPublicado.current={escopo:escopoGps,instante:fixDoEnvio.instante};setPosicao({latitude,longitude});}
    }catch(e){if(live){setErro('Envio GPS: '+err(e));if(e?.status===401||e?.status===403||e?.status===409){apagarOrientacao();setSharing(false);}}}
-   finally{working.current=false;}
+   finally{if(live)working.current=false;}
   };
   watch.current=navigator.geolocation.watchPosition(successful,e=>{
    if(live){apagarOrientacao();setErro('Localização indisponível: '+e.message);setSharing(false);}
   },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   const visibility=()=>{if(document.visibilityState!=='visible'){apagarOrientacao();setSharing(false);setFeedback('Compartilhamento pausado ao sair desta aba.');}};
   document.addEventListener('visibilitychange',visibility);
-  return()=>{live=false;clearInterval(expirar);gpsOperacional.current=null;gpsPublicado.current=null;orientador?.perderSinal();document.removeEventListener('visibilitychange',visibility);if(watch.current!==null){navigator.geolocation.clearWatch(watch.current);watch.current=null;}};
+  return()=>{live=false;publicacao.abort();clearInterval(expirar);gpsOperacional.current=null;gpsPublicado.current=null;orientador?.perderSinal();document.removeEventListener('visibilitychange',visibility);if(watch.current!==null){navigator.geolocation.clearWatch(watch.current);watch.current=null;}};
  },[sharing,driver,active,activeType,api,escopoGps]);
 
  // O relógio do ciclo não é o relógio do GPS: uma posição nunca dispara
@@ -171,7 +172,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
  useEffect(()=>{
   if(!sharing||!driver||!active||tipo!=='VIAGEM'||load||busy||!uid||typeof apiDirections!=='function')return;
   const contexto={usuarioId:id(profile.id),turmaId:id(turmaId),viagemId:id(active),sentido:estado?.sentido};
-  let live=true,controller=null,ultimoRecalculo=-Infinity,ultimoEvento=null,bloqueio=null;
+  let live=true,controller=null;const politica=recalculoSessao.current;
   const caminho='/operacoes/VIAGEM/'+contexto.viagemId+'/snapshot';
   const visivel=()=>live&&document.visibilityState==='visible'&&navigator.onLine!==false&&navConfig.current?.escopo===escopoGps;
   const fixVigente=()=>{
@@ -212,17 +213,17 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
      percurso=reconciliarPercursoWeb(contexto,percurso,anterior,atual,gps?.fix);
      publicarSnapshot(atual,selo);
      if(percurso)publicarPercurso(percurso,selo,atual);else limparPercurso();
-     ultimoEvento=null;
-     if(bloqueio?.selo!==seloAtual&&!['Orcamento','SemAcesso','Desativado'].includes(bloqueio?.codigo))bloqueio=null;
+     politica.evento=null;
+     if(politica.bloqueio?.selo!==seloAtual&&!['Orcamento','SemAcesso','Desativado'].includes(politica.bloqueio?.codigo))politica.bloqueio=null;
     }
     if(atual.concluidas.length===atual.pontos.length-1){limparPercurso();setFeedback('Todas as paradas foram concluídas oficialmente.');return;}
-    if(!gps||bloqueio)return;
+    if(!gps||politica.bloqueio)return;
     const agora=Date.now();
     const recalcular=!!percurso&&!mudou&&gps.contexto===config.contexto&&gps.recalculo&&
-      agora-ultimoRecalculo>=20000&&(gps.evento===null||gps.evento!==ultimoEvento);
+      agora-politica.ultimo>=20000&&(gps.evento===null||gps.evento!==politica.evento);
     if(percurso&&!recalcular)return;
     consultaGps.current=consulta;
-    const resultado=await calcularGatewayWeb({snapshot:atual,contexto,uid,requisitar:apiDirections,signal:consulta.signal,retentativa:retentativa.current,vigente:()=>vigente()&&!!fixVigente(),aoEnviar:()=>{if(recalcular){gps.registrarEnvio();ultimoRecalculo=Date.now();}}});
+    const resultado=await calcularGatewayWeb({snapshot:atual,contexto,uid,requisitar:apiDirections,signal:consulta.signal,retentativa:retentativa.current,vigente:()=>vigente()&&!!fixVigente(),aoEnviar:()=>{if(recalcular){gps.registrarEnvio();politica.ultimo=Date.now();}}});
     if(!vigente()||!fixVigente())return;
     const final=lerSnapshotWeb(await api(caminho,{signal:consulta.signal}),contexto.viagemId,contexto.sentido);
     if(!vigente()||!fixVigente())return;
@@ -236,12 +237,12 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     publicarPercurso(resultado,selo,atual);
     // A identidade do snapshot usado pela janela precisa ser a mesma do estado.
     publicarSnapshot(atual,selo);
-    if(recalcular){ultimoRecalculo=Date.now();ultimoEvento=gps.evento;}
+    if(recalcular){politica.ultimo=Date.now();politica.evento=gps.evento;}
     setErro('');
    }catch(e){
     if(!vigente())return;
     if(['Orcamento','SemAcesso','Desativado','InvalidInput','TrechoLocal','RequestIdConflitante','ReplayIndisponivel','NoRoute','NoSegment'].includes(e?.codigo))
-      bloqueio={codigo:e.codigo,selo:seloEmConsulta};
+      politica.bloqueio={codigo:e.codigo,selo:seloEmConsulta};
     if([401,403,409].includes(e?.status)&&!e?.codigo){limparPercurso();setSharing(false);}
     if(e?.codigo!=='EmCurso')setErro(err(e));
    }finally{if(consultaGps.current===consulta)consultaGps.current=null;if(consultaAbort.current===consulta)consultaAbort.current=null;if(controller===consulta)controller=null;}
@@ -306,6 +307,8 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
       throw Error('Snapshot da viagem mudou. Atualize o roteiro antes de navegar.');
     const caminho='/operacoes/VIAGEM/'+id(active)+'/snapshot';
     const selo=assinaturaSnapshotWeb(contexto,snapshot);
+    const conferirAtiva=async()=>{const s=await api('/rota/status-atual?turmaId='+contexto.turmaId,{signal:controller.signal});if(!vigente()||s?.status!=='ATIVA'||s.viagemId!==contexto.viagemId||s.sentido!==contexto.sentido)throw Error('A execução oficial mudou. Atualize o estado antes de navegar.');};
+    await conferirAtiva();
     const atual=lerSnapshotWeb(await api(caminho,{signal:controller.signal}),contexto.viagemId,contexto.sentido);
     if(!vigente())return;
     if(assinaturaSnapshotWeb(contexto,atual)!==selo)throw Error('Snapshot da viagem mudou. Atualize o roteiro antes de navegar.');
@@ -314,6 +317,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     const final=lerSnapshotWeb(await api(caminho,{signal:controller.signal}),contexto.viagemId,contexto.sentido);
     if(!vigente())return;
     if(assinaturaSnapshotWeb(contexto,final)!==selo)throw Error('Snapshot da viagem mudou. Atualize o roteiro antes de navegar.');
+    await conferirAtiva();if(!vigente())return;
     setTrace(percurso.geometria);setInstrucoes(percurso.instrucoes);setManobra(0);
     setJanelaGateway(montarJanela(percurso,roteiroSelo,snapshot));
     setFeedback('Percurso viário autorizado: '+percurso.pendentes+' paradas pendentes. '+(percurso.restantesAposJanela>0?'Janela atual: '+percurso.destinosJanela+' destinos; '+percurso.restantesAposJanela+' aguardam conclusões oficiais. ':'')+'Distância do traçado: '+(percurso.distancia/1000).toFixed(1)+' km.');
