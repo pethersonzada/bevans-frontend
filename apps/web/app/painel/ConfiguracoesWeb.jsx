@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
 import ContaWeb from './ContaWeb';
+import {endpointsNotificacoes,parsePreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
 
 const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const id=x=>{if(!/^[1-9][0-9]*$/.test(String(x))||!Number.isSafeInteger(Number(x)))throw Error('Identificador inválido.');return Number(x);};
@@ -13,12 +14,11 @@ export default function ConfiguracoesWeb({api,profile,driver,session,isCurrent,o
   setError('');setLoading(true);
   try{
    const [prefs,ct,groups]=await Promise.all([
-    api('/notificacoes/preferencias'),
+    api(endpointsNotificacoes.preferencias),
     driver?api('/motorista/contato'):Promise.resolve(null),
     driver?Promise.resolve([]):api('/turmas/usuario/'+id(profile.id)+'/todas')
    ]);
-   if(typeof prefs?.pushOperacional!=='boolean'||typeof prefs?.pushInformativo!=='boolean')throw Error('Preferências inválidas.');
-   setPreferencias(prefs);
+   setPreferencias(parsePreferenciasNotificacao(prefs));
    if(driver){
     if(!ct||!Number.isSafeInteger(ct.versao))throw Error('Configuração de contato inválida.');
     setContato(ct);setTelefone(ct.telefone||'');setHabilitado(ct.habilitado);setAceite(Boolean(ct.consentimentoEm));
@@ -37,7 +37,7 @@ export default function ConfiguracoesWeb({api,profile,driver,session,isCurrent,o
  async function savePrefs(){
   if(!preferencias)return;
   await update(async()=>{
-   const r=await api('/notificacoes/preferencias',json('PUT',{pushOperacional:preferencias.pushOperacional,pushInformativo:preferencias.pushInformativo}));
+   const r=await api(endpointsNotificacoes.preferencias,json('PUT',{pushOperacional:preferencias.pushOperacional,pushInformativo:preferencias.pushInformativo}));
    if(r?.pushOperacional!==preferencias.pushOperacional||r?.pushInformativo!==preferencias.pushInformativo)throw Error('Servidor não confirmou as preferências.');
   },'Preferências atualizadas. Os avisos continuam disponíveis na central.');
  }
