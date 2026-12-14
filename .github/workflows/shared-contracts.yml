@@ -2,10 +2,10 @@ name: Contratos compartilhados
 on:
   push:
     branches: [main, integracao/monorepo-frontend]
-    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py']
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py', '.github/scripts/test-apk-evidence.py', '.github/scripts/staging-premerge-gate.mjs', '.github/workflows/jornadas-reais-staging.yml']
   pull_request:
     branches: [main]
-    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py']
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py', '.github/scripts/test-apk-evidence.py', '.github/scripts/staging-premerge-gate.mjs', '.github/workflows/jornadas-reais-staging.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,5 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python3 -m py_compile .github/scripts/apk-evidence.py
+      - run: python3 -m unittest discover -s .github/scripts -p 'test-apk-evidence.py' -v
+      - run: node --check .github/scripts/staging-premerge-gate.mjs
       - run: node --experimental-strip-types --test packages/tests/*.test.mjs

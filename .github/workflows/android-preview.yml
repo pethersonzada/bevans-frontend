@@ -3,6 +3,10 @@ name: Android Preview APK
 on:
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: SHA autorizado de 40 caracteres
+        required: true
+        type: string
       arquitetura:
         description: ABI do APK experimental
         type: choice
@@ -12,6 +16,29 @@ on:
         type: boolean
         default: false
   workflow_call:
+    secrets:
+      EXPO_TOKEN:
+        required: false
+      GOOGLE_SERVICES_JSON:
+        required: false
+      EXPO_PUBLIC_API_URL:
+        required: false
+      EXPO_PUBLIC_FIREBASE_API_KEY:
+        required: false
+      EXPO_PUBLIC_FIREBASE_APP_ID:
+        required: false
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN:
+        required: false
+      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:
+        required: false
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID:
+        required: false
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET:
+        required: false
+      EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN:
+        required: false
+      RNMAPBOX_MAPS_DOWNLOAD_TOKEN:
+        required: false
     inputs:
       revision:
         type: string
@@ -32,7 +59,8 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'pethersonzada/bevans-frontend' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integracao/monorepo-frontend') && (!inputs.revision || inputs.revision == github.sha)
+    if: vars.BEVANS_ANDROID_HOMOLOGACAO_ENABLED == 'true' && github.repository == 'pethersonzada/bevans-frontend' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integracao/monorepo-frontend') && (inputs.revision || inputs.expected_sha) == github.sha
+    environment: android-homologacao
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -57,10 +85,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Conferir autorização de homologação
+        env:
+          APPROVED_SHA: ${{ vars.BEVANS_ANDROID_APPROVED_SHA }}
+        run: |
+          test "$APPROVED_SHA" = "$EXPO_PUBLIC_NAV_REVISION"
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
       - name: Validar credenciais e preparar Firebase
         shell: bash
         env:
-          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_CONFIG: ${{ secrets.BEVANS_ANDROID_STAGING_GOOGLE_SERVICES_JSON || (inputs.revision && secrets.GOOGLE_SERVICES_JSON) }}
         run: |
           test -n "$FIREBASE_CONFIG" || { echo "::error::Configure GOOGLE_SERVICES_JSON com o JSON original em Actions secrets"; exit 1; }
           umask 077
@@ -106,23 +140,23 @@ jobs:
         run: npm ci
       - name: Consultar versionCode remoto sem alterá-lo
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_TOKEN || (inputs.revision && secrets.EXPO_TOKEN) }}
         run: |
           test -n "$EXPO_TOKEN"
           npx --yes eas-cli@27.11.0 build:version:get --platform android --profile preview --json --non-interactive > "$RUNNER_TEMP/bevans-remote-version.json"
           node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1])); const n=Number(p.versionCode); if(!Number.isSafeInteger(n)||n<1) throw Error("versionCode remoto ausente ou inferior à baseline 1"); console.log("versionCode remoto:", n)' "$RUNNER_TEMP/bevans-remote-version.json"
       - name: Gerar APK com EAS local e assinatura remota
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
-          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
-          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
-          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
-          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_TOKEN || (inputs.revision && secrets.EXPO_TOKEN) }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_API_URL || (inputs.revision && secrets.EXPO_PUBLIC_API_URL) }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_API_KEY || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_API_KEY) }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_APP_ID || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_APP_ID) }}
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN) }}
+          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID) }}
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_PROJECT_ID || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID) }}
+          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || (inputs.revision && secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET) }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || (inputs.revision && secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN) }}
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_RNMAPBOX_MAPS_DOWNLOAD_TOKEN || (inputs.revision && secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN) }}
         shell: bash
         run: |
           for name in EXPO_TOKEN EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do
