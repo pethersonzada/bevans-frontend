@@ -1,0 +1,60 @@
+name: Auditoria histórica e APKs remotos (somente leitura)
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['.github/scripts/audit_history.py','.github/scripts/audit_remote_apks.py','.github/workflows/audit-phase8-readonly.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: '7e01d109061daaa0011084fbda7d88d9325eaf14'
+          fetch-depth: 0
+          path: backend-validation
+          persist-credentials: false
+      - name: Histórico acessível, sem imprimir valores ou ponteiros de segredo
+        run: python3 .github/scripts/audit_history.py . backend-validation
+      - name: Inventário adicional de tags, forks, workflows e caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for repo in pethersonzada/bevans-backend pethersonzada/bevans-frontend; do
+            echo "Inventário adicional: $repo"
+            gh api "repos/$repo/tags?per_page=100" --paginate --jq '.[] | {name,sha:.commit.sha}' || echo "tags indisponíveis"
+            gh api "repos/$repo/forks?per_page=100" --paginate --jq '.[] | {id,full_name}' || echo "forks indisponíveis"
+            gh api "repos/$repo/actions/workflows?per_page=100" --paginate --jq '.workflows[] | {id,path,state}' || echo "workflows indisponíveis"
+            gh api "repos/$repo/actions/caches?per_page=100" --paginate --jq '.actions_caches[] | {id,ref,size_in_bytes}' || echo "caches indisponíveis"
+          done
+      - name: Verificar referências de runtime antes e depois da limpeza
+        run: |
+          for sha in a4404980a84724ea77900cbe5d05db6c9e13b1bb HEAD; do
+            if git grep -l -F 'seta-navegacao.png.bak' "$sha" -- apps/mobile/src apps/web/app packages; then
+              echo "Referência de runtime ao backup encontrada"; exit 1
+            else
+              status=$?; test "$status" -eq 1
+            fi
+          done
+  android-artifacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Inspecionar artifacts existentes sem upload nem execução do APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/audit_remote_apks.py
