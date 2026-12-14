@@ -39,31 +39,11 @@ export async function encerrarViagem(turmaId: number, viagemId: number) {
 }
 
 import type {EstadoViagem} from '../../../../packages/types/index.ts';
-import {estadoViagemValido} from '../../../../packages/types/validation.ts';
+import {criarViagens,finalizadaEsperada} from '../../../../packages/operations/viagens/index.ts';
 export type {EstadoViagem};
-export async function consultarEstadoViagem(turmaId: number): Promise<EstadoViagem> {
-    turmaIdValido(turmaId);
-    const r = await apiRequest<EstadoViagem>(`/rota/status-atual?turmaId=${turmaId}`);
-    if (!estadoViagemValido(r)) throw new Error('Não foi possível confirmar o estado da viagem.');
-    return r;
-}
-export async function encerrarViagemConferida(turmaId: number, viagemEsperada: number): Promise<void> {
-    if (!Number.isSafeInteger(viagemEsperada) || viagemEsperada <= 0) throw new Error('Atualize a viagem antes de encerrar.');
-    const atual = await consultarEstadoViagem(turmaId);
-    if (finalizadaEsperada(atual, viagemEsperada)) { await encerrarGpsLocal(viagemEsperada); return; }
-    if (atual.status !== 'ATIVA' || atual.viagemId !== viagemEsperada) throw new Error('Outra viagem foi iniciada nesta turma. Abra a execução atual antes de encerrar.');
-    let falha: unknown;
-    try { await encerrarViagem(turmaId, viagemEsperada); } catch (error) { falha = error; }
-    let confirmada: EstadoViagem;
-    try { confirmada = await consultarEstadoViagem(turmaId); }
-    catch { throw new Error('O encerramento não foi confirmado. Atualize o estado antes de tentar novamente.'); }
-    if (finalizadaEsperada(confirmada, viagemEsperada)) { await encerrarGpsLocal(viagemEsperada); return; }
-    if (falha) throw falha;
-    throw new Error('O servidor ainda informa uma viagem ativa. Atualize antes de tentar encerrar novamente.');
-}
-function finalizadaEsperada(estado: EstadoViagem, viagemId: number) {
-    return estado.status === 'INATIVA' && estado.estado === 'FINALIZADA' && estado.ultimaViagemId === viagemId;
-}
+const viagensCompartilhadas=criarViagens((path,options)=>apiRequest(path,options),async(path,options)=>{const response=await apiFetch(path,options);if(!response.ok)throw await readApiError(response);},encerrarGpsLocal);
+export const consultarEstadoViagem=viagensCompartilhadas.consultarEstadoViagem;
+export const encerrarViagemConferida=viagensCompartilhadas.encerrarViagemConferida;
 export async function concluirIdaConferida(turmaId: number, viagemId: number, motivo?: string): Promise<void> {
     return concluirIda(turmaId, viagemId, 'concluir-ida', motivo);
 }
