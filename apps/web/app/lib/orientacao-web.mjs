@@ -1,6 +1,6 @@
 import {coordenadaValida,medirRota} from '../../../../packages/maps/index.ts';
 import {selecionarManobra,estimarSegundosRestantes} from '../../../../packages/navigation/direcoes.ts';
-import {criarMotorNavegacao,criarDetectorRecalculo,criarRecuperacaoOrientacao,GPS_EXPIRA_MS,PRECISAO_DIRECOES_METROS} from '../../../../packages/navigation/index.ts';
+import {criarMotorNavegacao,criarDetectorRecalculo,criarRecuperacaoOrientacao,GPS_EXPIRA_MS,fixRoteavel} from '../../../../packages/navigation/index.ts';
 
 // A janela de projeção só é liberada para uma única perna de visualização.
 // Não confirma paradas, não publica GPS, não chama Directions e não altera o snapshot.
@@ -33,7 +33,7 @@ export function criarOrientacaoWeb({geometria=null,pernaUnica=false,inicio=0,lim
    const eta=metros!==null&&janela&&!resultado.desvio?(inicio===0?estimarSegundosRestantes([duracaoAtual],[fim],medidas.acumuladas,metros):estimarSegundosRestantes([duracaoAtual],[fim-inicio],medidas.acumuladas.slice(inicio,fim+1).map(v=>v-medidas.acumuladas[inicio]),Math.max(0,metros-medidas.acumuladas[inicio]))):null;
    estado={estado:resultado.estado,motivo:resultado.motivoOrientacao,desvio:resultado.desvio,
      metros,restante:metros!==null&&medidas?Math.max(0,medidas.acumuladas[fim]-metros):null,instante:ultimo,
-     recalculoSugerido:!!evento||recuperar,eventoDesde:evento?.desde??null,recuperar,fix:resultado.amostra.precisao<=PRECISAO_DIRECOES_METROS?resultado.amostra:null,manobra:atual?.instrucao??null,distanciaManobra:atual?Math.max(0,medidas.acumuladas[atual.indiceRota]-metros):null,etaMinutos:eta===null?null:Math.ceil(eta/60)};
+     recalculoSugerido:!!evento||recuperar,eventoDesde:evento?.desde??null,recuperar,fix:fixRoteavel(resultado.amostra,agora)?resultado.amostra:null,manobra:atual?.instrucao??null,distanciaManobra:atual?Math.max(0,medidas.acumuladas[atual.indiceRota]-metros):null,etaMinutos:eta===null?null:Math.ceil(eta/60)};
    return estado;
   },
   atual,
