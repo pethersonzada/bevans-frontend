@@ -1,0 +1,41 @@
+name: Reserva de atualização - backend fixado
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/updates/**', 'packages/tests/update*.test.mjs', 'apps/mobile/modules/bevans-updates/**', '.github/workflows/update-reservation-contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reservation-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: '4f67d56ee83b8a23b188fc2bc74327d4bda57775'
+          path: backend-validation
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar SHA exato dos dois repositórios
+        env:
+          EXPECTED_FRONTEND: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND"
+          test "$(git -C backend-validation rev-parse HEAD)" = '4f67d56ee83b8a23b188fc2bc74327d4bda57775'
+      - name: Contrato HTTP, concorrência e reserva no PostgreSQL descartável
+        working-directory: backend-validation
+        run: mvn --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=ReservaAtualizacaoPostgresIT test
+      - name: Contrato cliente, barreira e recuperação com transportes simulados
+        run: node --experimental-strip-types --test packages/tests/update-maintenance.test.mjs packages/tests/update-barrier.test.mjs packages/tests/updates-controller.test.mjs
