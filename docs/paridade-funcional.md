@@ -1,0 +1,439 @@
+# Paridade funcional — Fase 4 (inventário e primeira entrega)
+Baseline: 54168a3cc815a1efee282a7f74dd876c47dcb66d. Branch feat/nucleo-navegacao-compartilhado, PR incremental #152 para integracao/monorepo-frontend. PR #151 continua estrutural, sem merge. Fonte: árvores Git e inspeção direta dos módulos prioritários, não teste físico. Inventário estrutural integral de telas/serviços/hooks/contextos/componentes/testes por diretório ao final; comparação semântica detalhada de navegação/API inicial. Funcionalidades restantes classificadas preliminarmente pelo código e nomes; não presumir paridade integral ou cobertura de cada cenário. Sem infraestrutura paga.
+## Implementação desta entrega
+- packages/maps/index.ts: geometria anterior (distância Haversine, projeção, medidas, heading interpolado, recorte, GeoJSON) + validação de coordenadas físicas. Android reexporta, Web mapa e validação de roteiro importam coordenadaValida diretamente.
+- packages/navigation/index.ts: motor anterior (777 linhas na baseline), sem React/Expo/DOM; importa maps; conserva constantes, amostra temporal, precisão, salto, rumo, projeção, desvio, contramão, detector, watchdog, recuperação, confirmação e episódio. Android usa o reexport real em SessaoNavegacaoMotor e GPS background. Web chama criarMotorNavegacao em orientacao-web.mjs a partir de watchPosition de ViagensWeb, estado local com expiração e reset no contexto.
+- Projeção web visual somente quando viagem ativa, motorista, selo atual e exatamente origem/destino; não usa geometria multiparada como janela operacional. Não altera ordem, chegada ou confirmações. Sem ETA/manobras automáticas nem recálculo web; mantém instruções manuais.
+- Metro observa packages; Next turbopack e tracing root explícitos; lockfiles e versões React separados. Testes VM preservam reexports reais com allowlist de imports puros. Pipeline sem secrets: Android architecture/TS/test/bundle, Web test/lint/build, Chromium mocks, PostgreSQL descartável, contratos e verificador APK. Não há APK novo; EAS empacotamento nativo ainda não comprovado.
+## Matriz de paridade e próximos passos
+| Área | Android | Web | Divergência / referência mais completa | Compartilhamento / testes / trabalho |
+| --- | --- | --- | --- | --- |
+| Mapas | @rnmapbox/maps, mapa.tsx, SessaoNavegacaoMotor, mapaExcursao, cameraNavegacao | MapaWeb GL JS, mapa-web, editor e ViagensWeb | Nativo: câmera, van 3D, rotas e histórico; Web: editor e visualização browser | Geometria compartilhada agora; portas de renderer, câmera, markers e eventos pendentes; mapa-web, van-navegacao, navegacao-3d-gateway |
+| GPS | navigationLocation, location, gpsSegundoPlano, amostrasSegundoPlano, telemetria | watchPosition, visibilitychange, polling em ViagensWeb, gpsRecente | Android recuperação nativa/serviço foreground; web para ao ocultar aba | Motor e validação física compartilhados em runtime; política de publicação e leitura remota ainda diferentes (web 30 s e envio 5,5 s, mobile precisão/idade mais conservadoras); gps-navegacao, gps-segundo-plano, orientacao-web |
+| Navegação | motorNavegacao, direcoesNavegacao, economiaDirecoes, roteiroNavegacao, projecaoGpsDegradado, movimentoVisual | percurso-segmentado, mapa-web, roteiro-operacional-web, instruções manuais em ViagensWeb | Android motor completo; Web consulta todos trechos até 250 pontos, mas não confirma progresso | Núcleo motor compartilhado; web janela única visual, sem avanço oficial, ETA/manobras e recálculo pendentes; replay, soak, watchdog, percurso-segmentado, equivalência GPS |
+| Roteiro oficial | snapshot transacional + ordemRevisao + paradasConcluidas; conclusão oficial | duas leituras /roteiro e /operacoes; selo de conta/turma/viagem/sentido | Android contrato mais robusto; Web valida ordem, IDs e pessoas, mas sem revisão transacional | Compartilhar validador snapshot e chaves, depois gateway; não alterar ordem; roteiro-navegacao, roteiro-operacional-web, integração PostgreSQL |
+| Directions | gateway POST /viagens/{id}/directions, RAIO/PADRAO, UUID idempotente, revisão, orçamento e cooldown; janela máx 24 destinos | GET api.mapbox.com em percurso-segmentado, chunks de 25 incluindo fronteira | Android gateway mais seguro; Web permite preview segmentado inclusive excursão | Próxima entrega: extrair direcoesNavegacao/roteiro/economia com injeção HTTP Response e abort. Ver plano abaixo; consistencia-gps-directions, percurso-segmentado |
+| Sessão/conta | AuthContext, session, conta, SecureStore/Firebase RN, push e cancelamento na troca de UID | AuthEntry, bevans-auth, sessao-web, conta-web; Firebase Web | Android API session com refresh single-flight, cleanup nativo; Web identidade browser e fluxos de conta | Compartilhar contrato de sessão/DTO; manter armazenamento e auth adapters; sessao-firebase, conta-web, tests mobile conta/session |
+| API | config/api.ts 358 linhas: ApiError, session, authenticatedResponse, refresh e abort, dataRevision | bevans-api.mjs 106 linhas: idSeguro, rotaPermitida, timeout, erro mutação desconhecida, ep | Android refresh e eventos; Web status esperado explícito e validação path | Transporte injetável, erros/DTOs e cancelamento; não repetir mutações; bevans-api e testes de sessão mobile |
+| Turmas e passageiros | home-motorista, home-passageiro, cadastro/editar/configurar, turmas, cadastroTurma, edicaoTurma, permissoesHome | OperacoesWeb, ViagensWeb, painel-menu, ep.turmas* | Ambos gerem vínculos; campos e ações precisam comparação por endpoint | DTOs, validações e autorização; testes de turma e Playwright |
+| Endereços e coleta privada | cadastro/editar/gerenciar endereço, coleta-privada, enderecoSearch, coletaPrivada | EnderecosWeb, ColetaPrivadaWeb, coleta-web | Ambos têm coleta; geocodificação/renderização específicas | Compartilhar DTO, validação e regras, não expor endereços de terceiros; coleta-web, teste de endereços mobile |
+| Rotas públicas e privadas | abas rotas, detalhe/editar/selecionar, rotasPublicas, catalogo, ordemRoteiro, pedidoPublico | RotasEditorWeb, catalogo-rotas, OperacoesWeb, EmbarquePublicoWeb | Web editor desktop; mobile catálogo/preferências e fluxos nativos; superioridade não determinada integralmente | Contrato e ordenação comum sem mudar ordem oficial; catalogo-rotas, embarque-web, Playwright |
+| Presença, solicitações e embarques | presencaPassageiro, alteracaoViagem, solicitacoes, embarques, conclusaoParada, operacoes | ViagensWeb, PlanejamentoEmbarquesWeb, EmbarquePublicoWeb, embarque-web, operacao-web | Android conclusão transacional por parada; Web controles de operação e planejamento | Estados, validações e comandos idempotentes; autorizações no backend; operacao-web, embarque-web, testes de mapa/presença |
+| Viagens/histórico | viagens, motoristaHome, passageiroHome, controle-viagem | ViagensWeb, OperacoesWeb, ep.estadoTurma | Paridade de histórico/paginação não comprovada, #149 não integrado | Confirmar endpoints e paginação antes de adicionar; integração PostgreSQL |
+| Excursões | (tabs)/excursoes, editar-excursao, excursoes, excursaoFormulario/Validacao, mapaExcursao, inicioExcursao | GestaoExcursaoWeb, ColetaExcursaoWeb, ViagensWeb | Fluxos distintos; gateway de viagem não serve automaticamente excursão | Contratos próprios e adapters; não mapear excursão para viagem; testes excursão e browser |
+| Notificações | push, notificacoes, lembretesLocais, aberturaPush, preferencias, configuração, useNotificacoesRevision | notificacoes-web, OperacoesWeb/ConfiguracoesWeb | Android push e lembretes locais; Web central HTTP, push browser não comprovado | DTOs, preferências e paginação; adapter web condicionado a suporte real; notificacoes-web e mobile push |
+| Offline/armazenamento | AsyncStorage, SecureStore, cache roteiro, fila e NetInfo; GPS nativo | sessão Firebase web, preferências web, AbortController; offline completo não comprovado | Android mais completo para continuidade nativa; não presumir sincronização em browser | Portas armazenamento, rede e capabilities; sem persistir tokens privados ou dados pessoais no core |
+| Permissões/ciclo de vida | Expo Location, AppState, PiP, permissions, sessão nativa | navegador HTTPS, visibilitychange, menus por perfil | Background/PiP nativo sem equivalente garantido no browser | Contratos de capabilities; manter UI separada e autorização no backend |
+| Design | theme.ts, themedStyles, ThemeContext, componentes RN | CSS, painel-menu, componentes Next, temas/contraste | Web landing e assistente, Android app operacional; sem redesign | Tokens TS e semântica futura, renderer nativo e DOM separados; contraste-dark, design-system, testes mobile tema |
+## Contrato gateway: trabalho independente
+Backend autoridade: POST /viagens/{viagemId}/directions. Android pedidoGateway exige inteiro positivo, revisão >=0, sequência contígua de índices >=1, até 24 destinos, origem física com accuracy <=55, timestamp, heading/speed limitados, requestId UUID imutável. buscarDirecoes trata Retry-After, erros LOCAL, orçamento, revisão e valida legs/waypoints/geometria. Web apiRequest retorna JSON e perde Response/headers; não adaptar falsificando status. Necessário: transportar Response autenticado mantendo AbortSignal/timeout e sessão, snapshot atômico /operacoes/VIAGEM/{id}/snapshot, validar ordemRevisao e paradasConcluidas, escolher somente janela oficial, origem recente do GPS motorista, sem publicar ou confirmar por aproximação, usar mesmo bucket/política de retentativas e descartar resposta de outra conta/revisão. Migrar viagem em PR próprio com mock gateway e contrato backend; não usar endpoint de viagem em excursão; contrato de excursão a estudar separadamente. Direto Mapbox web permanece nesta entrega (sem chamadas novas); ainda não há paridade de navegação operacional. 
+## Pacotes planejados (não criar stubs vazios)
+core/types: contratos de identidade/capacidades, DTOs; api/auth: transporte, validação e sessão injetáveis; tracking: filtros e publicação; operations: snapshot, presença, estado operacional; notifications: contratos e preferências; design-system: tokens; utils: data/id e funções puras. Maps e navigation são os únicos pacotes de runtime criados agora. Workspaces só após teste de instalação, Metro e arquivo EAS; Next root/tracing explícitos, futura migração Vercel precisa incluir arquivos externos à raiz apps/web. Nenhum serviço/infra criado. 
+## Evidências CI
+Revisão 06f6a699: [run 49196186269](https://github.com/pethersonzada/bevans-frontend/actions/runs/49196186269), 775 Android, 163 web, 45 Playwright, 6 contratos, 17 verificador APK, 1 PostgreSQL; TypeScript, Metro Android bundle, ESLint e Next aprovados. Revisões posteriores precisam de checks próprios. Novo cenário browser de GPS sintético e matriz UTC/Recife incluídos; não tratar como aprovado antes da conclusão.
+
+## Segurança e validação
+BEV-AUD-001 / backend #103 permanece independente; isolamento de homologação não confirmado. Não usar tokens/contas reais. Tests sintéticos não provam comportamento de GPS físico, PiP, notificação ou consumo real. Não fazer merge nem publicar. PR #139 deve permanecer compatível; pipeline frontend usa harness real e backend fixado. 
+## Inventário estrutural da baseline
+### Telas Android
+
+- `(auth)/_layout.tsx`
+- `(auth)/cadastro.tsx`
+- `(auth)/login.tsx`
+- `(tabs)/_layout.tsx`
+- `(tabs)/excursoes.tsx`
+- `(tabs)/home.tsx`
+- `(tabs)/perfil.tsx`
+- `(tabs)/rotas.tsx`
+- `_layout.tsx`
+- `cadastro-endereco.tsx`
+- `cadastro-turma.tsx`
+- `coleta-privada.tsx`
+- `configuracoes-notificacoes.tsx`
+- `configuracoes-turma.tsx`
+- `contato-comercial.tsx`
+- `controle-viagem.tsx`
+- `detalhe-rota.tsx`
+- `editar-endereco.tsx`
+- `editar-excursao.tsx`
+- `editar-rota-publica.tsx`
+- `editar-turma.tsx`
+- `entrar-turma.tsx`
+- `gerenciar-enderecos.tsx`
+- `home-motorista.tsx`
+- `home-passageiro.tsx`
+- `index.tsx`
+- `mapa.tsx`
+- `notificacoes.tsx`
+- `rotas-publicas.tsx`
+- `selecionar-rota-mapa.tsx`
+- `solicitacoes.tsx`
+
+### Serviços Android
+
+- `aberturaPush.ts`
+- `alteracaoViagem.ts`
+- `amostrasSegundoPlano.ts`
+- `aparencia.ts`
+- `asyncOperation.ts`
+- `buscaCatalogo.ts`
+- `cadastroTurma.ts`
+- `cameraNavegacao.ts`
+- `catalogo.ts`
+- `coletaPrivada.ts`
+- `conclusaoParada.ts`
+- `conta.ts`
+- `contatoMotorista.ts`
+- `convitePassageiro.ts`
+- `convitesCompartilhamento.ts`
+- `dataOperacao.ts`
+- `deslizeConfirmacao.ts`
+- `diagnosticoNavegacao.ts`
+- `direcoesNavegacao.ts`
+- `economiaDirecoes.ts`
+- `edicaoRotaPublica.ts`
+- `edicaoTurma.ts`
+- `embarques.ts`
+- `enderecoReversoExcursao.ts`
+- `enderecoSearch.ts`
+- `excursaoFormulario.ts`
+- `excursaoValidacao.ts`
+- `excursoes.ts`
+- `geometriaNavegacao.ts`
+- `gpsSegundoPlano.ts`
+- `inicioExcursao.ts`
+- `inicioRotaPublica.ts`
+- `itinerarioRotaPublica.ts`
+- `lembretesLocais.ts`
+- `location.ts`
+- `mapaExcursao.ts`
+- `motorNavegacao.ts`
+- `motoristaHome.ts`
+- `movimentoVisual.ts`
+- `navegacaoCompacta.ts`
+- `navigationLocation.ts`
+- `notificacoes.ts`
+- `operacoes.ts`
+- `ordemRoteiro.ts`
+- `paginaConvite.ts`
+- `passageiroHome.ts`
+- `pedidoPublico.ts`
+- `permissoesHome.ts`
+- `pipNativo.ts`
+- `planejamentoLembretes.ts`
+- `polling.ts`
+- `preferenciasCatalogo.ts`
+- `presencaPassageiro.ts`
+- `projecaoGpsDegradado.ts`
+- `push.ts`
+- `radarEventos.ts`
+- `radarVisual.ts`
+- `rastreamento.ts`
+- `refreshTask.ts`
+- `rotasPublicas.ts`
+- `roteiroNavegacao.ts`
+- `roteiroOperacional.ts`
+- `sessaoNavegacao.ts`
+- `session.ts`
+- `solicitacoes.ts`
+- `telemetria.ts`
+- `turmaSearch.ts`
+- `turmas.ts`
+- `viagens.ts`
+
+### Contextos Android
+
+- `AppAlertContext.tsx`
+- `AuthContext.tsx`
+- `SessaoNavegacaoContext.tsx`
+- `SessaoNavegacaoMotor.tsx`
+- `ThemeContext.tsx`
+
+### Hooks Android
+
+- `useCompartilhamentoGps.ts`
+- `useFocusedPolling.ts`
+- `useHomeRefresh.ts`
+- `useNotificacoesRevision.ts`
+- `useRemoteResource.ts`
+- `useThemeRevision.ts`
+
+### Tipos Android
+
+- `presenca.ts`
+- `rotaPublica.ts`
+- `turma.ts`
+
+### Componentes Android
+
+- `AberturaPush.tsx`
+- `AppModal.tsx`
+- `AsyncState.tsx`
+- `AtalhoNotificacoes.tsx`
+- `AtalhosTurma.tsx`
+- `CatalogoRotas.tsx`
+- `ContatoProtegido.tsx`
+- `EditorOrdemRoteiro.tsx`
+- `EnderecoMapaPicker.tsx`
+- `EnderecoSearchInput.tsx`
+- `ExcursaoActionContext.ts`
+- `FormFeedback.tsx`
+- `FormLogin.tsx`
+- `GestaoExcursao.tsx`
+- `HeaderHome.tsx`
+- `LembretesHome.tsx`
+- `LogoutConfirmation.tsx`
+- `MapMarker.tsx`
+- `MapaPreviaPublica.tsx`
+- `OnboardingPermissoes.tsx`
+- `PedidosNaCentral.tsx`
+- `PedidosRota.tsx`
+- `PontoFormulario.tsx`
+- `PreferenciaAparencia.tsx`
+- `PreferenciaPush.tsx`
+- `RastreamentoViagem.tsx`
+- `SeletorDataHora.tsx`
+- `SeletorDataOperacao.tsx`
+- `banners/BannerRotaAtiva.tsx`
+- `cards/CardTurmaPassageiro.tsx`
+- `cards/CardsTurmasMotorista.tsx`
+- `cards/CardsTurmasPassageiro.tsx`
+- `excursoes/AcaoExcursao.tsx`
+- `excursoes/AcessoPassageiro.tsx`
+- `excursoes/ConvitesViagem.tsx`
+- `excursoes/DataViagem.tsx`
+- `excursoes/OperacaoExcursao.tsx`
+- `excursoes/Planejamento.ts`
+- `excursoes/PlanejarExcursao.tsx`
+- `excursoes/RoteiroExecucaoExcursao.tsx`
+- `excursoes/ViagemUI.tsx`
+- `excursoes/VisaoGeralViagem.tsx`
+- `excursoes/useNomesExcursao.ts`
+- `mapa/CabecalhoMapa.tsx`
+- `mapa/ControlesViagem.tsx`
+- `mapa/DeslizarConfirmacao.tsx`
+- `mapa/NavegacaoCompactaFlutuante.tsx`
+- `mapa/PainelManobra.tsx`
+- `motorista/AlteracoesViagemMotorista.tsx`
+- `motorista/BotoesAcaoMotorista.tsx`
+- `motorista/ConfirmadosAvatares.tsx`
+- `motorista/HeaderMotorista.tsx`
+- `motorista/ListaPassageirosAprovados.tsx`
+- `motorista/PainelTurmaSelecionada.tsx`
+- `passageiro/AlteracaoViagemAtiva.tsx`
+- `passageiro/MapaRadarPassageiro.tsx`
+- `passageiro/PresencaTurma.tsx`
+- `passageiro/SeletorPresenca.tsx`
+- `rotasPublicas/HoraRota.tsx`
+- `rotasPublicas/MapaItinerario.tsx`
+- `rotasPublicas/OperacaoRotaPublica.tsx`
+- `rotasPublicas/PlanejarRotaPublica.tsx`
+- `turmas/CadastroTurma.tsx`
+- `turmas/EditarTurma.tsx`
+- `ui/Primitives.tsx`
+
+### Serviços Web
+
+- `acesso-autenticado.mjs`
+- `assistente-nativo.mjs`
+- `assistente-verificacao.mjs`
+- `bevans-api.mjs`
+- `bevans-auth.mjs`
+- `catalogo-rotas.mjs`
+- `coleta-web.mjs`
+- `conhecimento-bevans.mjs`
+- `conta-web.mjs`
+- `contact.mjs`
+- `corpo-json.mjs`
+- `deploy-readonly-web.mjs`
+- `embarque-web.mjs`
+- `evidencias-staging.mjs`
+- `mapa-web.mjs`
+- `notificacoes-web.mjs`
+- `operacao-web.mjs`
+- `painel-menu.mjs`
+- `percurso-segmentado.mjs`
+- `release-info.mjs`
+- `roteiro-operacional-web.mjs`
+- `seo-visibility.mjs`
+- `sessao-web.mjs`
+- `staging-url.mjs`
+
+### Painel Web
+
+- `AuthEntry.jsx`
+- `ColetaExcursaoWeb.jsx`
+- `ColetaPrivadaWeb.jsx`
+- `ConfiguracoesWeb.jsx`
+- `ContaWeb.jsx`
+- `EmbarquePublicoWeb.jsx`
+- `EnderecosWeb.jsx`
+- `GestaoExcursaoWeb.jsx`
+- `MapaWeb.jsx`
+- `OperacoesWeb.jsx`
+- `PainelNavegacao.jsx`
+- `PlanejamentoEmbarquesWeb.jsx`
+- `RotasEditorWeb.jsx`
+- `ViagensWeb.jsx`
+- `page.js`
+- `painel.css`
+
+### Componentes Web
+
+- `AccessRoutes.js`
+- `AssistenteFlutuante.jsx`
+- `AuthShell.js`
+- `ContactForm.js`
+- `Experience.js`
+- `Faq.js`
+- `Features.js`
+- `Footer.js`
+- `Hero.js`
+- `Navbar.js`
+- `Pricing.js`
+- `PrivacySection.js`
+- `ProjectSection.js`
+- `ThemeToggle.jsx`
+- `assistente-flutuante.css`
+
+### Testes Android
+
+- `aderencia-visual-viaria.cjs`
+- `alteracao-viagem.cjs`
+- `alteracoes-presenca.cjs`
+- `aparencia.cjs`
+- `autenticacao-resiliente.cjs`
+- `busca-catalogo.cjs`
+- `cadastro-turma.cjs`
+- `catalogo-cursor.cjs`
+- `catalogo-passageiro.cjs`
+- `ci-config.cjs`
+- `coleta-privada-ui.cjs`
+- `conclusao-paradas.cjs`
+- `consistencia-gps-directions.cjs`
+- `convite-passageiro.cjs`
+- `convites-compartilhamento.cjs`
+- `cooldown-bucket.cjs`
+- `dependencias-fase3.cjs`
+- `deslize-confirmacao.cjs`
+- `directions-bearing-conservador.cjs`
+- `directions-origem-requestid.cjs`
+- `economia-mapbox.cjs`
+- `edicao-turma.cjs`
+- `episodio-recuperacao-integrada.cjs`
+- `evolucao-navegacao.cjs`
+- `excursao-enderecos.cjs`
+- `excursao-planejamento.cjs`
+- `excursao-usabilidade.cjs`
+- `excursoes-mvp.cjs`
+- `excursoes-operacao.cjs`
+- `filtro-gps-privado.cjs`
+- `frontend-regressions.cjs`
+- `garagem-nao-conta.cjs`
+- `gps-degradado.cjs`
+- `gps-navegacao.cjs`
+- `gps-segundo-plano.cjs`
+- `gps-trilhas.cjs`
+- `header-home.cjs`
+- `helpers/assinatura-operacao-gps.cjs`
+- `helpers/bancada-gps-degradado.cjs`
+- `helpers/catalogo.cjs`
+- `helpers/excursoes.cjs`
+- `helpers/mapa.cjs`
+- `helpers/medir-limite-recalculo.cjs`
+- `helpers/medir-trilhas-gps.cjs`
+- `helpers/rotasPublicas.cjs`
+- `helpers/roteiro.cjs`
+- `helpers/trilhas-gps.cjs`
+- `helpers/ui.cjs`
+- `inicio-excursao-mvp.cjs`
+- `integracao-modulos.cjs`
+- `layout-paisagem-visual.cjs`
+- `mapa-excursao.cjs`
+- `mapa-roteiro-operacional.cjs`
+- `metadados-imagens.cjs`
+- `movimento-visual-continuo.cjs`
+- `navegacao-3d-gateway.cjs`
+- `navegacao-compacta.cjs`
+- `navegacao-soak.cjs`
+- `notificacoes-mvp.cjs`
+- `operacao-consulta.cjs`
+- `operacao-encerrada.cjs`
+- `orientacao-navegacao.cjs`
+- `pedido-publico-recuperacao.cjs`
+- `persistencia-segura.cjs`
+- `preferencias-catalogo.cjs`
+- `presenca-passageiro.cjs`
+- `projecao-gps-degradado.cjs`
+- `push-notificacoes.cjs`
+- `radar-lembretes.cjs`
+- `recalculo-imediato.cjs`
+- `recuperacao-multiplas-falhas.cjs`
+- `recuperacao-origem-retentativas.cjs`
+- `recuperacao-resposta-gps.cjs`
+- `recuperacao-transito-lento.cjs`
+- `recursos-terminais.cjs`
+- `resource-freshness.cjs`
+- `rota-publica-planejamento.cjs`
+- `rotas-publicas-mvp.cjs`
+- `roteiro-navegacao.cjs`
+- `rumo-visual-estavel.cjs`
+- `seguranca-seletores-css.cjs`
+- `separacao-modalidade.cjs`
+- `sessao-navegacao.cjs`
+- `telemetria-atraso.cjs`
+- `troca-viagem.cjs`
+- `usabilidade.cjs`
+- `ux-navegacao.cjs`
+- `van-navegacao.cjs`
+- `watchdog-navegacao.cjs`
+
+### Testes Web
+
+- `assistente-flutuante.test.mjs`
+- `assistente-nativo.test.mjs`
+- `assistente-verificacao.test.mjs`
+- `assistente.test.mjs`
+- `bevans-api.test.mjs`
+- `catalogo-rotas.test.mjs`
+- `coleta-web.test.mjs`
+- `conta-web.test.mjs`
+- `contact.test.mjs`
+- `contraste-dark.test.mjs`
+- `convite-layout.test.mjs`
+- `corpo-json.test.mjs`
+- `deploy-readonly-web.test.mjs`
+- `design-system.test.mjs`
+- `embarque-web.test.mjs`
+- `evidencias-staging.test.mjs`
+- `home-produto.test.mjs`
+- `mapa-web.test.mjs`
+- `navigation.test.mjs`
+- `notificacoes-web.test.mjs`
+- `operacao-web.test.mjs`
+- `painel-menu.test.mjs`
+- `percurso-segmentado.test.mjs`
+- `redesign-produto.test.mjs`
+- `release-info.test.mjs`
+- `roteiro-operacional-web.test.mjs`
+- `security-dependencies.test.mjs`
+- `seo-private-pages.test.mjs`
+- `seo-visibility.test.mjs`
+- `sessao-firebase.test.mjs`
+- `staging-url.test.mjs`
+- `status-e-identidade.test.mjs`
+- `styles.test.mjs`
+- `tema-global.test.mjs`
+- `tipografia.test.mjs`
+- `web-access.test.mjs`
+
+### E2E Web
+
+- `playwright.config.mjs`
+- `smoke.spec.mjs`
+
+### E2E real Web (não executado)
+
+- `isolamento-api.spec.mjs`
+- `jornadas.spec.mjs`
+- `playwright.config.mjs`
