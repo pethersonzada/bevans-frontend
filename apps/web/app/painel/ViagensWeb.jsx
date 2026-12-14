@@ -6,7 +6,7 @@ import {criarOrientacaoWeb} from '../lib/orientacao-web.mjs';
 import {calcularPercursoCompleto} from '../lib/percurso-segmentado.mjs';
 import {lerSnapshotWeb,assinaturaSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb} from '../lib/gateway-web.mjs';
 import {assinaturaRoteiroWeb,conferirContextoRoteiro} from '../lib/roteiro-operacional-web.mjs';
-import {GPS_EXPIRA_MS} from '../../../../packages/navigation/index.ts';
+import {fixRoteavel} from '../../../../packages/navigation/index.ts';
 
 const err=e=>e instanceof Error?e.message:'Não foi possível concluir a operação.';
 const id=v=>{if(!/^[1-9][0-9]*$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('Identificador inválido.');return Number(v);};
@@ -176,7 +176,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
   const visivel=()=>live&&document.visibilityState==='visible'&&navigator.onLine!==false&&navConfig.current?.escopo===escopoGps;
   const fixVigente=()=>{
    const g=gpsOperacional.current,p=gpsPublicado.current,agora=Date.now();
-   return g?.escopo===escopoGps&&p?.escopo===escopoGps&&agora>=g.fix.instante&&agora-g.fix.instante<GPS_EXPIRA_MS&&agora>=p.instante&&agora-p.instante<=15000?g:null;
+   return g?.escopo===escopoGps&&p?.escopo===escopoGps&&fixRoteavel(g.fix,agora)&&agora>=p.instante&&agora-p.instante<=15000?g:null;
   };
   const limparPercurso=()=>{setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);setOrientacao(null);};
   const publicarSnapshot=(atual,selo)=>{
