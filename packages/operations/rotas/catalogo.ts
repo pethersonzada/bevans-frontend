@@ -34,7 +34,7 @@ export type ResumoRota = { id: number; nome: string; cidade: string; destino: st
     categoria: string; modo: string; favorita: boolean; horarioIda: string | null; horarioVolta: string | null;
     vagas: { capacidade: number | null; ocupados: number; disponiveis: number | null } };
 export type FiltrosCatalogo = { cidade: string; destino: string; categoria: string; somenteFavoritas: boolean;
-    origem?: string; campus?: string; data?: string; turno?: string; modo?: string; somenteComVagas?: boolean };
+    origem?: string; campus?: string; regiao?: string; q?: string; dia?: string; data?: string; turno?: string; modo?: string; somenteComVagas?: boolean };
 export type ResumoRotaCursor = ResumoRota & { origem: string; dias: string[]; campus?: string | null; turno?: string | null; regiao?: string | null };
 export type PaginaCursor = { itens: ResumoRotaCursor[]; proximoCursor: number | null };
 
