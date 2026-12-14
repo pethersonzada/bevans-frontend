@@ -12,7 +12,7 @@ const token = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN?.trim() || '';
 if (token) MapboxGL.setAccessToken(token);
 
 type PontoMapa=PontoPublico&{tipo?:string};
-export default function MapaPreviaPublica({ pontos,onEditarPonto }: { pontos:PontoMapa[];onEditarPonto?:(ponto:PontoMapa,index:number)=>void }) {
+export default function MapaPreviaPublica({ pontos,onEditarPonto,rota }: { pontos:PontoMapa[];rota?:[number,number][];onEditarPonto?:(ponto:PontoMapa,index:number)=>void }) {
     const mapaEscuro = useThemeRevision() === 'dark';
     const camera=useRef<MapboxGL.Camera>(null);
     const [estado,setEstado]=useState<'carregando'|'pronto'|'erro'>('carregando');
@@ -44,6 +44,7 @@ export default function MapaPreviaPublica({ pontos,onEditarPonto }: { pontos:Pon
                 onDidFinishRenderingMapFully={()=>setEstado('pronto')}
                 onMapLoadingError={()=>setEstado('erro')}>
                 <MapboxGL.Camera ref={camera} defaultSettings={validos[0]?{centerCoordinate:[validos[0].longitude,validos[0].latitude],zoomLevel:12}:{zoomLevel:1}}/>
+                {!!rota&&rota.length>=2&&<MapboxGL.ShapeSource id="excursao-directions" shape={{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:rota}}}><MapboxGL.LineLayer id="excursao-directions-line" style={{lineColor:theme.colors.primary,lineWidth:5}}/></MapboxGL.ShapeSource>}
                 {validos.map((p,i)=><MapboxGL.PointAnnotation key={`${p.paradaId??'extremo'}-${i}`} id={`preview-${i}`} coordinate={[p.longitude,p.latitude]} title={`${i+1}. ${p.nome}`} onSelected={()=>{setSelecao(chave(p,i));camera.current?.setCamera({centerCoordinate:[p.longitude,p.latitude],zoomLevel:16,animationDuration:250});}}>
                     <MapMarker tipo={p.tipo==='ORIGEM'?'origem':p.tipo==='DESTINO'?'destino':p.tipo?'endereco':i===0&&validos.length>1?'origem':i===validos.length-1?'destino':'endereco'} numero={p.tipo==='COLETA'||p.tipo==='DESEMBARQUE'?i+1:undefined} tamanho={p.tipo==='COLETA'||p.tipo==='DESEMBARQUE'?34:42}/>
                 </MapboxGL.PointAnnotation>)}

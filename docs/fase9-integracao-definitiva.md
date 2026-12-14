@@ -13,5 +13,11 @@ Os merges #162, #163 e #164 estão no experimental, SHA ff40fb3e38aa220c6da9f2ac
 ### BEV-AUD-012
 HEAD experimental 0f7a070a159b521c27f235d7d436f19d0b40d439 aprovado em 18/18 checks, inclusive Kotlin e PackageInstaller (49351322013). Homologação física, publicação e configuração remota permanecem gates da Fase 9, não defeitos de implementação. #165 exige CI próprio e pós-merge; segurança Maven #103 independente; gateway de excursões depende de backend autorizado.
 
+### Gate após #165
+Merge experimental 24f40321ccde75dc32a0936a4bc54e80de7bb2b1: 17/17 checks aprovados, inclusive 49364498201 (Kotlin e PackageInstaller). Backend #141 e consumidor de gateway separados: integrar após testes, reconciliar numeração 039 provisória do #141 com #140, manter feature flag desligada até homologação. Não confundir guia manual de excursão com navegação operacional completa. Maven #103: OSV baseline 142 achados, candidato 5 antes do pin commons-compress, restam riscos Spring a resolver. Não liberar produção com análise incompleta.
+
 ## Revisão 14/12/2026 — distribuição privada decidida
 A opção privada na VM BeVans existente substitui a decisão em aberto do item 5. Consultar docs/distribuicao-privada-atualizacoes.md e runbook-atualizacoes.md do backend #144. Não habilitar flags, instalar scripts na VM, criar credenciais, publicar APK, aplicar migration ou alterar main nesta etapa. Confirmar serviço Java, HTTPS, espaço e franquia de saída atuais antes da preparação. Provisionar chaves separadas de assinatura, transporte e SSH restrito; configurar grants explícitos, publicar candidato somente após CI cumulativo e autorização. Clientes antigos schema 1 precisam de bootstrap privado autorizado para schema 2. Confirmar retenção, rollback, upgrade físico, retomada, revogação, bloqueio operacional, GPS e cancelamento. Custo de infraestrutura adicional contratado R$ 0; tráfego real sujeito à franquia existente.
+
+### Reconciliação de #166 e #167
+Preservados os registros de ambos os incrementos. O gate de #165 é histórico; os novos HEADs exigem validação cumulativa. Fase 9 permanece bloqueada.
