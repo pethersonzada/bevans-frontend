@@ -2,6 +2,7 @@ import {validarRoteiroOperacional,conferirSnapshotRoteiro,assinaturaRoteiroWeb} 
 import {pedidoGateway,buscarDirecoes,ErroDirecoes} from '../../../../packages/navigation/direcoes.ts';
 import {obterSessaoDirecoes,iniciarConsulta,reservarEnvio,finalizarConsulta,confirmarContador} from '../../../../packages/navigation/economia.ts';
 import {medirRota} from '../../../../packages/maps/index.ts';
+import {selecionarJanelaDirecoes} from '../../../../packages/navigation/roteiro.ts';
 
 export function lerSnapshotWeb(dados,viagemId,sentido){
  const painel=dados?.painel,pontos=validarRoteiroOperacional(dados?.roteiro);
@@ -19,10 +20,12 @@ export function assinaturaSnapshotWeb(contexto,snapshot){
 export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signal,agora=Date.now()}){
  if(typeof uid!=='string'||!uid||typeof requisitar!=='function'||signal?.aborted)throw Error('Sessão ou consulta encerrada.');
  assinaturaSnapshotWeb(contexto,snapshot);
- const inicio=snapshot.concluidas.length+1,fim=snapshot.pontos.length-1;
- if(inicio>fim)throw Error('Todas as paradas já foram concluídas.');
- if(fim-inicio>=24)throw new ErroDirecoes('TrechoLocal');
- const indices=Array.from({length:fim-inicio+1},(_,i)=>inicio+i);
+ const inicio=snapshot.concluidas.length+1,ultimo=snapshot.pontos.length-1;
+ if(inicio>ultimo)throw Error('Todas as paradas já foram concluídas.');
+ const pendentes=ultimo-inicio+1;
+ const janela=selecionarJanelaDirecoes(snapshot.pontos.slice(inicio));
+ const indices=janela.map((_,i)=>inicio+i);
+ const fim=indices[indices.length-1];
  const sessao=obterSessaoDirecoes({usuarioId:uid,turmaId:contexto.turmaId,viagemId:contexto.viagemId,sentido:contexto.sentido,privadaConfirmada:snapshot.modalidade==='PRIVADA'});
  if(!iniciarConsulta(sessao,agora))throw new ErroDirecoes(sessao.orcamentoEsgotado?'Orcamento':'EmCurso');
  try{
@@ -36,7 +39,7 @@ export async function calcularGatewayWeb({snapshot,contexto,uid,requisitar,signa
    return {instruction:m.instrucao,distance:Math.max(0,medidas.acumuladas[prox]-medidas.acumuladas[m.indiceRota])};
   });
   sessao.ultimoSucesso=agora;
-  return {geometria:result.coordenadas,instrucoes,limiteAtual:limite>0?limite:null,pendentes:indices.length,distancia:medidas.acumuladas.at(-1),manobras:result.manobras,duracaoAtual:result.duracoes[0]??null};
+  return {geometria:result.coordenadas,instrucoes,limiteAtual:limite>0?limite:null,pendentes,destinosJanela:indices.length,inicio,fim,restantesAposJanela:pendentes-indices.length,distancia:medidas.acumuladas.at(-1),manobras:result.manobras,duracaoAtual:result.duracoes[0]??null};
  }catch(e){
   if(e instanceof ErroDirecoes){sessao.esperaProvedor=Math.max(sessao.esperaProvedor,agora+e.tentarAposMs);if(e.codigo==='Orcamento')sessao.orcamentoEsgotado=true;}
   throw e;

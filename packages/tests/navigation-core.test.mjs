@@ -14,3 +14,14 @@ test('replay determinístico, sem estado global entre sessões',()=>{
  const stale={timestamp:100000,coords:{latitude:-8,longitude:-35,accuracy:5}};
  assert.equal(a.processar(stale,120000,janela),'fora-de-ordem');
 });
+
+import {selecionarJanelaDirecoes,LIMITE_DESTINOS_GATEWAY} from '../navigation/roteiro.ts';
+test('seletor comum conserva ordem, identidade, coincidências e fila',()=>{
+ assert.equal(LIMITE_DESTINOS_GATEWAY,24);
+ for(const n of [0,1,24,25,50,125]){
+  const fila=Object.freeze(Array.from({length:n},(_,i)=>Object.freeze({chave:String(i),latitude:-8,longitude:-35})));
+  const janela=selecionarJanelaDirecoes(fila);
+  assert.deepEqual(janela,fila.slice(0,24));assert.notEqual(janela,fila);
+  assert.equal(fila.length,n);assert.equal(new Set(janela.map(p=>p.chave)).size,Math.min(n,24));
+ }
+});
