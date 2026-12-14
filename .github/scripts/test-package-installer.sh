@@ -47,6 +47,9 @@ wait_ui(){
 }
 wait_ui 'marker=preserved-fixture'
 wait_ui 'permission=false'
+tap_text 'PREPARE UPDATE'
+wait_ui 'error=Autorize a instalação de apps desta fonte.'
+wait_ui 'code=1 marker=preserved-fixture state=idle'
 tap_text 'AUTHORIZE SOURCE'
 tap_text 'Allow from this source'
 adb shell input keyevent 4
@@ -56,6 +59,20 @@ wait_ui 'state=awaiting_confirmation'
 tap_text 'CANCEL UPDATE'
 wait_ui 'state=idle'
 # A cancelled install must leave the installed version and app data intact.
+wait_ui 'code=1 marker=preserved-fixture state=idle'
+tap_text 'PREPARE UPDATE'
+wait_ui 'state=awaiting_confirmation'
+# Simulate unexpected process death before system consent; a new Activity cannot revive the old Intent.
+adb shell am force-stop com.bevans.app
+adb shell am start -n com.bevans.app/expo.modules.bevansupdates.FixtureActivity
+wait_ui 'canConfirm=false'
+tap_text 'CANCEL UPDATE'
+wait_ui 'code=1 marker=preserved-fixture state=idle'
+tap_text 'PREPARE UPDATE'
+wait_ui 'state=awaiting_confirmation'
+tap_text 'CONFIRM UPDATE'
+tap_text 'Cancel'
+adb shell am start -n com.bevans.app/expo.modules.bevansupdates.FixtureActivity
 wait_ui 'code=1 marker=preserved-fixture state=idle'
 tap_text 'PREPARE UPDATE'
 wait_ui 'state=awaiting_confirmation'
