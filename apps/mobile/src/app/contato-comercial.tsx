@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Text,Switch,View } from 'react-native';
 import { RemoteLoading, Screen, Section, Field, Notice, ActionButton, ui } from '../components/ui/Primitives';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { consultarContatoComercial,salvarContatoComercial,type ContatoComercial } from '../services/contatoMotorista';
 import { useAuth } from '../contexts/AuthContext';

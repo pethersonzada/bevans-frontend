@@ -1,8 +1,8 @@
 import { theme } from '../styles/theme';
 import { useThemeRevision } from '../hooks/useThemeRevision';
-import { RemoteLoading, ActionButton as Button, Field, ui } from './ui/Primitives';
+import { RemoteLoading, ActionButton as Button, ui } from './ui/Primitives';
 import { useRef,useState } from 'react';
-import { Text,TextInput,View } from 'react-native';
+import { Text,View } from 'react-native';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { embarquesMotorista,analisarEmbarque } from '../services/embarques';
 import { errorMessage } from '../config/api';

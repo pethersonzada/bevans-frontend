@@ -17,7 +17,7 @@ import type { Momento } from '../components/excursoes/Planejamento';
 import { OperacaoExcursao } from '../components/excursoes/OperacaoExcursao';
 import { ConvitesViagem } from '../components/excursoes/ConvitesViagem';
 import { AsyncAction } from '../components/excursoes/AcaoExcursao';
-import { ActionButton, BlocoViagem, CabecalhoViagem, DestinoHero, DadoViagem, PaginaViagem, dataViagem, horaViagem, trip } from '../components/excursoes/ViagemUI';
+import { ActionButton, CabecalhoViagem, DestinoHero, DadoViagem, PaginaViagem, dataViagem, horaViagem, trip } from '../components/excursoes/ViagemUI';
 export { AsyncAction } from '../components/excursoes/AcaoExcursao';
 export { PlanejarExcursao as Editor } from '../components/excursoes/PlanejarExcursao';
 type Vista='visao'|'planejar'|'convites'|'participantes'|'operacao'|'publicacao';
