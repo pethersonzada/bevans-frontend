@@ -224,7 +224,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     if(assinaturaSnapshotWeb(contexto,final)!==selo)throw Error('Snapshot da viagem mudou. Atualize o roteiro antes de navegar.');
     setTrace(percurso.geometria);setInstrucoes(percurso.instrucoes);setManobra(0);
     setJanelaGateway({limite:percurso.limiteAtual,manobras:percurso.manobras,duracao:percurso.duracaoAtual,selo:roteiroSelo,snapshot});
-    setFeedback('Percurso viário autorizado: '+percurso.pendentes+' paradas pendentes. Distância do traçado: '+(percurso.distancia/1000).toFixed(1)+' km.');
+    setFeedback('Percurso viário autorizado: '+percurso.pendentes+' paradas pendentes. '+(percurso.restantesAposJanela>0?'Janela atual: '+percurso.destinosJanela+' destinos; '+percurso.restantesAposJanela+' aguardam conclusões oficiais. ':'')+'Distância do traçado: '+(percurso.distancia/1000).toFixed(1)+' km.');
    }else{
     const token=process.env.NEXT_PUBLIC_BEVANS_MAPBOX_TOKEN;
     if(!token)throw Error('Configure o token público Mapbox.');
