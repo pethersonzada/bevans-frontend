@@ -1209,3 +1209,32 @@ for(const evento of ['conclusao','encerramento','troca-conta']){
   await expect(page.getByText(/Percurso viário autorizado/)).toHaveCount(0);
  });
 }
+
+test('motorista edita turma somente com capacidade válida e usa vínculos autorizados',async ({page})=>{
+ await mockedLogin(page);
+ let turma={id:41,nome:'Turma QA',turno:'Noite',capacidade:3,codigoConvite:'ANTIGO'},alunos=[{id:8,nome:'Passageiro QA',status:'APROVADO'},{id:9,nome:'Outro passageiro',status:'APROVADO'}],edicoes=0,remocoes=0;
+ const handle=(fn)=>route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):fn(route);
+ await page.route('https://api.bevans.invalid/turmas/motorista/7',handle(route=>respond(route,[turma])));
+ await page.route('https://api.bevans.invalid/turmas/41/vagas',handle(route=>respond(route,{capacidade:turma.capacidade,ocupados:alunos.length,disponiveis:turma.capacidade-alunos.length,configurada:true})));
+ await page.route('https://api.bevans.invalid/turmas/41/passageiros',handle(route=>respond(route,alunos)));
+ await page.route('https://api.bevans.invalid/turmas/41',handle(route=>{expect(route.request().method()).toBe('PUT');edicoes++;turma={...turma,...route.request().postDataJSON()};return respond(route,turma);}));
+ await page.route('https://api.bevans.invalid/turmas/41/regenerar-codigo',handle(route=>{expect(route.request().method()).toBe('PUT');turma={...turma,codigoConvite:'NOVO'};return respond(route,turma);}));
+ await page.route('https://api.bevans.invalid/turmas/41/alunos/8',handle(route=>{expect(route.request().method()).toBe('DELETE');remocoes++;alunos=alunos.filter(a=>a.id!==8);return respond(route,{});}));
+ page.on('dialog',dialog=>dialog.accept());
+ await abrirArea(page,'Turmas');
+ await page.getByRole('button',{name:'Gerenciar turma'}).click();
+ await expect(page.getByText('Ocupados: 2 · Disponíveis: 1')).toBeVisible();
+ await page.getByLabel('Capacidade da turma').fill('1');
+ await page.getByRole('button',{name:'Salvar dados da turma'}).click();
+ await expect(page.getByRole('alert').filter({hasText:'capacidade não pode ser menor'})).toBeVisible();expect(edicoes).toBe(0);
+ await page.getByLabel('Nome da turma').fill('Turma atualizada');
+ await page.getByLabel('Capacidade da turma').fill('4');
+ await page.getByRole('button',{name:'Salvar dados da turma'}).click();
+ await expect(page.getByRole('heading',{name:'Turma atualizada'})).toBeVisible();expect(edicoes).toBe(1);
+ await page.getByRole('button',{name:'Gerenciar turma'}).click();
+ await page.getByRole('button',{name:'Regenerar código'}).click();
+ await expect(page.getByText('NOVO',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Gerenciar turma'}).click();
+ await page.locator('.be-item').filter({hasText:'Passageiro QA'}).getByRole('button',{name:'Remover passageiro'}).click();
+ await expect(page.getByText('Passageiro removido.',{exact:true})).toBeVisible();expect(remocoes).toBe(1);
+});
