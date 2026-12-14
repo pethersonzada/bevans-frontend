@@ -4,7 +4,7 @@ import {ep} from '../app/lib/bevans-api.mjs';
 import {carregarCentralNotificacoes,lerPaginaNotificacoes} from '../app/lib/notificacoes-web.mjs';
 
 test('central navega pelos 45 avisos e consulta a contagem oficial',async()=>{
- const itens=Array.from({length:45},(_,i)=>({id:45-i,titulo:'Aviso',mensagem:'Mensagem'}));
+ const itens=Array.from({length:45},(_,i)=>({id:45-i,tipo:'VIAGEM_INICIADA',contextoTipo:'VIAGEM',contextoId:7,titulo:'Aviso',mensagem:'Mensagem',criadaEm:'2026-12-14T12:00:00Z',lidaEm:null}));
  const api=async(path)=>{
   if(path===ep.notificacoesNaoLidas)return 23;
   const n=Number(new URL('https://example.test'+path).searchParams.get('pagina'));
