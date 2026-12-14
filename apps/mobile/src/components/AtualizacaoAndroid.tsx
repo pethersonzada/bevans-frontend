@@ -16,8 +16,9 @@ export function MonitorAtualizacoes(){
   const check=async()=>{await atualizacoes.preferences();if(!live)return;await atualizacoes.reconcile();if(!live)return;await atualizacoes.check();if(live&&AppState.currentState==='active')await atualizacoes.auto();};
   if(AppState.currentState==='active')void check();
   const sub=AppState.addEventListener('change',s=>{if(s==='active')void check();});
+  const pendingTimer=setInterval(()=>{if(AppState.currentState==='active'&&(atualizacoes.snapshot().installation?.sessionId??-1)>=0)void atualizacoes.reconcile();},2000);
   const timer=setInterval(()=>{if(AppState.currentState==='active')void check();},15*60*1000);
-  return()=>{live=false;clearInterval(timer);sub.remove();atualizacoes.cancel();};
+  return()=>{live=false;clearInterval(timer);clearInterval(pendingTimer);sub.remove();atualizacoes.cancel();};
  },[sessionGeneration,user.id]);
  return null;
 }
