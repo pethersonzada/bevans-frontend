@@ -94,3 +94,48 @@ export async function carregarCentralNotificacoes(api:Request,pagina:number,sign
  if(signal?.aborted)throw new Error('Consulta cancelada.');
  return {...resultado,naoLidas};
 }
+
+export type DestinoNotificacao={area:'solicitacoes'|'operacao'|'rotas'|'gestao-excursoes';contexto:string;id:number;tipo?:'VIAGEM'|'EXCURSAO'};
+export function notificacaoTemDestino(n:Notificacao,motorista:boolean){
+ return ['TURMA','SOLICITACAO_VAGA','EMBARQUE','VIAGEM','ROTA_PUBLICA'].includes(n.contextoTipo)
+  ||motorista&&['EXECUCAO_EXCURSAO','EXCURSAO'].includes(n.contextoTipo);
+}
+export async function resolverDestinoNotificacao(api:Request,n:Notificacao,motorista:boolean,usuarioId?:string|number,signal?:AbortSignal):Promise<DestinoNotificacao>{
+ const id=idSeguro(n.contextoId),contexto=n.contextoTipo;
+ const check=()=>{if(signal?.aborted)throw Error('Consulta cancelada.');};
+ check();
+ if(['TURMA','SOLICITACAO_VAGA','EMBARQUE'].includes(contexto)){
+  if(!usuarioId)throw Error('Entre novamente para consultar suas solicitações.');
+  const usuario=idSeguro(usuarioId);
+  const turmas=await api(motorista?`/turmas/motorista/${usuario}`:`/turmas/usuario/${usuario}/todas`,{signal});
+  check();
+  if(!Array.isArray(turmas))throw Error('Não foi possível confirmar suas turmas.');
+  if(contexto==='TURMA'&&!turmas.some(t=>t?.id===id))throw Error('Esta turma não está disponível para sua conta.');
+  // IDs de pedidos não identificam turma ou rota: somente a coleção autorizada.
+  return {area:'solicitacoes',contexto,id};
+ }
+ if(contexto==='ROTA_PUBLICA'){
+  if(motorista){
+   const rotas=await api('/rotas-publicas/minhas',{signal});check();
+   if(!Array.isArray(rotas)||!rotas.some(r=>r?.id===id))throw Error('Esta rota não pertence à sua conta.');
+  }else{
+   const rota=await api(`/rotas-publicas/${id}`,{signal});check();
+   if(!rota||typeof rota!=='object'||(rota as {id?:number}).id!==id)throw Error('Este recurso não está mais disponível.');
+  }
+  return {area:'rotas',contexto,id};
+ }
+ if((contexto==='EXCURSAO'||contexto==='EXECUCAO_EXCURSAO')&&!motorista)throw Error('Consulte esta excursão pela página da sua inscrição.');
+ if(contexto==='EXCURSAO'){
+  const excursao=await api(`/excursoes/${id}`,{signal});check();
+  if(!excursao||typeof excursao!=='object'||(excursao as {id?:number}).id!==id)throw Error('Este recurso não está mais disponível.');
+  return {area:'gestao-excursoes',contexto,id};
+ }
+ if(contexto==='VIAGEM'||contexto==='EXECUCAO_EXCURSAO'){
+  const tipo=contexto==='VIAGEM'?'VIAGEM':'EXCURSAO';
+  const operacao=await api(`/operacoes/${tipo}/${id}${motorista?'':'/minha'}`,{signal});check();
+  if(!operacao||typeof operacao!=='object')throw Error('Este recurso não está mais disponível.');
+  if(motorista&&((operacao as {referenciaId?:number}).referenciaId!==id||(operacao as {tipo?:string}).tipo!==tipo))throw Error('O servidor retornou outra operação.');
+  return {area:'operacao',contexto,id,tipo};
+ }
+ throw Error('Este tipo de aviso ainda não possui uma ação disponível. Consulte o histórico.');
+}
