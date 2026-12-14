@@ -40,7 +40,7 @@ return {
    const actual=await native.baixar(artifact.variant);if(own!==generation)return;
    verifyApk(manifest,artifact,actual);
    publish({phase:'ready',progress:1,message:'APK verificado. A instalação permanece bloqueada até a validação da proteção operacional.'});
-  }catch(e){if(own===generation){native.cancelar();publish({phase:'error',message:errorText(e)});}}
+  }catch(e){if(own===generation){native.cancelar();publish({phase:'error',manifest:null,decision:null,lastCheck:null,message:errorText(e)});}}
   finally{sub.remove();pending=false;}
  },
  cancel(){generation++;native?.cancelar();publish({phase:'idle',progress:0,manifest:null,decision:null,message:'Preparação cancelada.'});}
