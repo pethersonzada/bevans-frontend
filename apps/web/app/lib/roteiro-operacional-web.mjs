@@ -1,9 +1,8 @@
 const TIPOS=new Set(['ORIGEM','DESTINO','PARADA','INDIVIDUAL','EXCEPCIONAL']);
 const falha=()=>new Error('Roteiro operacional incompleto ou inconsistente. Nenhum ponto obrigatório pode ser omitido.');
 const idValido=n=>Number.isSafeInteger(n)&&n>0;
-export function coordenadaRoteiroValida(p){
- return !!p&&Number.isFinite(p.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180&&!(p.latitude===0&&p.longitude===0);
-}
+import {coordenadaValida as coordenadaRoteiroValida} from '../../../../packages/maps/index.ts';
+export {coordenadaRoteiroValida};
 export function validarRoteiroOperacional(pontos){
  if(!Array.isArray(pontos)||pontos.length<2)throw falha();
  const vistos=new Set();
