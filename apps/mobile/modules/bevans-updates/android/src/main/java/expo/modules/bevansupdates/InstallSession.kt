@@ -23,17 +23,17 @@ internal object InstallSession {
  private fun installedCode(c:Context)=c.packageManager.getPackageInfo(c.packageName,0).longVersionCode
  @Volatile private var confirmation:Intent?=null
  @Volatile private var confirmationId=-1
- private fun history(c:Context,status:String,code:Long,name:String,channel:String){
+ private fun history(c:Context,status:String,code:Long,name:String,channel:String):String{
   val p=prefs(c);val prev=try{JSONArray(p.getString("history","[]"))}catch(_:Exception){JSONArray()}
   val list=JSONArray();list.put(JSONObject().put("status",status).put("versionCode",code).put("versionName",name).put("channel",channel).put("at",System.currentTimeMillis()))
   for(i in 0 until minOf(prev.length(),49))list.put(prev.getJSONObject(i))
-  check(p.edit().putString("history",list.toString()).commit())
+  return list.toString()
  }
  @Synchronized private fun finish(c:Context,status:String){
   val p=prefs(c)
   if(p.getInt("install-id",-1)<0)return
-  history(c,status,p.getLong("install-code",0),p.getString("install-name","")?:"",p.getString("install-channel","")?:"")
-  check(p.edit().remove("install-id").remove("install-nonce").remove("install-code").remove("install-name").remove("install-channel").remove("install-state").commit())
+  val events=history(c,status,p.getLong("install-code",0),p.getString("install-name","")?:"",p.getString("install-channel","")?:"")
+  check(p.edit().putString("history",events).remove("install-id").remove("install-nonce").remove("install-code").remove("install-name").remove("install-channel").remove("install-state").commit())
   confirmation=null;confirmationId=-1
  }
  @Synchronized fun status(c:Context):Map<String,Any>{

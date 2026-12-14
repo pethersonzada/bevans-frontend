@@ -30,6 +30,7 @@ try{
   evidenceItem.debuggable=/^application-debuggable/m.test(badging);
   evidence.push(evidenceItem);identities.push(identity);
  }
+ if(JSON.stringify(evidence[0].libraries?.['arm64-v8a'])!==JSON.stringify(evidence[1].libraries?.['arm64-v8a']))throw Error('Cobertura ARM64 divergente entre APKs.');
  const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel});
  const result=await signRelease(manifest,key);
  for(const name of ['remote.json','arm64.json','universal.json'])rmSync(join(temp,name));
