@@ -1,5 +1,8 @@
 name: Atualizações - classificação e preparação sem publicação
 on:
+  push:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/**','apps/**','.github/scripts/*release*','.github/scripts/*gradle*','.github/workflows/update-release-dry-run.yml','.github/workflows/bevans-update-release.yml']
   pull_request:
     branches: [integracao/monorepo-frontend]
     paths: ['packages/**','apps/**','.github/scripts/*release*','.github/workflows/update-release-dry-run.yml','.github/workflows/bevans-update-release.yml','.github/scripts/*gradle*']
@@ -19,8 +22,8 @@ jobs:
   dry-run:
     runs-on: ubuntu-latest
     env:
-      BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base_sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.expected_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
