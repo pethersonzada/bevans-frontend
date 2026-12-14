@@ -544,3 +544,12 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 ### Revisão de integração independente (#161)
 - Base auditada b39d8c0056f1c811386b159ee93220aaa2f5edba; CI 49310903012 aprovado (7/7) no HEAD 30468e264bc3f3efee1ea8a8129761da2e82716f. Consumidores confirmados: HistoricoTurma nas homes motorista/passageiro, PresencaTurma/SeletorPresenca e HistoricoWeb/FavoritosWeb em ViagensWeb. Favoritos por conta/turma são locais; apenas selecionam endereço disponível, não confirmam presença. Histórico validado, paginado por cursor e sem exposição de outros dados. Chaves Web incluem UID, perfil, papel e turma para remontar estado na mudança de escopo.
 - Manter #161 separado de #160. Preparar integração apenas em integracao/monorepo-frontend, mediante autorização, CI no HEAD e revisão dos diffs. Se #160 for integrado primeiro, reconciliar a união dos arquivos compartilhados exigidos por check-eas-archive.cjs e preservar ambas as entradas deste documento. Não fechar #149/#150 até integração e revisão funcional. Não integrar main (#151 draft).
+
+
+## Fase 8 — incrementos de paridade (BEV-IMP-008.1)
+- #161 integrado via 1ca7e6a27e4d5e80fdbc360c977add6b01760a2b; histórico e favoritos locais compartilhados. #149/#150 ainda abertos.
+- #162: notificações, contratos e preferências compartilhados, CI 8/8; draft. Push nativo preservado, destino autorizado e reconexão ainda pendentes.
+- #163: excursões, serviços e validações compartilhados; draft. Primeiro CI 7/8; correção de loader e novo CI necessários. Não equivale a todas as jornadas de passageiros e execução.
+- Alteração ativa: pacote comum de pedidos e aprovação, Android preserva interface, Web oferece consulta e ações por execução e impede confirmação direta durante viagem ativa. Candidato independente, exigir CI e revisão funcional.
+- Pendências: catálogo completo, vagas, embarque/desembarque, ausência operacional, cancelamento/substituição de viagens, assistentes, histórico operacional completo e design system. GPS background/push não são equivalentes ao browser.
+- Fase 9: consultar docs/fase9-integracao-definitiva.md. Sem alterações em main, release, deployment ou credenciais.
