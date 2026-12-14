@@ -1,4 +1,5 @@
 import { apiFetch, readApiError, apiRequest } from '../config/api';
+import {caminhoPosicao,criarAmostraPosicao} from '../../../../packages/tracking/index.ts';
 
 // O servidor já confirmou o encerramento; falhas locais não revertem esse resultado.
 async function encerrarGpsLocal(viagemId: number) {
@@ -164,9 +165,9 @@ export async function enviarPosicaoVan(viagemId: number, latitude: number, longi
         throw new Error('Coordenadas da van inválidas.');
     }
     if (!amostra || !Number.isFinite(amostra.precisao) || amostra.precisao < 0) throw new Error('Precisão GPS indisponível.');
-    const response = await apiFetch(`/viagens/${viagemId}/localizacao`, { method: 'PUT', signal, timeoutMs: 8000, affectsData: false,
+    const response = await apiFetch(caminhoPosicao('VIAGEM',viagemId), { method: 'PUT', signal, timeoutMs: 8000, affectsData: false,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ latitude, longitude, ...amostra, amostraId: `gps-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
+        body: JSON.stringify(criarAmostraPosicao({ latitude, longitude, ...amostra },`gps-${Date.now()}-${Math.random().toString(36).slice(2)}`)),
     });
     if (!response.ok) throw await readApiError(response);
 }
