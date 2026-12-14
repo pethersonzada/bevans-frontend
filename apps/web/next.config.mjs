@@ -1,8 +1,11 @@
+import {fileURLToPath} from 'node:url';
 import {ambientePrivado} from './app/lib/seo-visibility.mjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  turbopack: {root: fileURLToPath(new URL('../..', import.meta.url))},
+  outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
   poweredByHeader: false,
   images: {
     remotePatterns: [
