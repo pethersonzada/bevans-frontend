@@ -4,7 +4,6 @@ import {useAuth} from '../contexts/AuthContext';
 import {atualizacoes} from '../services/atualizacoes';
 import {Section,ActionButton} from './ui/Primitives';
 import {useAppAlert} from '../contexts/AppAlertContext';
-import {autorizarInstalacao} from '../services/updateSafety';
 import {theme} from '../styles/theme';
 function historico(raw?:string):{versionName:string;versionCode:number;channel:string;status:string;at:number}[]{try{const list=JSON.parse(raw||'[]');return Array.isArray(list)?list.slice(0,50).filter(h=>h&&typeof h.versionName==='string'&&Number.isSafeInteger(h.versionCode)&&typeof h.status==='string'&&Number.isFinite(h.at)):[];}catch{return [];}}
 export function MonitorAtualizacoes(){
@@ -24,7 +23,6 @@ export function MonitorAtualizacoes(){
 }
 export function AtualizacaoAndroid(){
  const Alert=useAppAlert();
- const {user}=useAuth();
  const s=useSyncExternalStore(atualizacoes.subscribe,atualizacoes.snapshot,atualizacoes.snapshot);
  if(Platform.OS!=='android')return null;
  const busy=s.phase==='checking'||s.phase==='downloading';
@@ -43,8 +41,9 @@ export function AtualizacaoAndroid(){
    {s.decision?.state==='available'&&s.phase!=='ready'&&<ActionButton title="Baixar atualização" disabled={busy} onPress={()=>void atualizacoes.download()}/>}
    {busy&&<ActionButton title="Pausar download" onPress={()=>atualizacoes.cancel()}/>}
    {!busy&&<ActionButton title="Descartar download" onPress={()=>void atualizacoes.discard()}/>}
-   {s.phase==='ready'&&<ActionButton title="Solicitar instalação" onPress={()=>Alert.alert('Instalar atualização?', 'O Android solicitará confirmação. Nenhuma viagem pode estar em andamento.',[{text:'Cancelar',style:'cancel'},{text:'Continuar',onPress:()=>void atualizacoes.install(()=>autorizarInstalacao(user))}])}/>}
-   {s.installation&&s.installation.sessionId>=0&&<><Text style={{color:theme.colors.text}}>Instalação pendente: {s.installation.state}</Text>{s.installation.canConfirm&&<ActionButton title="Confirmar no Android" onPress={()=>void atualizacoes.confirm(()=>autorizarInstalacao(user))}/>}<ActionButton title="Cancelar instalação pendente" onPress={()=>void atualizacoes.cancelInstallation()}/></>}
+   {s.phase==='ready'&&s.installation&&!s.installation.permission&&<ActionButton title="Permitir instalação nesta fonte" onPress={()=>void atualizacoes.permission()}/>}
+   {s.phase==='ready'&&(s.installation?.sessionId??-1)<0&&<ActionButton title="Solicitar instalação" onPress={()=>Alert.alert('Instalar atualização?', 'O Android solicitará confirmação. Nenhuma viagem pode estar em andamento.',[{text:'Cancelar',style:'cancel'},{text:'Continuar',onPress:()=>void atualizacoes.install()}])}/>}
+   {s.installation&&s.installation.sessionId>=0&&<><Text style={{color:theme.colors.text}}>Instalação pendente: {s.installation.state}</Text>{s.installation.canConfirm&&<ActionButton title="Confirmar no Android" onPress={()=>void atualizacoes.confirm()}/>}<ActionButton title="Cancelar instalação pendente" onPress={()=>void atualizacoes.cancelInstallation()}/></>}
    <Text style={{color:theme.colors.text}}>Histórico de instalações</Text>
    {historico(s.installation?.history).map((h,i)=><Text key={i} style={{color:theme.colors.textLight}}>{h.versionName} ({h.versionCode}) · {h.channel} · {h.status} · {new Date(h.at).toLocaleString('pt-BR')}</Text>)}
   </View>
