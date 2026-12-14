@@ -1,7 +1,8 @@
+const {isSharedImport,loadShared}=require('./helpers/shared.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
 const {fixture}=require('./helpers/rotasPublicas.cjs'),{harness,nodes,find}=require('./helpers/excursoes.cjs');
-function load(file,mocks={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,Date,Error,Number,JSON,URLSearchParams,require:n=>{if(!(n in mocks))throw Error(n);return mocks[n];}});return exports;}
+function load(file,mocks={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,Date,Error,Number,JSON,URLSearchParams,require:n=>{if(isSharedImport(n))return loadShared(n);if(!(n in mocks))throw Error(n);return mocks[n];}});return exports;}
 function startHarness(){
  const rota=fixture({publicada:true,horarioVolta:'23:59',dias:['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY']});
  const data=load('src/services/dataOperacao.ts'),hoje=data.dataLocal();
