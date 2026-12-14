@@ -4,9 +4,9 @@ root="$(git rev-parse --show-toplevel)"
 fixture="$root/.github/fixtures/update-installer"
 out="$RUNNER_TEMP/bevans-installer-fixture"
 mkdir -p "$out"
-gradle -p "$fixture" --no-daemon :app:assembleDebug -PfixtureVersion=1
+gradle -p "$fixture" --no-daemon --max-workers=2 --no-build-cache :app:assembleDebug -PfixtureVersion=1
 cp "$fixture/app/build/outputs/apk/debug/app-debug.apk" "$out/v1.apk"
-gradle -p "$fixture" --no-daemon :app:assembleDebug -PfixtureVersion=2
+gradle -p "$fixture" --no-daemon --max-workers=2 --no-build-cache :app:assembleDebug -PfixtureVersion=2
 cp "$fixture/app/build/outputs/apk/debug/app-debug.apk" "$out/v2.apk"
 # Only the disposable emulator: first installation uses adb; the update MUST use PackageInstaller's UI.
 adb wait-for-device
