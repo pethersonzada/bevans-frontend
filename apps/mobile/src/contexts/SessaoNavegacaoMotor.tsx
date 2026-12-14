@@ -34,7 +34,7 @@ import { atualizarChegada, chegadaAtual, conferirPainelParadas, impedimentoConcl
 import { iniciarLocalizacaoNavegacao, iniciarPublicacaoNativa, publicacaoNativaVigente, pararPublicacaoNativa, NavigationLocationError, type AquisicaoGps, type FonteGps, type PermissaoGps } from '../services/navigationLocation';
 import { alterarEstadoOperacional, mensagemErroOperacao, rotulosEstado } from '../services/operacoes';
 import { assinaturaRoteiro, chaveCacheRoteiro, filtrarGeometriasLegadas, type ExecucaoRoteiro, type PontoNavegacao } from '../services/roteiroNavegacao';
-import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, posicaoPertoDoInicio, origemEfetivaCompativel, politicaDirecoes, type Manobra } from '../services/direcoesNavegacao';
+import { buscarDirecoes, pedidoGateway, identidadeRetentativa, type PedidoGateway, ErroDirecoes, estimarSegundosRestantes, selecionarManobra, posicaoPertoDoInicio, origemEfetivaCompativel, politicaDirecoes, type Manobra } from '../services/direcoesNavegacao';
 import { medirNavegacao } from '../services/diagnosticoNavegacao';
 import { obterSessaoDirecoes, guardarGeometria, recuperarGeometria, limparGeometria, encerrarSessaoDirecoes,
     iniciarConsulta, finalizarConsulta, podeConsultar, reservarEnvio, devolverEnvio, confirmarContador,
@@ -1364,9 +1364,7 @@ export function useMotorNavegacao(parametros: ParametrosNavegacao, ciclo: CicloM
                 temEta = completo ? segundos !== null : segundosProxima !== null;
                 setEtaMinutos(!completo || segundos === null ? null : Math.ceil(segundos / 60));
                 const inicio = indiceMinimoRef.current;
-                const manobra = manobrasRef.current.find(m => m.indiceRota >= inicio && m.indiceRota <= parada.indiceRota &&
-                    (!m.tipo.startsWith('arrive') || m.indiceRota !== inicio || inicio === parada.indiceRota) &&
-                    medidas.acumuladas[m.indiceRota] >= metros - 5) ?? null;
+                const manobra = selecionarManobra(manobrasRef.current, medidas.acumuladas, inicio, parada.indiceRota, metros);
                 temManobra = manobra !== null;
                 setManobraAtual(manobra);
                 if (manobra && motivoOrientacao === 'alinhado' && !desvio && estado === 'alinhado') {
