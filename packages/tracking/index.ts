@@ -1,7 +1,7 @@
 import type {PosicaoRequest} from '../types/index.ts';
 import {idSeguro} from '../types/validation.ts';
 import {coordenadaValida} from '../maps/index.ts';
-import {fixRoteavel,PRECISAO_PUBLICACAO_METROS,type AmostraValidada} from '../navigation/index.ts';
+import {fixRoteavel,GPS_EXPIRA_MS,PRECISAO_PUBLICACAO_METROS,type AmostraValidada} from '../navigation/index.ts';
 
 export const INTERVALO_PUBLICACAO_MS=5000;
 export const VALIDADE_POSICAO_MS=30000;
@@ -22,9 +22,12 @@ export function amostraFisicaPublicavel(fix:AmostraValidada|null|undefined,agora
 type Contexto={userId:string|null;viagemId:number|null;online:boolean;active:boolean;mounted:boolean};
 export type PontoPublicacao={latitude:number;longitude:number;precisao?:number;observadoEm?:string;velocidade?:number};
 export type PublicarPosicao=(id:number,latitude:number,longitude:number,signal?:AbortSignal,amostra?:{precisao:number;observadoEm:string;velocidade?:number})=>Promise<unknown>;
-export function criarAmostraPosicao(p:PontoPublicacao,amostraId:string):PosicaoRequest{
- if(!coordenadaValida(p)||typeof p.precisao!=='number'||!Number.isFinite(p.precisao)||p.precisao<0||
-   typeof p.observadoEm!=='string'||!Number.isFinite(Date.parse(p.observadoEm))||!amostraId||amostraId.length>80)throw Error('Amostra GPS inválida.');
+export function metadadosFisicosValidos(p:PontoPublicacao,agora=Date.now()):p is PontoPublicacao & {precisao:number;observadoEm:string}{
+ const idade=typeof p.observadoEm==='string'?agora-Date.parse(p.observadoEm):NaN;
+ return coordenadaValida(p)&&typeof p.precisao==='number'&&Number.isFinite(p.precisao)&&p.precisao>0&&p.precisao<=PRECISAO_PUBLICACAO_METROS&&Number.isFinite(idade)&&idade>=-1000&&idade<GPS_EXPIRA_MS;
+}
+export function criarAmostraPosicao(p:PontoPublicacao,amostraId:string,agora=Date.now()):PosicaoRequest{
+ if(!metadadosFisicosValidos(p,agora)||typeof amostraId!=='string'||!amostraId.trim()||amostraId.length>80)throw Error('Amostra GPS inválida.');
  return {amostraId,latitude:p.latitude,longitude:p.longitude,precisao:p.precisao,observadoEm:p.observadoEm,
  ...(typeof p.velocidade==='number'&&Number.isFinite(p.velocidade)&&p.velocidade>=0&&p.velocidade<=100?{velocidade:p.velocidade}:{})};
 }
@@ -36,16 +39,16 @@ export function createPositionSender(ownerId:string,context:()=>Contexto,publica
   async send(point:PontoPublicacao):Promise<boolean>{
    const snapshot=context();
    if(!snapshot.mounted||!snapshot.online||!snapshot.active||!snapshot.viagemId||snapshot.userId!==ownerId||current||!coordenadaValida(point))return false;
-   const now=agora(),instante=point.observadoEm===undefined?null:Date.parse(point.observadoEm);
-   if(instante!==null&&(!idadePosicaoValida(instante,now)||!Number.isFinite(point.precisao)||point.precisao!<0||point.precisao!>PRECISAO_PUBLICACAO_METROS))return false;
+   const now=agora();if(!metadadosFisicosValidos(point,now))return false;
+   const instante=Date.parse(point.observadoEm);
    if(lastViagem===snapshot.viagemId){
     if(now>=lastAttempt&&now-lastAttempt<INTERVALO_PUBLICACAO_MS)return false;
-    if(instante!==null&&instante<=lastFix&&lastFix<=now+1000)return false;
+    if(instante<=lastFix&&lastFix<=now+1000)return false;
    }else lastFix=-Infinity;
-   lastAttempt=now;lastViagem=snapshot.viagemId;if(instante!==null)lastFix=instante;
+   lastAttempt=now;lastViagem=snapshot.viagemId;lastFix=instante;
    const controller=new AbortController(),geracao=generation;current=controller;
    try{
-    await publicar(snapshot.viagemId,point.latitude,point.longitude,controller.signal,point.precisao!=null&&point.observadoEm?{precisao:point.precisao,observadoEm:point.observadoEm,velocidade:point.velocidade}:undefined);
+    await publicar(snapshot.viagemId,point.latitude,point.longitude,controller.signal,{precisao:point.precisao,observadoEm:point.observadoEm,velocidade:point.velocidade});
     const latest=context();
     return generation===geracao&&!controller.signal.aborted&&latest.mounted&&latest.online&&latest.active&&latest.userId===ownerId&&latest.viagemId===snapshot.viagemId;
    }finally{if(current===controller){lastAttempt=agora();current=null;}}
