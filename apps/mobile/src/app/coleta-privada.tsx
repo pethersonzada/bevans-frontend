@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useAppAlert } from '../contexts/AppAlertContext';
 import { useRemoteResource } from '../hooks/useRemoteResource';
 import { useThemeRevision } from '../hooks/useThemeRevision';
-import { consultarColetaPrivada, salvarColetaPrivada, escolherParadaPrivada, type ColetaPrivada, type ParadaPrivada } from '../services/coletaPrivada';
+import { consultarColetaPrivada, salvarColetaPrivada, escolherParadaPrivada, type ColetaPrivada } from '../services/coletaPrivada';
 import { consultarEstadoViagem } from '../services/viagens';
 import { apiRequest, errorMessage } from '../config/api';
 import { theme } from '../styles/theme';
