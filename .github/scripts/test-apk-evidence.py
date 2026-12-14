@@ -66,6 +66,7 @@ class Evidence(unittest.TestCase):
         self.badging=""
         with self.assertRaises(ValueError):self.verify()
     def pair(self):
+        self.make_zip(['arm64-v8a'])
         b=self.verify()
         self.make_zip(e.ABIS["universal"])
         a=self.verify(variant="universal")
