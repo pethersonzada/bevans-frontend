@@ -32,6 +32,7 @@ def libraries(apk):
         return {abi: sorted(set(libs)) for abi, libs in sorted(result.items())}
 
 def verify(apk, variant, revision, remote, output):
+    require(variant in ABIS, "variante inválida")
     require(re.fullmatch(r"[0-9a-f]{40}", revision), "SHA inválido")
     signature = subprocess.check_output([tool("apksigner"), "verify", "--print-certs", apk], text=True)
     certs = set(re.findall(r"certificate SHA-256 digest:\s*([a-fA-F0-9]{64})", signature))
@@ -41,7 +42,11 @@ def verify(apk, variant, revision, remote, output):
     require(match is not None, "metadados do pacote ausentes")
     package, version, name = match.groups()
     version = int(version)
-    expected = int(json.loads(Path(remote).read_text())["versionCode"])
+    raw = json.loads(Path(remote).read_text())
+    require(isinstance(raw, dict), "metadados EAS inválidos")
+    expected = raw.get("versionCode")
+    require(type(expected) is int or (isinstance(expected, str) and re.fullmatch(r"[0-9]+", expected)), "versionCode remoto inválido")
+    expected = int(expected)
     require(package == PACKAGE and version >= 1 and version == expected, "package/versionCode incompatível com baseline ou EAS remoto")
     libs = libraries(apk)
     require(set(libs) == ABIS[variant], "ABIs divergentes")
@@ -57,8 +62,31 @@ def verify(apk, variant, revision, remote, output):
     Path(output).write_text(json.dumps(metadata, indent=2)+"\n")
     print(json.dumps(metadata, indent=2))
 
+def validate_metadata(m, variant):
+    require(isinstance(m, dict), "metadados inválidos")
+    require(m.get("variant") == variant, "variante incorreta")
+    for key, length in (("revision",40),("sha256",64)):
+        value = m.get(key)
+        require(isinstance(value, str) and len(value)==length and re.fullmatch(r"[0-9a-f]+", value), "metadado inválido: "+key)
+    require(m.get("certificate_sha256") == CERT and m.get("package") == PACKAGE, "identidade inválida")
+    version = m.get("versionCode")
+    require(type(version) is int and version >= 1 and type(m.get("remoteVersionCode")) is int and version == m.get("remoteVersionCode"), "versionCode inválido")
+    require(isinstance(m.get("versionName"), str) and bool(m["versionName"].strip()), "versionName inválido")
+    require(type(m.get("bytes")) is int and m["bytes"] > 0, "tamanho inválido")
+    for key in ("run_id", "run_attempt"):
+        require(isinstance(m.get(key), str) and re.fullmatch(r"[1-9][0-9]*", m[key]), "proveniência inválida: "+key)
+    require(m.get("artifact") == ("bevans-preview-arm64" if variant=="arm64" else "bevans-preview"), "artefato inválido")
+    require(m.get("installation_tested") is False, "instalação não comprovada")
+    abis, libs = m.get("abis"), m.get("libraries")
+    require(isinstance(abis, list) and all(isinstance(x,str) for x in abis) and len(abis)==len(set(abis)) and set(abis)==ABIS[variant], "ABIs incorretas")
+    require(isinstance(libs,dict) and set(libs)==ABIS[variant], "bibliotecas ausentes")
+    for names in libs.values():
+        require(isinstance(names,list) and all(isinstance(n,str) and n.endswith(".so") for n in names) and len(names)==len(set(names)) and any("mapbox" in n.lower() for n in names), "bibliotecas inválidas")
+
 def compare(universal, arm):
     a, b = (json.loads(Path(p).read_text()) for p in (universal, arm))
+    validate_metadata(a, "universal")
+    validate_metadata(b, "arm64")
     for key in ("revision", "certificate_sha256", "package", "versionCode", "versionName", "remoteVersionCode", "run_id", "run_attempt"):
         require(a[key] == b[key], "variantes divergem: " + key)
     require(a["variant"] == "universal" and b["variant"] == "arm64", "variantes incorretas")
