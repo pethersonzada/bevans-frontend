@@ -8,6 +8,7 @@ import { AsyncState } from '../components/AsyncState';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { NavegacaoCompactaFlutuante } from '../components/mapa/NavegacaoCompactaFlutuante';
+import {MonitorAtualizacoes} from '../components/AtualizacaoAndroid';
 import { AberturaPush } from '../components/AberturaPush';
 import { SessaoNavegacaoProvider } from '../contexts/SessaoNavegacaoContext';
 
@@ -64,7 +65,7 @@ export default function RootLayout() {
         <SafeAreaProvider><ThemeProvider>
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
             <AppAlertProvider><AuthProvider>
-                <RootLayoutNav />
+                <MonitorAtualizacoes/><RootLayoutNav />
             </AuthProvider></AppAlertProvider>
         </ThemeProvider></SafeAreaProvider>
     );

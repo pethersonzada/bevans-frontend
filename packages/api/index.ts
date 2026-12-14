@@ -74,3 +74,36 @@ export function executarComCancelamento<T>(
  const tarefa=Promise.resolve().then(()=>{conferir();return executar(controller.signal,conferir);}).then(v=>{conferir();return v;});
  return Promise.race([tarefa,cancelado]).finally(()=>{clearTimeout(timer);for(const signal of signals)signal.removeEventListener('abort',abort);});
 }
+
+/** Local mutation accounting. An uncertain result is not proof of a quiescent server. */
+export function criarBarreiraOperacional(){
+ let pending=0,uncertain=false,held:object|null=null;
+ return {
+  snapshot:()=>({pending,uncertain,locked:held!==null}),
+  begin(allowLocked=false){
+   if(held!==null&&!allowLocked)throw Error('Instalação pendente; alterações bloqueadas.');
+   pending++;let ended=false;
+   return (confirmed:boolean)=>{if(ended)return;ended=true;pending--;if(!confirmed)uncertain=true;};
+  },
+  // Freeze local writes before asking the server; uncertainty is cleared only after the server confirms a lease.
+  prepareMaintenance(){
+   if(pending!==0||held!==null)return null;
+   const token={};held=token;
+   return {acknowledge(leaseConfirmed:boolean){if(held!==token||!leaseConfirmed||pending!==0)return false;uncertain=false;return true;},release(){if(held===token)held=null;}};
+  },
+  // A caller must first hold an authoritative, exclusive server maintenance lease.
+  hold(leaseConfirmed:boolean){
+   if(leaseConfirmed!==true||pending!==0||uncertain||held!==null)return null;
+   const token={};held=token;
+   return ()=>{if(held===token)held=null;};
+  },
+ };
+}
+
+export function rotaReservaAtualizacao(path:string){return /^\/atualizacoes\/reserva(?:\/[0-9a-fA-F-]{36}(?:\/confirmar)?)?$/.test(path);}
+export function encerramentoSeguro(method:string,path:string){
+ const p=path.split('?')[0];
+ return method==='POST'&&(p==='/rota/encerrar'||/^\/operacoes\/VIAGEM\/\d+\/(?:concluir-ida|concluir-ida-coletiva|minha\/cancelar-presenca)$/.test(p))||
+ method==='PUT'&&(/^\/viagens\/\d+\/cancelamento$/.test(p)||/^\/excursoes\/\d+\/(?:cancelamento|execucoes\/\d+\/finalizacao)$/.test(p)||/^\/operacoes\/(?:VIAGEM|EXCURSAO)\/\d+\/(?:passageiros\/\d+\/estado|minha\/estado|paradas\/conclusao)$/.test(p))||
+ method==='DELETE'&&/^\/operacoes\/VIAGEM\/\d+\/minha\/alteracao\/\d+$/.test(p);
+}
