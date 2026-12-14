@@ -63,7 +63,7 @@ function closeSession(session: SessionState, reason: ApiError) {
     dataRevision++;
     session.controller.abort();
 }
-function synchronizeSession() {
+function synchronizeSession():SessionState|null {
     const owner = auth.currentUser;
     if (current?.owner === owner) return current;
     if (current) { current.cleanup?.abort(); closeSession(current, sessionChanged()); }
@@ -216,12 +216,13 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
         return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
-            if (!API_URL) throw new ApiError('O endereço do servidor não está configurado.', 'invalid-response');
+            const base=API_URL;
+            if (!base) throw new ApiError('O endereço do servidor não está configurado.', 'invalid-response');
             const check = () => {assertApiSession(session);conferir();};
             const method = (requestOptions.method || 'GET').toUpperCase();
             const safe = metodoSeguro(method);
             const retryAllowed = safe || (method === 'POST' && path === '/geocoding/search' && affectsData === false && typeof requestOptions.body === 'string');
-            const response = await authenticatedResponse(session, token => requisitarHTTP(fetch,API_URL,path,{
+            const response = await authenticatedResponse(session, token => requisitarHTTP(fetch,base,path,{
                 ...requestOptions,headers:authorizationHeaders(requestOptions.headers,token),signal:transportSignal,
             },token), check, retryAllowed);
             const body = await response.text();
