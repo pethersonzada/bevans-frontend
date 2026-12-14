@@ -1,4 +1,6 @@
 'use client';
+import HistoricoWeb from './HistoricoWeb';
+import FavoritosWeb from './FavoritosWeb';
 import {useEffect,useRef,useState,useMemo} from 'react';
 import {criarViagens} from '../../../../packages/operations/viagens/index.ts';
 import {criarPresenca} from '../../../../packages/operations/presenca/index.ts';
@@ -372,8 +374,10 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
      {['VOLTA','AMBOS'].includes(presenca)&&coletaVolta?.modo==='PARADAS_DEFINIDAS'&&<p className="be-muted">Parada da volta: {coletaVolta.paradas?.find(p=>p.id===coletaVolta.escolhidaId)?.nome||'Selecione em Coleta privada'}</p>}
      {['VOLTA','AMBOS'].includes(presenca)&&coletaVolta?.modo!=='PARADAS_DEFINIDAS'&&<label>Endereço da volta<select value={volta} onChange={e=>setVolta(e.target.value)}><option value="">Selecione</option>{enderecos.map(e=><option key={e.id} value={e.id}>{e.apelido||e.rua}</option>)}</select></label>}
     </div>
+    {estado?.status==='INATIVA'&&<FavoritosWeb key={uid+':'+turmaId} owner={profile.id} turmaId={turmaId} addresses={enderecos} coletaIda={coletaIda} coletaVolta={coletaVolta} ida={ida} volta={volta} setIda={setIda} setVolta={setVolta} busy={busy||load}/>}
     <button type="button" className="be-btn primary" disabled={busy||load||!estado||!presenca} onClick={confirmPresence}>Salvar presença</button>
    </Painel>}
+   {tipo==='VIAGEM'&&<HistoricoWeb key={uid+':'+turmaId} api={api} turmaId={Number(turmaId)} driver={driver}/>}
    {driver&&tipo==='VIAGEM'&&estado&&!load&&<Painel titulo="Passageiros e confirmação"><p>{passageiros.length} passageiro(s) vinculados</p><div className="be-list">{passageiros.map(p=><div className="be-item" key={p.id}><strong>{p.nome}</strong> · {p.status||'Sem resposta'}</div>)}</div></Painel>}
   </div>:<p className="be-muted">Selecione uma turma ou excursão para consultar a operação.</p>}
  </section>;

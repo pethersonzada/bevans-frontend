@@ -1,3 +1,4 @@
+import {HistoricoTurma} from '../components/HistoricoTurma';
 import { OnboardingPermissoes } from '../components/OnboardingPermissoes';
 import { LembretesHome } from '../components/LembretesHome';
 import { cancelarLembretesHoje } from '../services/lembretesLocais';
@@ -685,6 +686,7 @@ export default function HomePassageiro() {
                                 : 'Aguardando confirmação de que não há viagem ativa.'}
                             onRegistrar={registrarPresenca}
                         />}
+                        {!radarExpandido&&user.id&&turmaSelecionadaId&&<HistoricoTurma key={user.id+':'+turmaSelecionadaId} owner={user.id} turmaId={turmaSelecionadaId}/>}
                     </>
                 ) : (
                     <View style={styles.emptyStateCard}>
