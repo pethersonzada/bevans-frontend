@@ -1,3 +1,4 @@
+const {isSharedImport,loadShared}=require('./helpers/shared.cjs');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -6,7 +7,7 @@ const ts=require('typescript');
 function harness({stage,commit=false,occupied=0,unreadable=false}={}) {
     let state={status:'ATIVA',viagemId:11,sentido:'IDA'},writes=[];
     const exports={};
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:()=>({
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>isSharedImport(name)?loadShared(name):({
         apiRequest:async path=>{if(path.startsWith('/operacoes'))return {contadores:{naVan:occupied}};if(unreadable&&writes.length)throw Error('offline');return state;},
         apiFetch:async path=>{writes.push(path);const step=path.startsWith('/rota/encerrar')?'encerrar':'iniciar';if(stage!==step||commit)state=step==='encerrar'?{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:11}:{status:'ATIVA',viagemId:12,sentido:'VOLTA'};if(stage===step)throw Error('timeout');return {ok:true};}
     })});
@@ -33,7 +34,7 @@ test('unknown readback remains unknown and repeated calls cannot duplicate write
 test('old execution is invalidated before the new start request resolves',async()=>{
     let ended=false,startSawInvalidation=false;
     const exports={};let state={status:'ATIVA',viagemId:11,sentido:'IDA'};
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:()=>({
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>isSharedImport(name)?loadShared(name):({
         apiRequest:async path=>path.startsWith('/operacoes')?{contadores:{naVan:0}}:state,
         apiFetch:async path=>{if(path.startsWith('/rota/encerrar'))state={status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:11};else{startSawInvalidation=ended;state={status:'ATIVA',viagemId:12,sentido:'VOLTA'};}return {ok:true};}
     })});
@@ -52,7 +53,7 @@ function cancelHarness({initial, outcome='ok'}={}) {
     let estado=initial||{status:'ATIVA',viagemId:11,sentido:'IDA'};
     const writes=[],exports={};
     const cancelada={status:'INATIVA',estado:'CANCELADA',ultimaViagemId:11};
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:()=>({
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>isSharedImport(name)?loadShared(name):({
         apiRequest:async()=>{if(outcome==='offline'&&writes.length)throw Error('offline');return estado;},
         apiFetch:async(path,options)=>{
             writes.push({path,method:options.method});
@@ -86,7 +87,7 @@ test('cancelamento recupera resposta perdida, bloqueia duplicação e não inven
 test('conclusão da ida recupera resposta perdida somente da execução finalizada esperada',async()=>{
     for(const estado of [{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:11},{status:'INATIVA',estado:'CANCELADA',ultimaViagemId:11},{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:99}]){
         const writes=[],exports={};
-        vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:()=>({
+        vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>isSharedImport(name)?loadShared(name):({
             apiRequest:async(path,options)=>{if(options?.method==='POST'){writes.push(path);throw Error('timeout');}return estado;}
         })});
         if(estado.estado==='FINALIZADA'&&estado.ultimaViagemId===11)await exports.concluirIdaConferida(7,11,'Entrada lateral');
