@@ -86,6 +86,14 @@ export function restaurarVisitadas(dados: unknown, assinatura: string, pontos: P
 }
 
 export const LIMITE_WAYPOINTS_MAPBOX = 25;
+export const LIMITE_DESTINOS_GATEWAY = LIMITE_WAYPOINTS_MAPBOX - 1;
+
+// A fila pertence ao roteiro oficial; a janela nunca altera a fila, não
+// reordena destinos e não remove pontos coincidentes. O próximo lote só
+// deve ser escolhido a partir de conclusões reconhecidas pelo backend.
+export function selecionarJanelaDirecoes<T>(pendentes: readonly T[]): T[] {
+    return pendentes.slice(0, LIMITE_DESTINOS_GATEWAY);
+}
 export function pontosParaDirecoes(posicao: CoordenadaRoteiro, pendentes: PontoNavegacao[]): CoordenadaRoteiro[] {
     validarPontoRoteiro(posicao);
     pendentes.forEach(validarPontoRoteiro);

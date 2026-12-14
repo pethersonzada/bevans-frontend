@@ -23,11 +23,53 @@ test('gateway usa janela pendente oficial e não repete coordenadas',async()=>{
  assert.equal(calls.length,1);assert.equal(calls[0].path,'/viagens/77/directions');assert.equal(calls[0].body.inicio,2);assert.equal(calls[0].body.fim,3);assert.equal(calls[0].body.revisao,2);assert.equal(calls[0].body.origem,undefined);assert.match(calls[0].body.requestId,/^[0-9a-f-]{36}$/);
  assert.equal(result.limiteAtual,1);assert.equal(result.pendentes,2);
 });
-test('não consulta gateway para janela excedente ou encerrada',async()=>{
+test('não consulta gateway para roteiro encerrado',async()=>{
  let n=0;const requisitar=async()=>{n++;throw Error('indevido');};
- for(const snap of [lerSnapshotWeb(fixture(26),77,'IDA'),lerSnapshotWeb(fixture(2,['1:DESTINO:']),77,'IDA')])
-  await assert.rejects(calcularGatewayWeb({snapshot:snap,contexto:ctx,uid:'fixture-2',signal:signal(),requisitar}));
+ const snap=lerSnapshotWeb(fixture(2,['1:DESTINO:']),77,'IDA');
+ await assert.rejects(calcularGatewayWeb({snapshot:snap,contexto:ctx,uid:'fixture-2',signal:signal(),requisitar}));
  assert.equal(n,0);
+});
+test('janelas sucessivas respeitam limite e prefixo oficial em roteiros longos',async()=>{
+ for(const total of [1,24,25,50,125]){
+  const original=lerSnapshotWeb(fixture(total+1),77,'IDA');
+  const concluidas=[],consultados=[];
+  let agora=100000;
+  while(concluidas.length<total){
+   const snap=lerSnapshotWeb(fixture(total+1,concluidas),77,'IDA');
+   const inicio=concluidas.length+1,fim=Math.min(total,inicio+23);
+   let chamadas=0;
+   const result=await calcularGatewayWeb({snapshot:snap,contexto:ctx,uid:'fixture-extenso-'+total,signal:signal(),agora,requisitar:async(path,options)=>{
+    chamadas++;
+    const body=JSON.parse(options.body);
+    assert.equal(path,'/viagens/77/directions');
+    assert.equal(body.inicio,inicio);assert.equal(body.fim,fim);assert.equal(body.revisao,2);assert.equal(body.origem,undefined);
+    const coords=snap.pontos.slice(inicio-1,fim+1).map(p=>[p.longitude,p.latitude]);
+    return ok(coords);
+   }});
+   assert.equal(chamadas,1);
+   assert.equal(result.pendentes,total-inicio+1);assert.equal(result.destinosJanela,fim-inicio+1);
+   assert.equal(result.inicio,inicio);assert.equal(result.fim,fim);assert.equal(result.restantesAposJanela,total-fim);
+   assert.deepEqual(snap.concluidas,concluidas); // A consulta não confirma parada.
+   consultados.push(...Array.from({length:fim-inicio+1},(_,i)=>inicio+i));
+   // O próximo snapshot simula exclusivamente confirmações oficiais.
+   concluidas.push(...original.pontos.slice(inicio,fim+1).map(p=>p.chave));
+   agora+=60000;
+  }
+  assert.deepEqual(consultados,Array.from({length:total},(_,i)=>i+1));
+ }
+});
+test('falha na segunda janela não elimina conclusões oficiais nem autoriza outra janela',async()=>{
+ const total=50,original=lerSnapshotWeb(fixture(total+1),77,'IDA');
+ const concluidas=original.pontos.slice(1,25).map(p=>p.chave);
+ const snap=lerSnapshotWeb(fixture(total+1,concluidas),77,'IDA');
+ let chamadas=0;
+ await assert.rejects(calcularGatewayWeb({snapshot:snap,contexto:ctx,uid:'fixture-falha-janela',signal:signal(),agora:100000,requisitar:async(_,options)=>{
+  chamadas++;const body=JSON.parse(options.body);assert.equal(body.inicio,25);assert.equal(body.fim,48);
+  return Response.json({estado:'LOCAL',codigo:'Revisao',revisao:3});
+ }}),e=>e.codigo==='Revisao');
+ assert.equal(chamadas,1);
+ assert.deepEqual(snap.concluidas,concluidas);
+ assert.equal(snap.pontos.length,51);
 });
 test('respeita revisão, orçamento e bloqueio de consulta concorrente',async()=>{
  const snap=lerSnapshotWeb(fixture(),77,'IDA');let calls=0,resolve;
