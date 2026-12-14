@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {criarExcursoes,impedimentoInicioExcursao} from '../../../../packages/operations/excursoes/index.ts';
 import MapaWeb,{coordenadaValida,normalizarPontos} from './MapaWeb';
 import ColetaExcursaoWeb from './ColetaExcursaoWeb';
@@ -8,13 +8,15 @@ const message=e=>e instanceof Error?e.message:'Ocorreu uma falha.';
 const empty={titulo:'',destinoNome:'',destinoLatitude:null,destinoLongitude:null,origemNome:'',origemLatitude:null,origemLongitude:null,partidaEm:'',retornoEm:'',capacidade:12};
 function inputISO(text){if(!text)return null;const d=new Date(text);if(!Number.isFinite(d.getTime()))throw Error('Data inválida.');return d.toISOString();}
 function fromISO(text){if(!text)return '';const d=new Date(text);if(!Number.isFinite(d.getTime()))return '';return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
-export default function GestaoExcursaoWeb({api}){
+export default function GestaoExcursaoWeb({api,aviso}){
  const excursoes=useMemo(()=>criarExcursoes(api),[api]);
+ const consulta=useRef(0);
  const [pinTarget,setPinTarget]=useState('DESTINO');
  const [list,setList]=useState([]),[selected,setSelected]=useState(''),[editing,setEditing]=useState(false),[form,setForm]=useState(empty),[detail,setDetail]=useState(null),[pontos,setPontos]=useState([]),[inscritos,setInscritos]=useState([]),[convites,setConvites]=useState([]),[execucoes,setExecucoes]=useState([]),[sentido,setSentido]=useState('IDA'),[preview,setPreview]=useState([]),[validade,setValidade]=useState(''),[conviteToken,setConviteToken]=useState(''),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[busy,setBusy]=useState(false);
  const refresh=useCallback(async()=>{setError('');try{const p=await excursoes.listarExcursoes(0,undefined,50);if(!Array.isArray(p?.itens))throw Error('Lista inválida.');setList(p.itens);}catch(e){setError(message(e));}},[excursoes]);
  useEffect(()=>{Promise.resolve().then(()=>refresh());},[refresh]);
- async function open(key){
+ const open=useCallback(async(key)=>{
+  const request=++consulta.current;
   setSelected(String(key));setPreview([]);setConviteToken('');setError('');setEditing(false);
   try{
    const n=positive(key);
@@ -25,11 +27,13 @@ export default function GestaoExcursaoWeb({api}){
     excursoes.convitesExcursao(n),
     excursoes.listarExecucoes(n)
    ]);
+   if(request!==consulta.current)return;
    if(!d||d.id!==n||!Array.isArray(p?.itens)||!Array.isArray(c)||!Array.isArray(x))throw Error('Dados da excursão incompletos.');
    setDetail({...d,vagas:i});setInscritos(p.itens);setConvites(c);setExecucoes(x);setPontos(normalizarPontos(d.paradas));
    setForm({...empty,...d,partidaEm:fromISO(d.partidaEm),retornoEm:fromISO(d.retornoEm)});
-  }catch(e){setError(message(e));setDetail(null);}
- }
+  }catch(e){if(request===consulta.current){setError(message(e));setDetail(null);}}
+ },[excursoes]);
+ useEffect(()=>{let live=true;if(aviso?.id)Promise.resolve().then(()=>{if(live)void open(aviso.id);});return()=>{live=false;consulta.current++;};},[aviso,open]);
  async function perform(task,label,reload=true){
   if(busy)return;
   setBusy(true);setError('');setFeedback('');

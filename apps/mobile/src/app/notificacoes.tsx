@@ -21,6 +21,7 @@ import { useThemeRevision } from '../hooks/useThemeRevision';
 
 import {
     contarNaoLidas,
+    destinoAutorizadoNotificacao,
     lerNotificacao,
     listarNotificacoes,
     localizarNotificacaoComPagina,
@@ -32,6 +33,7 @@ import {
     type Notificacao,
 } from '../services/notificacoes';
 
+import {notificacaoTemDestino} from '../../../../packages/notifications/index.ts';
 import { theme } from '../styles/theme';
 import { themedStyles } from '../styles/themedStyles';
 
@@ -216,6 +218,10 @@ export function Central({
         }
     }, [destino.data, notificacaoId, offline, busy]);
 
+    const abrirDestino=(n:Notificacao)=>void run(async()=>{
+        const route=await destinoAutorizadoNotificacao(n,motorista,usuarioId);
+        if(mounted.current)router.push(route);
+    });
     const marcarTodas = () => void run(marcarTodasComoLidas);
 
     const confirmarLimpeza = () => {
@@ -517,7 +523,7 @@ export function Central({
                                             <View style={styles.dot} />
                                         )}
                                     </Pressable>
-
+                                    {notificacaoTemDestino(n,motorista)&&<Pressable accessibilityRole="button" disabled={busy||offline||!historicoAtual} onPress={()=>abrirDestino(n)} style={ui.choice}><Text style={ui.label}>Abrir destino do aviso</Text></Pressable>}
                                 </View>
                             ))}
 
