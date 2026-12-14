@@ -33,3 +33,19 @@ test('telemetria retoma após recuo do relógio sem fila nem rajada',async()=>{
  assert.equal(await sender.send({latitude:-8.0002,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()}),false);
  assert.equal(envios,2);
 });
+
+test('adaptadores REST de viagem e excursão exigem metadados físicos antes da rede',async()=>{
+ const agora=100000,envios=[];const env={Date:class extends Date{static now(){return agora;}}};
+ const api={apiFetch:async(path,opt)=>{envios.push({path,body:JSON.parse(opt.body)});return new Response(null,{status:204});},apiRequest:async(path,opt)=>{envios.push({path,body:JSON.parse(opt.body)});return null;}};
+ const viagens=load('src/services/viagens.ts',{'../config/api':api},env);
+ const tracking=load('src/services/rastreamento.ts',{'../config/api':api},env);
+ const amostra={precisao:5,observadoEm:new Date(agora).toISOString(),velocidade:3};
+ await assert.rejects(viagens.enviarPosicaoVan(42,-8,-35));
+ await assert.rejects(viagens.enviarPosicaoVan(42,-8,-35,undefined,{...amostra,precisao:0}));
+ await assert.rejects(tracking.publicarGps('EXCURSAO','12',{latitude:-8,longitude:-35,amostraId:'fixture',...amostra,observadoEm:new Date(agora-5000).toISOString()}));
+ assert.equal(envios.length,0);
+ await viagens.enviarPosicaoVan(42,-8,-35,undefined,amostra);
+ await tracking.publicarGps('EXCURSAO','12',{latitude:-8,longitude:-35,amostraId:'fixture',...amostra});
+ assert.deepEqual(envios.map(e=>e.path),['/viagens/42/localizacao','/execucoes-excursao/12/localizacao']);
+ assert.equal(envios[1].body.amostraId,'fixture');assert.equal(envios[1].body.precisao,5);
+});
