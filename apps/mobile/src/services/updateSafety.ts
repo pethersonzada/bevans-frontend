@@ -1,7 +1,7 @@
 import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import {getApiSession,isApiSessionActive} from '../config/api';
+import {getApiSession,isApiSessionActive,estadoMutacoesAtualizacao} from '../config/api';
 import {TAREFA_GPS} from './gpsSegundoPlano';
 import {existeMotorSegundoPlano} from './amostrasSegundoPlano';
 import {pipNativo} from './pipNativo';
@@ -16,6 +16,7 @@ export async function autorizarInstalacao(user:SessionUser):Promise<boolean>{
   const keys=await AsyncStorage.getAllKeys();
   const persisted=await AsyncStorage.multiGet(keys.filter(k=>k.startsWith('@bevans:sessao-navegacao:v1:')||k==='@bevans:gps-ativo:v1'));
   const gpsActive=await Location.hasStartedLocationUpdatesAsync(TAREFA_GPS)||existeMotorSegundoPlano()||persisted.some(([,v])=>v!==null);
-  return canInstall({foreground:AppState.currentState==='active',officialStateKnown:false,activeOperation:true,pendingMutation:true,gpsActive,sessionUnchanged:isApiSessionActive(session),explicitConsent:true});
+  const mutations=estadoMutacoesAtualizacao();
+  return canInstall({foreground:AppState.currentState==='active',officialStateKnown:false,activeOperation:true,pendingMutation:mutations.pending>0||mutations.uncertain||mutations.locked,gpsActive,sessionUnchanged:isApiSessionActive(session),explicitConsent:true});
  }catch{return false;}
 }

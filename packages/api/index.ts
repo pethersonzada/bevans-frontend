@@ -74,3 +74,22 @@ export function executarComCancelamento<T>(
  const tarefa=Promise.resolve().then(()=>{conferir();return executar(controller.signal,conferir);}).then(v=>{conferir();return v;});
  return Promise.race([tarefa,cancelado]).finally(()=>{clearTimeout(timer);for(const signal of signals)signal.removeEventListener('abort',abort);});
 }
+
+/** Local mutation accounting. An uncertain result is not proof of a quiescent server. */
+export function criarBarreiraOperacional(){
+ let pending=0,uncertain=false,held:object|null=null;
+ return {
+  snapshot:()=>({pending,uncertain,locked:held!==null}),
+  begin(){
+   if(held!==null)throw Error('Instalação pendente; alterações bloqueadas.');
+   pending++;let ended=false;
+   return (confirmed:boolean)=>{if(ended)return;ended=true;pending--;if(!confirmed)uncertain=true;};
+  },
+  // A caller must first hold an authoritative, exclusive server maintenance lease.
+  hold(leaseConfirmed:boolean){
+   if(leaseConfirmed!==true||pending!==0||uncertain||held!==null)return null;
+   const token={};held=token;
+   return ()=>{if(held===token)held=null;};
+  },
+ };
+}

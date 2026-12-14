@@ -97,8 +97,13 @@ jobs:
           node-version: '22'
       - run: node --experimental-strip-types --test packages/tests/*.test.mjs
       - run: python3 .github/scripts/test-apk-evidence.py -v
+  native-check:
+    needs: authorize
+    uses: ./.github/workflows/update-native-validation.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
   build:
-    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check]
+    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check]
     # Existing Android signing identity only; manually provision in this BeVans environment.
     environment: android-release-build
     runs-on: ubuntu-latest

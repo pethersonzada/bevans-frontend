@@ -4,7 +4,7 @@ import {fetch as expoFetch} from 'expo/fetch';
 // SDK 57: o adapter Expo aplica redirect:error no OkHttp, ao contrário de depender de um polyfill global.
 const transporteNativo=expoFetch as unknown as typeof fetch;
 import {criarRenovacaoToken,definitiveCode,classifyUnauthorized,limparTokens,type TokenState} from '../../../../packages/auth/index.ts';
-import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP} from '../../../../packages/api/index.ts';
+import {cabecalhosAutorizados,executarComCancelamento,metodoSeguro,requisitarHTTP,materializarResposta,interpretarErroHTTP,criarBarreiraOperacional} from '../../../../packages/api/index.ts';
 
 export type ApiErrorKind = 'http' | 'network' | 'firebase' | 'timeout' | 'aborted' | 'session' | 'invalid-response';
 
@@ -212,13 +212,20 @@ export async function readApiJson<T>(response: Response): Promise<T | null> {
 type ApiOptions = RequestInit & { timeoutMs?: number; affectsData?: boolean };
 
 // Preserve Response for callers that handle individual HTTP statuses.
+const barreiraOperacional=criarBarreiraOperacional();
+export const estadoMutacoesAtualizacao=barreiraOperacional.snapshot;
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<Response> {
     const { timeoutMs = 20000, affectsData, signal, ...requestOptions } = options;
     const session = getApiSession();
+    const method=(requestOptions.method||'GET').toUpperCase();
+    const mutation=!metodoSeguro(method)&&!(method==='POST'&&path==='/geocoding/search'&&affectsData===false&&typeof requestOptions.body==='string');
+    let complete:((confirmed:boolean)=>void)|undefined;
+    let confirmed=false;
     const cancellation = (cause:'timeout'|'aborted') => session?.signal.aborted
         ? (session as SessionState).reason ?? sessionChanged()
         : new ApiError(cause==='timeout'?'O servidor demorou para responder. Tente novamente.':'Operação cancelada.',cause);
     try {
+        if(mutation)complete=barreiraOperacional.begin();
         return await executarComCancelamento(async (transportSignal,conferir) => {
             await auth.authStateReady();
             assertApiSession(session);
@@ -236,13 +243,14 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
             if (response.ok && (affectsData ?? !safe)) dataRevision++;
             const result = materializarResposta(response,body);
             responseSessions.set(result, session);
+            confirmed=response.ok;
             return result;
         },{timeoutMs,signals:[signal,session?.signal],erro:cancellation});
     } catch(error) {
         if(error instanceof ApiError)throw error;
         if(session&&!isApiSessionActive(session))assertApiSession(session);
         throw new ApiError('Não foi possível conectar ao servidor. Verifique sua conexão.','network');
-    }
+    } finally { complete?.(confirmed); }
 }
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T | null> {
