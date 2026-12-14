@@ -8,7 +8,7 @@ function harness({stage,commit=false,occupied=0,unreadable=false}={}) {
     let state={status:'ATIVA',viagemId:11,sentido:'IDA'},writes=[];
     const exports={};
     vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/viagens.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports,require:name=>isSharedImport(name)?loadShared(name):({
-        apiRequest:async path=>{if(path.startsWith('/operacoes'))return {contadores:{naVan:occupied}};if(unreadable&&writes.length)throw Error('offline');return state;},
+        apiRequest:async path=>{if(path.startsWith('/operacoes'))return {contadores:{naVan:occupied}};if(unreadable&&writes.length>=(unreadable==='encerrar'?1:2))throw Error('offline');return state;},
         apiFetch:async path=>{writes.push(path);const step=path.startsWith('/rota/encerrar')?'encerrar':'iniciar';if(stage!==step||commit)state=step==='encerrar'?{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:11}:{status:'ATIVA',viagemId:12,sentido:'VOLTA'};if(stage===step)throw Error('timeout');return {ok:true};}
     })});
     return {service:exports,writes};
@@ -95,3 +95,5 @@ test('conclusão da ida recupera resposta perdida somente da execução finaliza
         assert.deepEqual(writes,['/operacoes/VIAGEM/11/concluir-ida']);
     }
 });
+
+test('readback perdido antes de confirmar encerramento bloqueia a nova partida',async()=>{const h=harness({unreadable:'encerrar'});await assert.rejects(h.service.reiniciarViagem(7,'VOLTA',11),e=>e.etapa==='encerrar'&&!e.anteriorEncerrada&&e.estado===null);assert.equal(h.writes.length,1);});
