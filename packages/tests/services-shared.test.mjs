@@ -27,6 +27,9 @@ test('transporte não permite fuga de origem, traversal ou redirecionamento de c
  assert.equal(calls[0].opt.headers.get('Authorization'),'Bearer synthetic');
  for(const status of [401,403,409,429])assert.equal(interpretarErroHTTP(status,'{"codigo":"SINTETICO","erro":"fixture"}').status,status);
  assert.equal(interpretarErroHTTP(401,'{"codigo":"ID_TOKEN_EXPIRED"}').code,'ID_TOKEN_EXPIRED');
+ assert.equal(interpretarErroHTTP(403,'Sem permissão').message,'Sem permissão');
+ assert.equal(interpretarErroHTTP(502,'<html>proxy</html>','Falha').message,'Falha');
+ assert.equal(interpretarErroHTTP(502,'Authorization: secret','Falha').message,'Falha');
 });
 test('timeout e cancelamento externo descartam sucesso tardio e não repetem escrita',async()=>{
  for(const cause of ['aborted','timeout']){
@@ -61,4 +64,15 @@ test('rastreamento não repete amostra, não enfileira offline e descarta respos
  assert.equal(amostraFisicaPublicavel({ponto:{latitude:-8,longitude:-35},instante:agora-5000,precisao:5},agora),false);
  assert.equal(amostraFisicaPublicavel({ponto:{latitude:-8,longitude:-35},instante:agora,precisao:36},agora),false);
  assert.deepEqual(criarAmostraPosicao({...p,velocidade:-1},'synthetic'),{amostraId:'synthetic',latitude:-8,longitude:-35,precisao:5,observadoEm:p.observadoEm});
+});
+
+test('cancelamento de observação não cria cooldown fictício e não autoriza amostra repetida',async()=>{
+ let agora=100000,envios=0;const ctx={userId:'a',viagemId:42,online:true,active:true,mounted:true};
+ const sender=createPositionSender('a',()=>ctx,async()=>{envios++;},()=>agora);
+ const p={latitude:-8,longitude:-35,precisao:5,observadoEm:new Date(agora).toISOString()};
+ assert.equal(await sender.send(p),true);
+ agora+=10000;ctx.online=false;sender.cancel();ctx.online=true;
+ assert.equal(await sender.send(p),false);
+ assert.equal(await sender.send({...p,observadoEm:new Date(agora).toISOString()}),true);
+ assert.equal(envios,2);
 });
