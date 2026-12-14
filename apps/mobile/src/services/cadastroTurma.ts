@@ -1,3 +1,4 @@
+import {corpoDadosTurma} from '../../../../packages/operations/turmas/index.ts';
 import { apiRequest } from '../config/api';
 import { buscarTurmaMotorista, lerAssentos, listarTurmasMotorista, parseTurma } from './turmas';
 import type { Turma } from '../types/turma';
@@ -67,7 +68,7 @@ export async function concluirCadastroTurma(userId: string, draft: CadastroTurma
         try {
             nova = parseTurma(await apiRequest<unknown>('/turmas', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ nome: d.nome.trim(), turno: d.turno.trim(), capacidade: lerAssentos(d.capacidade), motorista: { id: Number(userId) },
+                body: JSON.stringify({ ...corpoDadosTurma(d.nome,d.turno,lerAssentos(d.capacidade)), motorista: { id: Number(userId) },
                     origemNome: d.origem!.nome.trim(), origemLatitude: d.origem!.latitude, origemLongitude: d.origem!.longitude,
                     destinoNome: d.destino!.nome.trim(), destinoLatitude: d.destino!.latitude, destinoLongitude: d.destino!.longitude }),
             }));
