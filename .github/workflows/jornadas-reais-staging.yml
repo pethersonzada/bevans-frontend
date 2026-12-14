@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   jornadas:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmar_dados_descartaveis }}
+    if: ${{ github.repository == 'pethersonzada/bevans-frontend' && inputs.confirmar_dados_descartaveis && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/integracao/monorepo-frontend' && vars.BEVANS_PREMERGE_ENABLED == 'true' && inputs.expected_sha == github.sha)) }}
     runs-on: ubuntu-24.04
     environment: homologacao
     timeout-minutes: 25
@@ -40,6 +40,18 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      - name: Gate pré-merge sem acesso à rede
+        if: github.ref != 'refs/heads/main'
+        env:
+          APPROVED_SHA: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_SHA }}
+          APPROVED_WEB: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_WEB_ORIGIN }}
+          APPROVED_API: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_API_ORIGIN }}
+          ISOLATION_ATTESTED: ${{ vars.BEVANS_HOMOLOGACAO_ISOLATION_ATTESTED }}
+        run: |
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$ISOLATION_ATTESTED" = 'true'
+          node ../../.github/scripts/staging-premerge-gate.mjs
       - name: Verificar SHA, CORS e negação anônima no Preview
         env:
           BEVANS_STAGING_VERCEL_BYPASS: ${{ secrets.BEVANS_STAGING_VERCEL_BYPASS }}
