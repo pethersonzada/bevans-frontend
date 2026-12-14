@@ -3,11 +3,16 @@ import { config as loadDotEnv } from 'dotenv';
 // Expo's CI flag must also apply to this explicit configuration loader.
 if (process.env.EXPO_NO_DOTENV !== '1') loadDotEnv({ quiet: true });
 
+const releaseChannel=process.env.BEVANS_RELEASE_CHANNEL;
+const releaseName=process.env.BEVANS_RELEASE_VERSION_NAME;
+const releaseCode=Number(process.env.BEVANS_RELEASE_VERSION_CODE);
+if(releaseChannel&&(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(releaseName||'')||!Number.isSafeInteger(releaseCode)||releaseCode<1||releaseCode>2147483647))throw Error('Versionamento de release inválido.');
+
 export default {
   expo: {
     name: "BeVans",
     slug: "bevans-app",
-    version: "1.0.0",
+    version: releaseChannel ? releaseName : "1.0.0",
     orientation: "default",
     icon: "./assets/images/logo-app.png",
     scheme: "bevans",
@@ -22,6 +27,7 @@ export default {
     },
     android: {
       package: "com.bevans.app",
+      ...(releaseChannel?{versionCode:releaseCode}:{}),
       adaptiveIcon: {
         backgroundColor: "#E6F4FE",
         foregroundImage: "./assets/images/logo-app.png",

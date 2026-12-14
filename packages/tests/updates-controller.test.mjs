@@ -8,7 +8,7 @@ test('atualizador consulta com limite, prepara APK e nunca lança instalador',as
  const n=native(),c=createUpdateController(n,()=>123456);
  c.session('a');await c.check();await c.check();assert.equal(n.calls,1);assert.equal(c.snapshot().decision.state,'available');
  await c.download();assert.equal(c.snapshot().phase,'ready');assert.equal(c.snapshot().progress,1);
- assert.equal(typeof c.install,'undefined');await c.check();assert.equal(n.calls,1);
+ await c.install(async()=>false);assert.match(c.snapshot().message,/bloqueada|Pronto/);await c.check();assert.equal(n.calls,1);
  c.cancel();assert.equal(c.snapshot().phase,'idle');assert.equal(c.snapshot().manifest,null);
 });
 test('troca de conta durante download descarta resposta tardia e cancela arquivo',async()=>{
@@ -21,4 +21,22 @@ test('armazenamento insuficiente, conexão interrompida e APK divergente limpam 
  for(const fail of [async()=>{throw Error('Armazenamento insuficiente.')},async()=>{throw Error('network')},async()=>({bytes:1,sha256:'wrong'})]){
   const n=native({baixar:fail}),c=createUpdateController(n);await c.check();await c.download();assert.equal(c.snapshot().phase,'error');assert.equal(c.snapshot().decision,null);await c.check(true);assert.equal(c.snapshot().decision.state,'available');
  }
+});
+
+test('instalação e confirmação exigem gate, permissão e ação explícita; pendência não é sucesso',async()=>{
+ let prepared=0,confirmed=0,cancelled=0,allowed=false,permission=false;
+ const n=native({installStatus:async()=>({state:'pending',sessionId:1,canConfirm:true,permission,history:'[]'}),prepareInstall:async()=>++prepared,confirmInstall:async()=>{confirmed++;return true;},cancelInstall:async()=>{cancelled++;return false;}});
+ const c=createUpdateController(n);await c.check();await c.download();
+ await c.install(async()=>false);assert.equal(prepared,0);
+ allowed=true;await c.install(async()=>allowed);assert.equal(prepared,0);assert.match(c.snapshot().message,/Autorize/);
+ permission=true;await c.install(async()=>allowed);assert.equal(prepared,1);assert.equal(c.snapshot().installation.state,'pending');
+ await c.confirm(async()=>false);assert.equal(confirmed,0);
+ await c.confirm(async()=>allowed);assert.equal(confirmed,1);
+ await c.cancelInstallation();assert.equal(cancelled,1);assert.match(c.snapshot().message,/pendente/);
+});
+test('Wi-Fi opcional nunca inicia download em rede tarifada e canal diferente é recusado',async()=>{
+ let downloads=0,connected=false,channel='stable';
+ const n=native({wifi:async()=>connected,preferencias:async()=>({channel,wifiAuto:true}),preferir:async(v)=>{channel=v;return true;},baixar:async()=>{downloads++;throw Error('interrompido');}});
+ const c=createUpdateController(n);await c.preferences();await c.check();await c.auto();assert.equal(downloads,0);
+ connected=true;await c.auto();assert.equal(downloads,1);await c.prefer('experimental',true);await c.check(true);assert.equal(c.snapshot().phase,'error');assert.equal(c.snapshot().decision,null);
 });
