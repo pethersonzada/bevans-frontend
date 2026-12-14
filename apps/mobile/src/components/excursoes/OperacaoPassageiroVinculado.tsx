@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
+import { useAppAlert } from '../../contexts/AppAlertContext';
 import { apiRequest } from '../../config/api';
 import { auth } from '../../config/firebase';
 import { useRemoteResource } from '../../hooks/useRemoteResource';
@@ -11,6 +12,7 @@ import { trip } from './ViagemUI';
 const rotulos={AGUARDANDO:'Aguardando',EMBARCADO:'Embarcado',NAO_EMBARCOU:'Não embarcou',DESEMBARCADO:'Desembarcado'};
 export function OperacaoPassageiroVinculado({inscricaoId,offline}:{inscricaoId:number;offline:boolean}){
  const [selecionada,setSelecionada]=useState<number|null>(null),[busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
+ const alerta=useAppAlert();
  const owner=useRef(auth.currentUser),vivo=useRef(true),lock=useRef(false);
  const service=criarOperacaoExcursaoPassageiro(apiRequest,inscricaoId);
  const lista=useRemoteResource('excursao-execucoes:'+inscricaoId,s=>service.listar(s));
@@ -22,7 +24,7 @@ export function OperacaoPassageiroVinculado({inscricaoId,offline}:{inscricaoId:n
  function confirmar(estado:EstadoOperacional){
   if(!execucao||!registro.data||execucao.estado!=='EM_ANDAMENTO'||offline||lock.current)return;
   const id=execucao.execucaoId,atual=registro.data;
-  Alert.alert('Confirmar estado',rotulos[estado]+'?',[
+  alerta.alert('Confirmar estado',rotulos[estado]+'?',[
    {text:'Cancelar',style:'cancel'},
    {text:'Confirmar',onPress:()=>{void (async()=>{
     if(!vivo.current||!owner.current||auth.currentUser!==owner.current||selecao.current!==id||lock.current)return;
