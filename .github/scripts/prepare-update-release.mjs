@@ -1,5 +1,5 @@
 // Offline packaging only. Never contacts GitHub/EAS or publishes a release.
-import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync,statSync,readdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync,statSync,renameSync,rmSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {resolve,join} from 'node:path';
 import {createPrivateKey,createPublicKey} from 'node:crypto';
@@ -18,7 +18,8 @@ mkdirSync(temp,{recursive:false});
 try{
  const remote=join(temp,'remote.json');writeFileSync(remote,JSON.stringify({versionCode:Number(remoteCode)}));
  for(const variant of ['arm64','universal']){
-  const apk=resolve(source,'bevans-'+variant+'.apk');
+  const apk=join(temp,'bevans-'+variant+'.apk');
+  copyFileSync(resolve(source,'bevans-'+variant+'.apk'),apk);
   const meta=join(temp,variant+'.json');
   execFileSync('python3',['.github/scripts/apk-evidence.py',apk,variant,approvedSha,remote,meta],{stdio:'pipe'});
   const evidenceItem=JSON.parse(readFileSync(meta,'utf8'));
@@ -31,14 +32,14 @@ try{
  }
  const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey});
  const result=await signRelease(manifest,key);
- mkdirSync(out);
- for(const variant of ['arm64','universal'])copyFileSync(resolve(source,'bevans-'+variant+'.apk'),join(out,'bevans-'+variant+'.apk'));
- writeFileSync(join(out,'update-manifest.json'),result.raw,{flag:'wx'});
- writeFileSync(join(out,'update-manifest.json.sig'),result.signature,{flag:'wx'});
- writeFileSync(join(out,'checksums.sha256'),result.checksums,{flag:'wx'});
- writeFileSync(join(out,'release-notes.md'),manifest.notes,{flag:'wx'});
+ for(const name of ['remote.json','arm64.json','universal.json'])rmSync(join(temp,name));
+ writeFileSync(join(temp,'update-manifest.json'),result.raw,{flag:'wx'});
+ writeFileSync(join(temp,'update-manifest.json.sig'),result.signature,{flag:'wx'});
+ writeFileSync(join(temp,'checksums.sha256'),result.checksums,{flag:'wx'});
+ writeFileSync(join(temp,'release-notes.md'),manifest.notes,{flag:'wx'});
+ renameSync(temp,out);
  console.log('Pacote preparado localmente para '+result.tag+'; nenhuma publicação realizada.');
 }finally{
  // Only intermediate inspection files; retain output for manual review.
- const {rmSync}=await import('node:fs');rmSync(temp,{recursive:true,force:true});
+ rmSync(temp,{recursive:true,force:true});
 }

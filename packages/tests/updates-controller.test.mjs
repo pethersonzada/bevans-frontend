@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createUpdateController} from '../updates/controller.ts';
+import {CERT,PACKAGE,ABIS,artifactUrl} from '../updates/index.ts';
+const m={schema:1,channel:'stable',packageName:PACKAGE,certificateSha256:CERT,versionName:'1.1.0',versionCode:12,commitSha:'a'.repeat(40),releasedAt:'2026-12-14T12:00:00.000Z',runtimeId:'b'.repeat(64),minAndroidSdk:28,minInstalledVersionCode:1,notes:'Fixture',artifacts:['arm64','universal'].map(variant=>({variant,abis:[...ABIS[variant]],url:artifactUrl('1.1.0',12,variant),bytes:1000,sha256:'c'.repeat(64)}))};
+const native=(overrides={})=>{let calls=0,cancels=0;return {get calls(){return calls},get cancels(){return cancels},installed:async()=>({configured:true,versionCode:11,versionName:'1.0.0',packageName:PACKAGE,certificateSha256:CERT,androidSdk:35,abis:['arm64-v8a']}),consultar:async()=>{calls++;return JSON.stringify(m)},baixar:async()=>({bytes:1000,sha256:m.artifacts[0].sha256,packageName:PACKAGE,certificateSha256:CERT,versionCode:12,versionName:'1.1.0'}),cancelar(){cancels++},addListener:()=>({remove(){}}),...overrides}};
+test('atualizador consulta com limite, prepara APK e nunca lança instalador',async()=>{
+ const n=native(),c=createUpdateController(n,()=>123456);
+ c.session('a');await c.check();await c.check();assert.equal(n.calls,1);assert.equal(c.snapshot().decision.state,'available');
+ await c.download();assert.equal(c.snapshot().phase,'ready');assert.equal(c.snapshot().progress,1);
+ assert.equal(typeof c.install,'undefined');await c.check();assert.equal(n.calls,1);
+ c.cancel();assert.equal(c.snapshot().phase,'idle');assert.equal(c.snapshot().manifest,null);
+});
+test('troca de conta durante download descarta resposta tardia e cancela arquivo',async()=>{
+ let complete,started;const begin=new Promise(r=>started=r);
+ const n=native({baixar:()=>{started();return new Promise(r=>complete=r);}}),c=createUpdateController(n);
+ c.session('a');await c.check();const work=c.download();await begin;c.session('b');complete({bytes:1000,sha256:m.artifacts[0].sha256,packageName:PACKAGE,certificateSha256:CERT,versionCode:12,versionName:'1.1.0'});await work;
+ assert.equal(c.snapshot().phase,'idle');assert.equal(c.snapshot().manifest,null);assert.ok(n.cancels>=2);
+});
+test('armazenamento insuficiente, conexão interrompida e APK divergente limpam decisão e permitem nova verificação',async()=>{
+ for(const fail of [async()=>{throw Error('Armazenamento insuficiente.')},async()=>{throw Error('network')},async()=>({bytes:1,sha256:'wrong'})]){
+  const n=native({baixar:fail}),c=createUpdateController(n);await c.check();await c.download();assert.equal(c.snapshot().phase,'error');assert.equal(c.snapshot().decision,null);await c.check(true);assert.equal(c.snapshot().decision.state,'available');
+ }
+});
