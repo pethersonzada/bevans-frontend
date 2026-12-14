@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign,verify} from 'node:crypto';
-import {CERT,PACKAGE,ABIS,artifactUrl,parseManifest,verifyManifest,decideUpdate,verifyApk,canInstall,otaCompatible,webVersionChanged,acceptManifest,resumeResponse} from '../updates/index.ts';
+import {CERT,PACKAGE,ABIS,artifactUrl,privateArtifactPath,parsePrivateManifest,parseManifest,verifyManifest,decideUpdate,verifyApk,canInstall,otaCompatible,webVersionChanged,acceptManifest,resumeResponse} from '../updates/index.ts';
 import {classifyChanges} from '../updates/classify.ts';
 const sha='a'.repeat(40),runtime='b'.repeat(64),digest='c'.repeat(64);
 const m={schema:1,channel:'stable',packageName:PACKAGE,certificateSha256:CERT,versionName:'1.1.0',versionCode:12,commitSha:sha,releasedAt:'2026-12-14T12:00:00.000Z',runtimeId:runtime,minAndroidSdk:28,minInstalledVersionCode:1,notes:'Fixture',artifacts:['arm64','universal'].map(variant=>({variant,abis:[...ABIS[variant]],url:artifactUrl('1.1.0',12,variant),bytes:1000,sha256:digest}))};
@@ -57,4 +57,10 @@ test('replay e retomada: versão antiga ou mesmo code adulterado recusados; Rang
  assert.deepEqual(resumeResponse(100,1000,206,'bytes 100-999/1000',900),{offset:100,append:true});
  assert.deepEqual(resumeResponse(100,1000,200,null,1000),{offset:0,append:false});
  assert.throws(()=>resumeResponse(100,1000,206,'bytes 0-999/1000',1000));
+});
+
+test('manifesto privado fixa objeto e recusa fallback público',()=>{
+ const p={...m,schema:2,artifacts:m.artifacts.map(a=>({...a,url:privateArtifactPath(m.channel,m.versionCode,a.variant)}))};
+ assert.deepEqual(parsePrivateManifest(p),p);assert.throws(()=>parsePrivateManifest(m));
+ for(const url of ['https://evil.invalid/apk','//evil.invalid/apk','/atualizacoes/distribuicao/experimental/12/arm64/apk','/atualizacoes/distribuicao/stable/13/arm64/apk','/atualizacoes/distribuicao/stable/12/../apk'])assert.throws(()=>parsePrivateManifest({...p,artifacts:[{...p.artifacts[0],url},p.artifacts[1]]}));
 });
