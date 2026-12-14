@@ -16,6 +16,7 @@ function autenticacao() {
     const nome = 'bevans-web';
     const app = getApps().find(item => item.name === nome) || initializeApp({apiKey: firebaseApiKey()}, nome);
     auth = initializeAuth(app, {persistence: [indexedDBLocalPersistence, browserLocalPersistence]});
+    auth.beforeAuthStateChanged?.(next=>{if(auth.currentUser!==next)acesso.invalidar(auth.currentUser);});
   }
   return auth;
 }
@@ -49,15 +50,12 @@ export async function entrar(email, senha) {
 }
 export const contaAtual = user => !!user && autenticacao().currentUser === user;
 export async function sair(user) {
-  if (contaAtual(user)) await signOut(autenticacao());
+  if (contaAtual(user)) { acesso.invalidar(user); await signOut(autenticacao()); }
 }
 
-export const {consultar, obterToken} = criarAcesso({contaAtual, sair, request:apiRequest});
+const acesso=criarAcesso({contaAtual,sair,request:apiRequest});
+export const {consultar,obterToken}=acesso;
 
-export async function consultarDirections(user,path,options){
- const token=await obterToken(user);
- if(!contaAtual(user)||options?.signal?.aborted)throw Error('Sessão ou consulta encerrada.');
- const resposta=await respostaDirections(token,path,options);
- if(!contaAtual(user)||options?.signal?.aborted)throw Error('Sessão ou consulta encerrada.');
- return resposta;
+export async function consultarDirections(user,path,options={}){
+ return acesso.executarAutenticado(user,{...options,method:'POST'},(token,opt)=>respostaDirections(token,path,opt),false);
 }
