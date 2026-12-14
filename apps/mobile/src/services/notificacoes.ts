@@ -1,7 +1,7 @@
 
 import { apiFetch, apiRequest, readApiError, readApiJson } from '../config/api';
 import { recursoId, type Pagina } from './catalogo';
-import {endpointsNotificacoes,parsePaginaNotificacoes,parseNotificacao,parseContagemNotificacoes,parsePreferenciasNotificacao,type Notificacao,type PreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
+import {resolverDestinoNotificacao,endpointsNotificacoes,parsePaginaNotificacoes,parseNotificacao,parseContagemNotificacoes,parsePreferenciasNotificacao,type Notificacao,type PreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
 export {parseNotificacao,tituloEvento,paginaDisponivelNotificacoes,type Notificacao,type PreferenciasNotificacao} from '../../../../packages/notifications/index.ts';
 
 
@@ -251,70 +251,9 @@ export async function destinoAutorizadoNotificacao(
     motorista: boolean,
     usuarioId?: string
 ) {
-    const id = recursoId(n.contextoId);
-
-    let path: string | null = null;
-
-    switch (n.contextoTipo) {
-        case 'TURMA':
-        case 'SOLICITACAO_VAGA':
-        case 'EMBARQUE': {
-            if (!usuarioId) throw new Error('Entre novamente para consultar suas solicitações.');
-            const usuario = recursoId(usuarioId);
-            const turmas = await apiRequest<{ id: number }[]>(motorista
-                ? `/turmas/motorista/${usuario}` : `/turmas/usuario/${usuario}/todas`);
-            if (!Array.isArray(turmas)) throw new Error('Não foi possível confirmar suas turmas.');
-            if (n.contextoTipo === 'TURMA' && !turmas.some(t => t.id === id)) throw new Error('Esta turma não está disponível para sua conta.');
-            // Os IDs de vínculo e pedido não são IDs de turma/rota. A área consulta
-            // apenas coleções autorizadas e nunca deduz a associação por esses IDs.
-            return { pathname: '/solicitacoes' as const, params: { contexto: n.contextoTipo, avisoId: String(id) } };
-        }
-        case 'VIAGEM':
-            path = `/operacoes/VIAGEM/${id}${motorista ? '' : '/minha'}`;
-            break;
-
-        case 'EXECUCAO_EXCURSAO':
-            if (!motorista) {
-                throw new Error(
-                    'Consulte esta excursão pela página da sua inscrição.'
-                );
-            }
-
-            path = `/operacoes/EXCURSAO/${id}`;
-            break;
-
-        case 'ROTA_PUBLICA':
-            if(motorista){
-                const rotas=await apiRequest<{id:number}[]>('/rotas-publicas/minhas');
-                if(!Array.isArray(rotas)||!rotas.some(r=>r.id===id))throw new Error('Esta rota não pertence à sua conta.');
-                return {pathname:'/editar-rota-publica' as const,params:{id:String(id)}};
-            }
-            path = `/rotas-publicas/${id}`;
-            break;
-
-        case 'EXCURSAO':
-            if (!motorista) {
-                throw new Error(
-                    'Consulte esta excursão pela página da sua inscrição.'
-                );
-            }
-
-            path = `/excursoes/${id}`;
-            break;
-        default:
-            throw new Error('Este tipo de aviso ainda não possui uma ação disponível. Consulte o histórico.');
-    }
-
-    if (path) {
-        const r = await apiRequest<unknown>(path);
-
-        if (!r) {
-            throw new Error(
-                'Este recurso não está mais disponível.'
-            );
-        }
-    }
-
+    const destino=await resolverDestinoNotificacao(apiRequest,n,motorista,usuarioId);
+    if(destino.area==='solicitacoes')return {pathname:'/solicitacoes' as const,params:{contexto:n.contextoTipo,avisoId:String(destino.id)}};
+    if(destino.area==='rotas'&&motorista)return {pathname:'/editar-rota-publica' as const,params:{id:String(destino.id)}};
     return destinoNotificacao(n);
 }
 

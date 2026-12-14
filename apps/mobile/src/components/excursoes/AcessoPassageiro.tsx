@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { openBrowserAsync } from 'expo-web-browser';
+import {apiRequest} from '../../config/api';
+import {useRemoteResource} from '../../hooks/useRemoteResource';
+import {criarExcursoesPassageiro} from '../../../../../packages/operations/excursoes/passageiro.ts';
 import { auth } from '../../config/firebase';
 import { validarConvitePassageiro } from '../../services/convitePassageiro';
 import { validarPaginaConvite } from '../../services/paginaConvite';
@@ -14,6 +17,15 @@ export function AcessoPassageiro() {
     useThemeRevision();
     const [link,setLink]=useState(''),[erro,setErro]=useState(''),[busy,setBusy]=useState(false),[retorno,setRetorno]=useState(false);
     const lock=useRef(false),mounted=useRef(true),owner=useRef(auth.currentUser),network=useNetInfo();
+    const [pagina,setPagina]=useState(0),[credencial,setCredencial]=useState(''),[vinculo,setVinculo]=useState('');
+    const minhas=useRemoteResource('excursoes-passageiro:'+pagina,s=>criarExcursoesPassageiro(apiRequest).listar(pagina,s));
+    async function vincular(){
+      if(lock.current||offline||!owner.current||auth.currentUser!==owner.current)return;
+      lock.current=true;setBusy(true);setVinculo('');
+      try{await criarExcursoesPassageiro(apiRequest).vincular(credencial);if(mounted.current&&auth.currentUser===owner.current){setCredencial('');setVinculo('Vínculo registrado. Consulte a lista.');}}
+      catch{if(mounted.current&&auth.currentUser===owner.current)setVinculo('Não foi possível confirmar o vínculo. Atualize a lista antes de repetir.');}
+      finally{lock.current=false;if(mounted.current&&auth.currentUser===owner.current){setBusy(false);minhas.reload();}}
+    }
     const offline=network.isConnected===false||network.isInternetReachable===false;
     const base=process.env.EXPO_PUBLIC_CONVITE_WEB_URL;
     let configurado=true;
@@ -43,6 +55,17 @@ export function AcessoPassageiro() {
             <ActionButton title="Abrir convite" icon="open-outline" variant="primary" busy={busy} disabled={!link.trim()||offline||!configurado} onPress={()=>void abrir()}/>
             {retorno&&<Notice>Você voltou da página de inscrição. Consulte o resultado nela; abrir o convite não confirma uma reserva.</Notice>}
         </Section>
-        <Section title="Minhas excursões"><Text style={trip.body}>O vínculo entre inscrições por convite e sua conta do aplicativo ainda não está disponível. Por enquanto, consulte sua inscrição pelo acesso individual fornecido na página oficial.</Text></Section>
+        <Section title="Minhas excursões" description="Vincule uma inscrição já realizada usando a credencial individual.">
+          <Field label="Credencial individual" value={credencial} secureTextEntry autoCapitalize="none" autoCorrect={false} onChangeText={setCredencial} editable={!busy}/>
+          <ActionButton title="Vincular inscrição" disabled={busy||offline||!credencial.trim()} onPress={()=>void vincular()}/>
+          <FormFeedback message={vinculo||minhas.error}/>
+          <ActionButton title="Atualizar minhas excursões" disabled={busy||offline} onPress={minhas.reload}/>
+          {minhas.data?.itens.map(i=><Text key={i.inscricaoId} style={trip.body}>{i.titulo} · {i.destinoNome} · {i.estadoInscricao} · {new Date(i.partidaEm).toLocaleString('pt-BR')}</Text>)}
+          {minhas.data?.itens.length===0&&<Text style={trip.body}>Nenhuma inscrição vinculada.</Text>}
+          {pagina>0&&<ActionButton title="Anterior" onPress={()=>setPagina(p=>p-1)}/>}
+          {minhas.data&&pagina+1<minhas.data.totalPaginas&&<ActionButton title="Próxima" onPress={()=>setPagina(p=>p+1)}/>}
+          <Text style={trip.body}>Para cancelar ou operar sua inscrição, utilize a credencial individual na página oficial.</Text>
+          <ActionButton title="Acessar inscrição individual" disabled={!configurado||busy||offline} onPress={()=>{if(configurado)void openBrowserAsync(validarPaginaConvite(base).toString()).catch(()=>setVinculo('Não foi possível abrir a página oficial.'));}}/>
+        </Section>
     </>;
 }
