@@ -1003,3 +1003,31 @@ test('GPS do motorista usa orientação compartilhada e descarta amostras invál
  await expect.poll(()=>page.evaluate(()=>window.__fixtureGps(5))).toBe(false);
  await expect(page.getByText(/Orientação GPS:/)).toHaveCount(0);
 });
+
+test('viagem web consulta somente gateway e preserva sequência oficial',async ({page})=>{
+ const requests=[],direct=[];
+ page.on('request',r=>{if(r.url().includes('api.mapbox.com/directions/'))direct.push(r.url());});
+ await mockedLogin(page);
+ await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,{status:'ATIVA',estado:'EM_ANDAMENTO',viagemId:77,sentido:'IDA'}));
+ const roteiro=[
+  {tipo:'ORIGEM',paradaId:null,nome:'Terminal',latitude:-8.1,longitude:-35.1,passageiros:[]},
+  {tipo:'PARADA',paradaId:30,nome:'Parada A',latitude:-8.11,longitude:-35.11,passageiros:[]},
+  {tipo:'DESTINO',paradaId:null,nome:'Campus',latitude:-8.2,longitude:-35.2,passageiros:[]}
+ ];
+ await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:4,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:[]}));
+ const coordinates=roteiro.map(p=>[p.longitude,p.latitude]);
+ await page.route('https://api.bevans.invalid/viagens/77/directions',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  requests.push(route.request().postDataJSON());
+  return respond(route,{estado:'VIARIA',codigo:'Ok',revisao:4,consultasDirections:1,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:[{steps:[{maneuver:{type:'arrive',location:coordinates[1],instruction:'Primeira parada'}}],duration:120},{steps:[],duration:120}]}]}});
+ });
+ await abrirArea(page,'Mapa e viagens');
+ await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+ await expect(page.locator('.be-map-stops li')).toHaveCount(3);
+ await page.getByRole('button',{name:'Traçar percurso rodoviário'}).click();
+ await expect(page.getByText(/Percurso viário autorizado: 2 paradas pendentes/)).toBeVisible();
+ expect(requests).toHaveLength(1);expect(requests[0]).toMatchObject({inicio:1,fim:2,revisao:4,tentativa:'PADRAO'});
+ expect(requests[0].requestId).toMatch(/^[0-9a-f-]{36}$/);
+ expect(requests[0].origem).toBeUndefined();expect(direct).toHaveLength(0);
+ await expect(page.getByText(/Primeira parada/)).toBeVisible();
+});
