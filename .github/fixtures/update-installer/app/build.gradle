@@ -1,4 +1,5 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+def fixtureCode=(project.findProperty('fixtureVersion') ?: '1').toInteger()
 android {
  namespace 'expo.modules.bevansupdates'
  compileSdk 35
@@ -6,12 +7,17 @@ android {
   applicationId 'com.bevans.app'
   minSdk 28
   targetSdk 35
-  versionCode (project.findProperty('fixtureVersion') ?: '1').toInteger()
-  versionName "0.0.${versionCode}"
+  versionCode fixtureCode
+  versionName "0.0.${fixtureCode}"
  }
- sourceSets.main.java.srcDirs += rootProject.file('../../../apps/mobile/modules/bevans-updates/android/src/main/java/expo/modules/bevansupdates')
- // Build the exact production PackageInstaller implementation, not the Expo bridge.
- sourceSets.main.java.exclude '**/BevansUpdatesModule.kt'
+ // Build only the exact production installer source, copied by the task below.
+ sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/installerSource')
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }
 }
+
+def copyInstaller=tasks.register('copyInstallerSource', Copy) {
+ from rootProject.file('../../../apps/mobile/modules/bevans-updates/android/src/main/java/expo/modules/bevansupdates/InstallSession.kt')
+ into layout.buildDirectory.dir('generated/installerSource')
+}
+tasks.named('preBuild').configure { dependsOn copyInstaller }

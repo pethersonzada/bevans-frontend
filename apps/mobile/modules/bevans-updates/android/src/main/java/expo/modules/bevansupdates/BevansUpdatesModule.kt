@@ -42,7 +42,7 @@ class BevansUpdatesModule:Module(){
  @Volatile private var connection:HttpsURLConnection?=null
  private fun context():Context=appContext.reactContext ?: error("Aplicativo indisponível.")
  private fun prefs()=context().getSharedPreferences("bevans-updates-v2",Context.MODE_PRIVATE)
- private fun directory()=File(context().filesDir,"bevans-verified-updates").apply{mkdirs()}
+ private fun directory()=File(context().noBackupFilesDir,"bevans-verified-updates").apply{mkdirs()}
  private fun clean(){directory().listFiles()?.forEach{it.delete()}}
  private fun installationEnabled():Boolean=false // No bypass until the server lease and native homologation are delivered.
  private fun publicKey():String{
@@ -78,6 +78,7 @@ class BevansUpdatesModule:Module(){
    connection=c
    c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=15000;c.useCaches=false
    c.setRequestProperty("Accept-Encoding","identity")
+   c.setRequestProperty("User-Agent","BeVans-Android-Updates")
    if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
    val code=c.responseCode
    if(code==200||code==206&&offset>0)return c
@@ -109,6 +110,16 @@ class BevansUpdatesModule:Module(){
   require(m.getString("versionName").matches(Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"))&&m.getLong("versionCode") in 1..2147483647L)
   require(m.getString("commitSha").matches(Regex("[a-f0-9]{40}"))&&m.getString("runtimeId").matches(Regex("[a-f0-9]{64}")))
   require(tag==tagFor(m)&&m.getInt("minAndroidSdk")>=28&&m.getLong("minInstalledVersionCode") in 1..m.getLong("versionCode"))
+  require(m.getString("notes").length<=12000&&m.getString("versionName").length<=40)
+  java.time.Instant.parse(m.getString("releasedAt"))
+  val artifacts=m.getJSONArray("artifacts");require(artifacts.length()==2)
+  val seen=mutableSetOf<String>()
+  for(i in 0 until artifacts.length()){
+   val a=artifacts.getJSONObject(i);val v=a.getString("variant");require(v in setOf("arm64","universal")&&seen.add(v))
+   val abis=a.getJSONArray("abis");val names=(0 until abis.length()).map{abis.getString(it)}
+   require(names.size==names.toSet().size&&names.toSet()==if(v=="arm64")ARM else UNIVERSAL)
+   require(a.getString("url")==ROOT+"download/"+tag+"/bevans-"+v+".apk"&&a.getLong("bytes") in 1..2147483647L&&a.getString("sha256").matches(Regex("[a-f0-9]{64}")))
+  }
   val digest=sha(raw);val code=m.getLong("versionCode");val old=prefs().getLong("watermark-$channel",0)
   require(code>old||code==old&&prefs().getString("digest-$channel",null)==digest){"Manifesto antigo ou substituído."}
   require(prefs().edit().putLong("watermark-$channel",code).putString("digest-$channel",digest).commit()){"Não foi possível persistir a proteção de replay."}
