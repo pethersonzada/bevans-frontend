@@ -16,6 +16,10 @@ permissions:
   contents: read
 jobs:
   cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [69ecc7d7acf7f79beaa1e398d31a5d3325171c58, 7d60657a0e87ec0a69110055d2d36fe54ae148c9]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -26,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: pethersonzada/bevans-backend
-          ref: '69ecc7d7acf7f79beaa1e398d31a5d3325171c58'
+          ref: ${{ matrix.backend }}
           path: backend-validation
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -39,14 +43,21 @@ jobs:
       - name: Conferir revisões e harness
         env:
           EXPECTED_REVISION: ${{ inputs.revision || github.sha }}
+          EXPECTED_BACKEND: ${{ matrix.backend }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
-          test "$(git -C backend-validation rev-parse HEAD)" = '69ecc7d7acf7f79beaa1e398d31a5d3325171c58'
+          test "$(git -C backend-validation rev-parse HEAD)" = "$EXPECTED_BACKEND"
           test -f apps/mobile/package-lock.json
           test -f apps/mobile/scripts/ci/navigation-cross-repository.cjs
       - name: Instalar frontend sem segredos
         working-directory: apps/mobile
         run: npm ci --ignore-scripts
+      - name: Mirror Maven Central (sem alterar dependências)
+        run: |
+          mkdir -p "$HOME/.m2"
+          cat > "$HOME/.m2/settings.xml" <<'EOF'
+          <settings><mirrors><mirror><id>central-google</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
+          EOF
       - name: Executar contrato real com PostgreSQL descartável
         working-directory: backend-validation
         env:
@@ -56,6 +67,6 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=NavigationCrossRepositoryCheck#contratoRealComFrontend test
       - uses: actions/upload-artifact@v4
         with:
-          name: bevans-cross-metrics
+          name: bevans-cross-metrics-${{ matrix.backend }}
           path: ${{ runner.temp }}/bevans-cross-metrics.json
           if-no-files-found: error

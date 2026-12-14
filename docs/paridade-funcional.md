@@ -585,3 +585,8 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 
 ### BEV-AUD-012: transições de viagem
 - A falha do teste de encerramento decorria da simulação de leitura indisponível somente após duas escritas. A bancada distingue falha após encerramento e após partida; assertions preservadas. Trava compartilhada por turma/sessão para encerramento, cancelamento, substituição e ida privada. Revalidação antes da nova partida, GPS somente após confirmação e proteção contra mudança de conta. Backend permanece autoridade para passageiros, concorrência entre dispositivos e modalidade. Gates no novo HEAD obrigatórios.
+
+## Fase 8 — revisão incremental 14/12/2026
+- Excursões: #145 backend aprovado e integrado no experimental (7d60657); revisão, prefixo pendente oficial, janela de até 24 destinos e conclusão explícita. APIs de operação/histórico do passageiro vinculado usam o UID autenticado. #166 frontend implementa progresso, orientação, ETA, recálculo e cancelamento por contexto/GPS; CI novo e homologação física necessários.
+- Atualização privada: #144 backend e #167 Android/workflow, manifesto assinado schema 2, canal por conta, Range autenticado, arquivos imutáveis, ativação atômica e sem fallback público. Não equivale a instalação real ou configuração da VM.
+- Segurança Maven #143 integrada em #142; testes e OSV aprovados no candidato reconciliado c095ad3. Novos merges exigem revalidação. A matriz anterior é histórica; não presume paridade de cada tela, filtro, assistente e ação individual.
