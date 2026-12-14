@@ -12,6 +12,11 @@ function load(file, mocks = {}, globals = {}) {
     }
     const exports = {};
     compilado.script.runInNewContext({ exports, require: name => {if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
+        // Execute as reexportações reais; apenas estes imports puros são autorizados.
+        if (file === 'src/services/geometriaNavegacao.ts' && name === '../../../../packages/maps/index')
+            return load('../../packages/maps/index.ts', {}, globals);
+        if (file === 'src/services/motorNavegacao.ts' && name === '../../../../packages/navigation/index')
+            return load('../../packages/navigation/index.ts', {'../maps/index.ts': mocks['./geometriaNavegacao'] ?? load('../../packages/maps/index.ts', {}, globals)}, globals);
         if (!(name in mocks)) throw Error(`Import inesperado: ${name}`);
         return mocks[name];
     }, Error, Response, Headers, AbortController, setTimeout, clearTimeout, ...globals });
