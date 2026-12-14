@@ -1,18 +1,19 @@
 import {execFileSync} from 'node:child_process';
-import {releaseTag} from '../../packages/updates/index.ts';
-const e=process.env,requireValid=(ok,msg)=>{if(!ok)throw Error(msg);};
-const channel=e.CHANNEL,sha=e.EXPECTED_SHA,code=Number(e.RELEASE_CODE),name=e.RELEASE_NAME;
-requireValid(e.GITHUB_REPOSITORY==='pethersonzada/bevans-frontend'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_SHA===sha&&/^[a-f0-9]{40}$/.test(sha||''),'Revisão não autorizada.');
-requireValid(e.APPROVED_SHA===sha&&e.RELEASE_ENABLED==='true','Release não habilitada ou SHA não aprovado.');
-requireValid((channel==='stable'&&e.GITHUB_REF==='refs/heads/main')||(channel==='experimental'&&e.GITHUB_REF==='refs/heads/integracao/monorepo-frontend'),'Canal/branch incompatível.');
-requireValid(/^[1-9]\d*$/.test(e.RELEASE_CODE||'')&&/^[1-9]\d*$/.test(e.BASELINE_CODE||''),'Baseline/code inválido.');
-const tag=releaseTag(name,code,channel);
-requireValid(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()===sha,'Checkout divergente.');
-const remote=execFileSync('git',['ls-remote','--tags','https://github.com/pethersonzada/bevans-frontend.git'],{encoding:'utf8'});
+import {authorizeRelease,verifyEnvironment} from './release-policy.mjs';
+const e=process.env;
+const run=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',maxBuffer:20*1024*1024});
+const checkout=run('git',['rev-parse','HEAD']).trim();
+// First reject unauthorized invocations without making a network request.
+authorizeRelease(e,checkout,[]);
+const remote=run('git',['ls-remote','--tags','https://github.com/pethersonzada/bevans-frontend.git']);
 const names=remote.split('\n').map(line=>line.split('\t')[1]?.replace(/^refs\/tags\//,'').replace(/\^\{\}$/,'')).filter(Boolean);
-const releases=JSON.parse(execFileSync('gh',['api','--paginate','--slurp','repos/pethersonzada/bevans-frontend/releases?per_page=100'],{encoding:'utf8',maxBuffer:20*1024*1024})).flat();
+const releases=JSON.parse(run('gh',['api','--paginate','--slurp','repos/pethersonzada/bevans-frontend/releases?per_page=100'])).flat();
 for(const r of releases)names.push(r.tag_name);
-const versions=names.map(n=>/^(?:experimental-)?v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-([1-9]\d*)$/.exec(n)).filter(Boolean).map(m=>Number(m[1]));
-const previous=Math.max(Number(e.BASELINE_CODE),...versions);
-requireValid(code>previous&&!names.includes(tag),'versionCode já utilizado ou inferior ao último autorizado.');
-console.log(JSON.stringify({sha,channel,tag,code,previous}));
+const approved=authorizeRelease(e,checkout,names);
+for(const name of ['android-release-build','android-release-manifest','android-release-publish']){
+ const path='repos/pethersonzada/bevans-frontend/environments/'+name;
+ const env=JSON.parse(run('gh',['api',path]));
+ const pages=JSON.parse(run('gh',['api','--paginate','--slurp',path+'/deployment-branch-policies?per_page=100']));
+ verifyEnvironment(env,pages.flatMap(p=>p.branch_policies),e.GITHUB_REF.replace('refs/heads/',''));
+}
+console.log(JSON.stringify(approved));

@@ -29,6 +29,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: bevans-update-release
   cancel-in-progress: false
@@ -57,6 +58,8 @@ jobs:
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
+          EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
+          LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
         run: |
           node --experimental-strip-types .github/scripts/release-authorize.mjs > "$RUNNER_TEMP/authorization.json"
           jq -r '"previous="+(.previous|tostring), "tag="+.tag' "$RUNNER_TEMP/authorization.json" >> "$GITHUB_OUTPUT"
@@ -193,11 +196,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/signed"
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
           printf '{"versionCode":%s}\n' "$RELEASE_CODE" > "$RUNNER_TEMP/approved-code.json"
-          python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/evidence.json"
+          python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
       - uses: actions/upload-artifact@v4
         with:
           name: signed-${{ matrix.variant }}
-          path: ${{ runner.temp }}/signed/bevans-${{ matrix.variant }}.apk
+          path: ${{ runner.temp }}/signed/*
           if-no-files-found: error
           retention-days: 7
   prepare:
@@ -244,6 +247,7 @@ jobs:
     environment: android-release-publish
     permissions:
       contents: write
+      actions: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -262,6 +266,8 @@ jobs:
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
+          EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
+          LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
           BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
           TAG: ${{ needs.authorize.outputs.tag }}
         run: |
