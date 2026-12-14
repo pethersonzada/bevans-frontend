@@ -63,7 +63,7 @@ test('rastreamento não repete amostra, não enfileira offline e descarta respos
  assert.equal(await sender.send({...p,observadoEm:new Date(agora).toISOString()}),false);assert.equal(envios,2);
  assert.equal(amostraFisicaPublicavel({ponto:{latitude:-8,longitude:-35},instante:agora-5000,precisao:5},agora),false);
  assert.equal(amostraFisicaPublicavel({ponto:{latitude:-8,longitude:-35},instante:agora,precisao:36},agora),false);
- assert.deepEqual(criarAmostraPosicao({...p,velocidade:-1},'synthetic'),{amostraId:'synthetic',latitude:-8,longitude:-35,precisao:5,observadoEm:p.observadoEm});
+ assert.deepEqual(criarAmostraPosicao({...p,velocidade:-1},'synthetic',Date.parse(p.observadoEm)),{amostraId:'synthetic',latitude:-8,longitude:-35,precisao:5,observadoEm:p.observadoEm});
 });
 
 test('cancelamento de observação não cria cooldown fictício e não autoriza amostra repetida',async()=>{
@@ -75,4 +75,27 @@ test('cancelamento de observação não cria cooldown fictício e não autoriza 
  assert.equal(await sender.send(p),false);
  assert.equal(await sender.send({...p,observadoEm:new Date(agora).toISOString()}),true);
  assert.equal(envios,2);
+});
+
+test('erros textuais e JSON não expõem metadados privados nem códigos arbitrários',()=>{
+ for(const privateText of ['Authorization: Bearer synthetic-secret','email: pessoa@example.invalid','telefone: 81999999999','CPF: 123.456.789-00','latitude: -8','endereço: Rua Sintética','eyJhbGciOiJIUzI1NiJ9.fixture.signature','<html>proxy</html>']){
+  for(const raw of [privateText,JSON.stringify({erro:privateText,codigo:privateText})]){
+   const result=interpretarErroHTTP(403,raw,'Falha');assert.equal(result.message,'Falha');assert.equal(result.code,undefined);
+  }
+ }
+ assert.deepEqual(interpretarErroHTTP(401,JSON.stringify({erro:'Sessão expirada',codigo:'ID_TOKEN_EXPIRED'})),{status:401,message:'Sessão expirada',code:'ID_TOKEN_EXPIRED'});
+});
+test('transporte rejeita resposta redirecionada e não envia cookies',async()=>{
+ for(const status of [301,302,303,307,308]){
+  let calls=0;
+  await assert.rejects(requisitarHTTP(async(_,o)=>{calls++;assert.equal(o.credentials,'omit');assert.equal(o.redirect,'error');return new Response(null,{status,headers:{Location:'https://other.invalid'}});},'https://api.invalid','/private',{method:'DELETE'},'fixture'),/Redirecionamento/);
+  assert.equal(calls,1);
+ }
+});
+test('publicação física rejeita metadados ausentes, expirados, futuros e precisão inválida',async()=>{
+ const now=100000,p={latitude:-8,longitude:-35,precisao:5,observadoEm:new Date(now).toISOString()};
+ const sender=createPositionSender('a',()=>({userId:'a',viagemId:1,online:true,active:true,mounted:true}),async()=>assert.fail('envio indevido'),()=>now);
+ for(const point of [{latitude:-8,longitude:-35},{...p,precisao:0},{...p,precisao:36},{...p,observadoEm:new Date(now-5000).toISOString()},{...p,observadoEm:new Date(now+1001).toISOString()}]){
+  assert.equal(await sender.send(point),false);assert.throws(()=>criarAmostraPosicao(point,'fixture',now),/Amostra GPS/);
+ }
 });
