@@ -8,7 +8,7 @@ import {criarPresenca} from '../../../../packages/operations/presenca/index.ts';
 import MapaWeb,{normalizarPontos} from './MapaWeb';
 import {gpsRecente,caminhoPosicao} from '../lib/mapa-web.mjs';
 import {criarOrientacaoWeb} from '../lib/orientacao-web.mjs';
-import {calcularPercursoCompleto} from '../lib/percurso-segmentado.mjs';
+import {calcularDirecoesExcursao} from '../../../../packages/operations/excursoes/navegacao.ts';
 import {lerSnapshotWeb,assinaturaSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb,percursoCompativelWeb} from '../lib/gateway-web.mjs';
 import {assinaturaRoteiroWeb,conferirContextoRoteiro} from '../lib/roteiro-operacional-web.mjs';
 import {estadoViagemValido,idSeguro} from '../../../../packages/types/validation.ts';
@@ -102,7 +102,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     const selected=data.find(x=>String(x.id)===execucaoId);
     const current=selected||running||null;
     setExecucaoId(current?String(current.id):'');
-    setEstado(current?{status:current.estado==='EM_ANDAMENTO'?'ATIVA':'INATIVA',sentido:current.sentido,viagemId:current.id}:null);
+    setEstado(current?{status:current.estado==='EM_ANDAMENTO'?'ATIVA':'INATIVA',sentido:current.sentido,viagemId:current.id,execucao:current}:null);
     setPontos(current?normalizarPontos(current.pontos):[]);
    }
   }catch(e){if(request===refreshRequest.current){setEstado(null);setPontos([]);setRoteiroCompleto([]);setRoteiroSelo('');setErro(err(e));}}finally{if(request===refreshRequest.current)setLoad(false);}
@@ -331,13 +331,10 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     setJanelaGateway(montarJanela(percurso,roteiroSelo,snapshot));
     setFeedback('Percurso viário autorizado: '+percurso.pendentes+' paradas pendentes. '+(percurso.restantesAposJanela>0?'Janela atual: '+percurso.destinosJanela+' destinos; '+percurso.restantesAposJanela+' aguardam conclusões oficiais. ':'')+'Distância do traçado: '+(percurso.distancia/1000).toFixed(1)+' km.');
    }else{
-    const token=process.env.NEXT_PUBLIC_BEVANS_MAPBOX_TOKEN;
-    if(!token)throw Error('Configure o token público Mapbox.');
-    const percurso=await calcularPercursoCompleto(pontos,{token,signal:controller.signal});
+    const percurso=await calcularDirecoesExcursao(estado?.execucao,1,api,apiDirections,controller.signal,vigente);
     if(!vigente())return;
-    setTrace(percurso.geometria);setInstrucoes(percurso.instrucoes);setManobra(0);
-    setFeedback('Percurso calculado com '+percurso.pontos+' pontos em '+percurso.trechos+
-     (percurso.trechos===1?' trecho. ':' trechos. ')+'Distância estimada: '+(percurso.distancia/1000).toFixed(1)+' km.');
+    setTrace(percurso.direcoes.coordenadas);setInstrucoes(percurso.direcoes.manobras.map(m=>({instruction:m.instrucao})));setManobra(0);
+    setFeedback('Trecho autorizado: paradas '+percurso.inicio+' a '+percurso.fim+'. Guia manual, sem confirmar embarque ou progresso automaticamente.');
    }
   }catch(e){if(vigente()){setTrace(null);setJanelaGateway(null);setInstrucoes([]);setManobra(0);setErro(err(e));}}
   finally{if(consultaAbort.current===controller)consultaAbort.current=null;}
@@ -366,7 +363,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
     {driver&&sharing&&<p className="be-alert">Seu GPS está sendo enviado durante esta viagem. A transmissão para ao fechar, ocultar a aba ou clicar em parar. O navegador não fornece rastreamento confiável em segundo plano.</p>}
     {driver&&sharing&&orientacaoAtual&&<p className="be-muted" role="status">Orientação GPS: {orientacaoAtual.estado}{orientacaoAtual.restante!==null?' · '+Math.round(orientacaoAtual.restante)+' m restantes até a próxima parada no traçado visual':''}{orientacaoAtual.desvio?' · desvio detectado':''}{orientacaoAtual.recalculoSugerido?' · recálculo recomendado':''}{orientacaoAtual.etaMinutos!==null?' · ETA próxima parada: '+orientacaoAtual.etaMinutos+' min':''}{orientacaoAtual.manobra?' · '+orientacaoAtual.manobra+' em '+Math.round(orientacaoAtual.distanciaManobra)+' m':''}. Indicador local; as conclusões oficiais são reconhecidas pelo servidor.</p>}
      {driver&&tipo==='VIAGEM'&&snapshot&&<p role="status">Próxima parada oficial: {snapshot.pontos[snapshot.concluidas.length+1]?.nome??'Todas concluídas'}</p>}
-     {driver&&instrucoes.length>0&&(!sharing||tipo==='EXCURSAO')&&<section className="be-item" aria-label="Instruções do trajeto"><h3>Navegação por etapas</h3><p className="be-muted">Guia manual de manobras do percurso. A etapa não avança automaticamente com o GPS. Respeite a sinalização e não opere a interface dirigindo.</p><p role="status" aria-live="polite"><strong>{manobra+1}/{instrucoes.length}: {instrucoes[manobra]?.instruction}</strong></p><p className="be-muted">{Math.round(instrucoes[manobra]?.distance||0)} metros previstos nesta etapa</p><div className="be-actions"><button type="button" className="be-btn" disabled={manobra===0} onClick={()=>setManobra(i=>Math.max(0,i-1))}>Etapa anterior</button><button type="button" className="be-btn primary" disabled={manobra>=instrucoes.length-1} onClick={()=>setManobra(i=>Math.min(instrucoes.length-1,i+1))}>Próxima etapa</button></div></section>}
+     {driver&&instrucoes.length>0&&(!sharing||tipo==='EXCURSAO')&&<section className="be-item" aria-label="Instruções do trajeto"><h3>Navegação por etapas</h3><p className="be-muted">Guia manual de manobras do percurso. A etapa não avança automaticamente com o GPS. Respeite a sinalização e não opere a interface dirigindo.</p><p role="status" aria-live="polite"><strong>{manobra+1}/{instrucoes.length}: {instrucoes[manobra]?.instruction}</strong></p>{Number.isFinite(instrucoes[manobra]?.distance)&&<p className="be-muted">{Math.round(instrucoes[manobra].distance)} metros previstos nesta etapa</p>}<div className="be-actions"><button type="button" className="be-btn" disabled={manobra===0} onClick={()=>setManobra(i=>Math.max(0,i-1))}>Etapa anterior</button><button type="button" className="be-btn primary" disabled={manobra>=instrucoes.length-1} onClick={()=>setManobra(i=>Math.min(instrucoes.length-1,i+1))}>Próxima etapa</button></div></section>}
    </Painel>
    <Painel titulo="Mapa da operação">
     <MapaWeb pontos={pontos} posicao={posicao} rota={trace}/>
