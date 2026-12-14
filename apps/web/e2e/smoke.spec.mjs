@@ -1163,3 +1163,49 @@ test('desvio web solicita recálculo pelo gateway, GPS perdido bloqueia envio e 
  for(let i=0;i<30;i++){await page.clock.runFor(1000);await gps(lat,lng);}
  expect(pedidos).toHaveLength(3);expect(diretas).toHaveLength(0);
 });
+
+// A resposta do gateway não é autoridade sobre conclusão ou encerramento.
+for(const evento of ['conclusao','encerramento','troca-conta']){
+ test('descarta Directions em trânsito após '+evento,async ({page})=>{
+  await mockedLogin(page);
+  const roteiro=[
+   {tipo:'ORIGEM',paradaId:null,nome:'Origem',latitude:-8,longitude:-35,passageiros:[]},
+   {tipo:'PARADA',paradaId:1,nome:'Parada',latitude:-8,longitude:-34.999,passageiros:[]},
+   {tipo:'DESTINO',paradaId:null,nome:'Destino',latitude:-8,longitude:-34.998,passageiros:[]}
+  ];
+  let concluidas=[],ativo=true,liberar,recebeu=false;
+  const espera=new Promise(resolve=>{liberar=resolve;});
+  await page.route('https://api.bevans.invalid/rota/status-atual?*',route=>respond(route,ativo?{status:'ATIVA',viagemId:77,sentido:'IDA'}:{status:'INATIVA'}));
+  await page.route('https://api.bevans.invalid/operacoes/VIAGEM/77/snapshot',route=>respond(route,{roteiro,painel:{tipo:'VIAGEM',referenciaId:77,sentido:'IDA',ordemRevisao:2,modalidade:'PRIVADA',contadores:{esperados:0},registros:[]},paradasConcluidas:concluidas}));
+  await page.route('https://api.bevans.invalid/viagens/77/directions',async route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   recebeu=true;await espera;
+   const coordinates=roteiro.map(p=>[p.longitude,p.latitude]);
+   await respond(route,{estado:'VIARIA',codigo:'Ok',revisao:2,consultasDirections:1,dados:{code:'Ok',waypoints:coordinates.map(location=>({location})),routes:[{geometry:{type:'LineString',coordinates},legs:coordinates.slice(1).map(()=>({steps:[],duration:20}))}]}}).catch(()=>{});
+  });
+  await abrirArea(page,'Mapa e viagens');
+  await page.getByRole('combobox',{name:'Turma'}).selectOption('41');
+  await expect(page.getByText('Próxima parada oficial: Parada',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Traçar percurso rodoviário'}).click();
+  await expect.poll(()=>recebeu).toBe(true);
+  if(evento==='conclusao')concluidas=['1:PARADA:1'];
+  if(evento==='encerramento')ativo=false;
+  if(evento==='troca-conta'){
+   await abrirArea(page,'Configurações');
+   await page.getByRole('button',{name:'Sair da conta'}).click();
+   await expect(page.getByRole('heading',{name:'Acessar minha conta'})).toBeVisible();
+  }
+  liberar();
+  if(evento==='conclusao')await expect(page.getByText(/Snapshot da viagem mudou/)).toBeVisible();
+  if(evento==='encerramento')await expect(page.getByText(/A execução oficial mudou/)).toBeVisible();
+  if(evento==='troca-conta'){
+   await mockConta(page,'MOTORISTA','uid-outra-conta');
+   await page.getByLabel('E-mail').fill('outro@exemplo.invalid');
+   await page.getByLabel('Senha',{exact:true}).fill('senha-sintetica');
+   await page.getByRole('button',{name:'Entrar',exact:true}).click();
+   await expect(page.locator('.be-app')).toBeVisible();
+   await abrirArea(page,'Mapa e viagens');
+  }
+  await expect(page.getByText(/Percurso viário autorizado/)).toHaveCount(0);
+ });
+}
