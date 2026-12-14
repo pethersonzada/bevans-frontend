@@ -6,10 +6,11 @@ import {criarOrientacaoWeb} from '../lib/orientacao-web.mjs';
 import {calcularPercursoCompleto} from '../lib/percurso-segmentado.mjs';
 import {lerSnapshotWeb,assinaturaSnapshotWeb,calcularGatewayWeb,reconciliarPercursoWeb,percursoCompativelWeb} from '../lib/gateway-web.mjs';
 import {assinaturaRoteiroWeb,conferirContextoRoteiro} from '../lib/roteiro-operacional-web.mjs';
+import {estadoViagemValido,idSeguro} from '../../../../packages/types/validation.ts';
 import {fixRoteavel} from '../../../../packages/navigation/index.ts';
 
 const err=e=>e instanceof Error?e.message:'Não foi possível concluir a operação.';
-const id=v=>{if(!/^[1-9][0-9]*$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('Identificador inválido.');return Number(v);};
+const id=idSeguro;
 const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function Painel({titulo,children}){return <section className="be-card be-live-card"><h2>{titulo}</h2>{children}</section>;}
 function Aviso({error}){return error?<p role="alert" className="be-error">{error}</p>:null;}
@@ -49,7 +50,7 @@ export default function ViagensWeb({api,apiDirections,uid,profile,driver}){
    if(tipo==='VIAGEM'){
     const turma=id(turmaId),status=await api('/rota/status-atual?turmaId='+turma);
     if(request!==refreshRequest.current)return;
-    if(!status||!['ATIVA','INATIVA'].includes(status.status))throw Error('O servidor não confirmou a situação da turma.');
+    if(!estadoViagemValido(status))throw Error('O servidor não confirmou a situação da turma.');
     if(status.status!=='ATIVA')setSharing(false);
     if(driver){
      const list=await api('/turmas/'+turma+'/passageiros');
