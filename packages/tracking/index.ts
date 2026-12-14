@@ -13,7 +13,7 @@ export function caminhoPosicao(tipo:string,referencia:unknown){
 export function posicaoRecente(p:unknown,agora=Date.now()){
  if(!p||typeof p!=='object')return null;
  const v=p as {estado?:string;latitude?:number;longitude?:number;observadoEm?:string};
- return v.estado==='ATUALIZADA'&&coordenadaValida(v)&&idadePosicaoValida(Date.parse(v.observadoEm||''),agora)?{latitude:v.latitude,longitude:v.longitude}:null;
+ return v.estado==='ATUALIZADA'&&idadePosicaoValida(Date.parse(v.observadoEm||''),agora)&&coordenadaValida(v)?{latitude:v.latitude,longitude:v.longitude}:null;
 }
 // Somente o fix físico retornado pelo motor, não quadro visual/projeção.
 export function amostraFisicaPublicavel(fix:AmostraValidada|null|undefined,agora=Date.now()):fix is AmostraValidada{
