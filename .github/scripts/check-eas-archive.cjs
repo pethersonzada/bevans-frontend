@@ -1,6 +1,6 @@
 // Verifica o tarball produzido pelo MESMO gerador local do EAS CLI.
 // Sem login, GraphQL, build remoto, upload, assinatura ou alteração de versionCode.
-// API interna fixada em eas-cli 24.8.0; falhar se o contrato deixar de existir.
+// API interna fixada em eas-cli 27.11.0; falhar se o contrato deixar de existir.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +10,7 @@ const mobile = path.join(root,'apps/mobile');
 const cli = path.resolve(process.argv[2] || '');
 const eas = require(path.join(mobile,'eas.json'));
 const installed = require(path.join(cli,'package.json'));
-assert.equal(installed.version,'24.8.0');
+assert.equal(installed.version,'27.11.0');
 const GitClient = require(path.join(cli,'build/vcs/clients/git')).default;
 const {makeProjectTarballAsync} = require(path.join(cli,'build/build/utils/repository'));
 async function main(){
