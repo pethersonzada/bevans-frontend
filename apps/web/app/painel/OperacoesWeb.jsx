@@ -11,14 +11,15 @@ const erro=e=>mensagemErroOperacional(e);
 const nomeEstado=v=>LABELS[v]||v||'Não informado';
 const dataHora=v=>{if(!v)return 'Data indisponível';const d=new Date(v);return Number.isNaN(d.getTime())?'Data indisponível':d.toLocaleString('pt-BR');};
 
-export default function OperacoesWeb({api,profile,driver}){
+export default function OperacoesWeb({api,profile,driver,aviso}){
  const [turmas,setTurmas]=useState([]),[excursoes,setExcursoes]=useState([]),[execucoes,setExecucoes]=useState([]);
- const [tipo,setTipo]=useState('VIAGEM'),[turmaId,setTurmaId]=useState(''),[excursaoId,setExcursaoId]=useState(''),[execucaoId,setExecucaoId]=useState('');
+ const [tipo,setTipo]=useState(aviso?.tipo||'VIAGEM'),[turmaId,setTurmaId]=useState(''),[excursaoId,setExcursaoId]=useState(''),[execucaoId,setExecucaoId]=useState('');
+ const [referenciaAviso,setReferenciaAviso]=useState(aviso?.id||null);
  const [estado,setEstado]=useState(null),[painel,setPainel]=useState(null),[historia,setHistoria]=useState(null);
  const [correcao,setCorrecao]=useState(null),[loading,setLoading]=useState(false),[histLoading,setHistLoading]=useState(false),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[message,setMessage]=useState('');
  const sequence=useRef(0),writing=useRef(false),live=useRef(true);
- const selection=tipo+'|'+turmaId+'|'+excursaoId+'|'+execucaoId+'|'+profile.id;
+ const selection=tipo+'|'+turmaId+'|'+excursaoId+'|'+execucaoId+'|'+profile.id+'|'+(referenciaAviso||'');
  const activeKey=useRef(selection);
  useEffect(()=>{activeKey.current=selection;},[selection]);
 
@@ -37,7 +38,7 @@ export default function OperacoesWeb({api,profile,driver}){
  },[api,driver,profile.id]);
 
  function invalidate(){
-  sequence.current++;
+  sequence.current++;setReferenciaAviso(null);
   setEstado(null);setPainel(null);setHistoria(null);setCorrecao(null);
   setLoading(false);setHistLoading(false);
   setError('');setMessage('');
@@ -53,13 +54,15 @@ export default function OperacoesWeb({api,profile,driver}){
  },[api,tipo,driver,excursaoId]);
 
  async function consultar(keepError=false){
-  if(tipo==='VIAGEM'&&!turmaId||tipo==='EXCURSAO'&&(!driver||!execucaoId))return false;
+  if(!referenciaAviso&&(tipo==='VIAGEM'&&!turmaId||tipo==='EXCURSAO'&&(!driver||!execucaoId)))return false;
   const call=++sequence.current,key=activeKey.current;
   setLoading(true);setPainel(null);setEstado(null);setHistoria(null);setCorrecao(null);
   if(!keepError)setError('');
   try{
    let reference,activity;
-   if(tipo==='VIAGEM'){
+   if(referenciaAviso){
+    reference=idSeguro(referenciaAviso);activity={ativo:false,descricao:'Operação do aviso (consulta somente leitura)',referencia:reference,sentido:null};
+   }else if(tipo==='VIAGEM'){
     const status=await api(ep.estadoTurma(idSeguro(turmaId)));
     if(!status||!['ATIVA','INATIVA'].includes(status.status))throw Error('Estado da viagem inválido.');
     reference=status.status==='ATIVA'?status.viagemId:status.ultimaViagemId;
@@ -128,7 +131,7 @@ export default function OperacoesWeb({api,profile,driver}){
  const disabled=busy||loading;
  const operacaoDisponivel=Boolean(painel&&estado?.referencia);
  return <section className="be-section">
-  <div className="be-row"><h2>Controle operacional</h2><button type="button" className="be-btn" onClick={()=>consultar()} disabled={disabled||tipo==='VIAGEM'&&!turmaId||tipo==='EXCURSAO'&&!execucaoId}>Consultar estado oficial</button></div>
+  <div className="be-row"><h2>Controle operacional</h2><button type="button" className="be-btn" onClick={()=>consultar()} disabled={disabled||!referenciaAviso&&(tipo==='VIAGEM'&&!turmaId||tipo==='EXCURSAO'&&!execucaoId)}>Consultar estado oficial</button></div>
   <p className="be-muted">Embarques e desembarques usam o snapshot oficial. Alterações exigem versão atual. O motorista pode corrigir registros com motivo auditado; o passageiro acessa apenas seu próprio registro.</p>
   {error&&<p role="alert" className="be-error">{error}</p>}
   {message&&<p role="status" className="be-alert">{message}</p>}
@@ -138,6 +141,7 @@ export default function OperacoesWeb({api,profile,driver}){
     <label>Excursão<select value={excursaoId} disabled={disabled} onChange={e=>{invalidate();setExcursaoId(e.target.value);setExecucaoId('');setExecucoes([]);}}><option value="">Selecione</option>{excursoes.map(x=><option key={x.id} value={x.id}>{x.titulo||'Excursão '+x.id}</option>)}</select></label>
     <label>Execução<select disabled={disabled||!excursaoId} value={execucaoId} onChange={e=>{invalidate();setExecucaoId(e.target.value);}}><option value="">Selecione</option>{execucoes.map(x=><option key={x.id} value={x.id}>{x.sentido||'Sentido'} · {x.estado||'Estado não informado'} · #{x.id}</option>)}</select></label>
    </div>}
+  {referenciaAviso&&<p role="status">Aviso da execução #{referenciaAviso}. Consulte o registro e o histórico. Para alterar, selecione a execução atual autorizada.</p>}
   {loading&&<p role="status" className="be-muted">Consultando estado e registros...</p>}
   {estado&&<section className="be-card">
    <h3>{estado.descricao}</h3>

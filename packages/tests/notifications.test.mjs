@@ -29,3 +29,18 @@ test('resposta atrasada de conta cancelada não é entregue',async()=>{
  const result=carregarCentralNotificacoes(async path=>{await pending;return path===ep.naoLidas?1:{content:[aviso],number:0,totalPages:1,totalElements:1};},0,controller.signal);
  controller.abort();liberar();await assert.rejects(result,/cancelada/);
 });
+
+test('destinos autorizados preservam tipo e referência, recusam avisos antigos e cancelados',async()=>{
+ const {resolverDestinoNotificacao,notificacaoTemDestino}=await import('../notifications/index.ts');
+ const aviso={id:2,tipo:'VIAGEM_INICIADA',contextoTipo:'VIAGEM',contextoId:9,titulo:'Aviso',mensagem:'Mensagem',criadaEm:'2026-12-14T12:00:00Z',lidaEm:null};
+ const calls=[];
+ const api=async(path)=>{calls.push(path);return {tipo:'VIAGEM',referenciaId:9};};
+ assert.deepEqual(await resolverDestinoNotificacao(api,aviso,true,3),{area:'operacao',contexto:'VIAGEM',id:9,tipo:'VIAGEM'});
+ assert.deepEqual(calls,['/operacoes/VIAGEM/9']);
+ await assert.rejects(resolverDestinoNotificacao(async()=>({tipo:'VIAGEM',referenciaId:8}),aviso,true,3),/outra operação/);
+ await assert.rejects(resolverDestinoNotificacao(async()=>{throw Object.assign(Error('removido'),{status:404});},aviso,false,3),/removido/);
+ const controller=new AbortController();let liberar;
+ const p=resolverDestinoNotificacao(()=>new Promise(r=>{liberar=r;}),aviso,true,3,controller.signal);controller.abort();liberar({tipo:'VIAGEM',referenciaId:9});await assert.rejects(p,/cancelada/);
+ assert.equal(notificacaoTemDestino({...aviso,contextoTipo:'ANTIGO'},true),false);
+ assert.equal(notificacaoTemDestino({...aviso,contextoTipo:'EXCURSAO'},false),false);
+});
