@@ -75,7 +75,7 @@ async function atualizarTurma(id: string | number, nome: string, turno: string, 
 }
 
 async function excluirTurma(id: string | number): Promise<void> {
-    const response = await apiFetch(`/turmas/${identifier(id)}`, { method: 'DELETE' });
+    await write(`/turmas/${identifier(id)}`, { method: 'DELETE' });
 }
 
 async function regenerarCodigoTurma(id: number): Promise<Turma> {
