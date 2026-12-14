@@ -151,3 +151,10 @@ test('POST genérico com affectsData:false continua sem replay',async()=>{
     await assert.rejects(h.api.apiFetch('/generic',{method:'POST',affectsData:false,body:'{}'}),e=>e.code==='auth/retry-required');
     assert.equal(calls,1);assert.equal(h.forced(),1);
 });
+
+test('revogação push preserva transporte sem redirect ou cookies e não repete resultado incerto',async()=>{
+ const sent=[];const h=harness(async(url,o)=>{sent.push({url,method:o.method,redirect:o.redirect,credentials:o.credentials,authorization:o.headers.get('Authorization')});return o.method==='DELETE'?new Response(null,{status:307,headers:{Location:'https://other.invalid'}}):Response.json({ok:true});},async()=>assert.fail('refresh'));
+ await h.api.apiFetch('/read');const revoke=h.api.beginApiLogout(h.owner);
+ await assert.rejects(revoke('installation_123456789'),/Redirecionamento/);await assert.rejects(revoke('installation_123456789'),e=>e.kind==='session');
+ assert.equal(sent.length,2);assert.equal(sent[1].redirect,'error');assert.equal(sent[1].credentials,'omit');assert.equal(sent[1].authorization,'Bearer synthetic-old');
+});
