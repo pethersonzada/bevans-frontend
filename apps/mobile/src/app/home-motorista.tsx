@@ -1,3 +1,4 @@
+import {HistoricoTurma} from '../components/HistoricoTurma';
 import { OnboardingPermissoes } from '../components/OnboardingPermissoes';
 import { LembretesHome } from '../components/LembretesHome';
 import { registrarPartidaLembrete } from '../services/lembretesLocais';
@@ -1347,6 +1348,7 @@ export default function HomeMotorista() {
                                 </Text>
                             )}
 
+                        {user.id&&<HistoricoTurma key={user.id+':'+turmaSelecionada.id} owner={user.id} turmaId={turmaSelecionada.id} motorista/>}
                         <PainelTurmaSelecionada
                             turma={turmaSelecionada}
                             onAtualizarTurma={t => {
