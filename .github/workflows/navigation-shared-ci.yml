@@ -58,6 +58,6 @@ jobs:
         with:
           node-version: '22'
       - name: Instalar CLI fixada fora do projeto
-        run: npm install --prefix "$RUNNER_TEMP/eas-cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@24.8.0
+        run: npm install --prefix "$RUNNER_TEMP/eas-cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@27.11.0
       - name: Conferir arquivo que seria enviado, sem enviar
         run: node .github/scripts/check-eas-archive.cjs "$RUNNER_TEMP/eas-cli/node_modules/eas-cli"
