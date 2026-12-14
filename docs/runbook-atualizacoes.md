@@ -97,3 +97,6 @@ O job 151860710447 falhou antes do teste, com HTTP 429 do Maven Central. A fixtu
 
 ### Evidência pós-merge BEV-AUD-012
 O workflow 49351322013 confirmou Kotlin e PackageInstaller sobre o merge 0f7a070a159b521c27f235d7d436f19d0b40d439. Nenhuma alteração no mecanismo nativo, versão remota, assinatura ou distribuição real. Gates físicos e publicação continuam sujeitos à autorização da Fase 9.
+
+## Decisão posterior — distribuição privada na VM
+Esta seção substitui as instruções anteriores de distribuição pública GitHub Releases e URLs schema 1. Ver [distribuição privada](distribuicao-privada-atualizacoes.md) e o runbook backend #144. Workflow usa artifacts criptografados e SSH dedicado. Não executar release nem preparar credenciais nesta fase; homologação e bootstrap manual privado ainda exigem autorização.
