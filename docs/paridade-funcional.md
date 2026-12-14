@@ -537,6 +537,16 @@ O encerramento Web antes enviava apenas `turmaId`; o Android já exigia o identi
 - Revisão: #159 original falhou em 3 testes Android; preservada a identidade de PresencaIndeterminadaError e corrigido o loader de separação de modalidades. Exige novo CI integral.
 
 
+## Consolidação Fase 7 e atualizações
+- #157 integrado via b465e45921968ca79110ef95c67fb6fd99a016f2; #158 reconciliado em 3eb5f5e3a6c4c254e12535c0e00c0b1b8c1e4396, CI 49305962784 7/7, merge 23a67d48b7fd9ea6b28f6ad8b76f950e36981f60; #159 corrigido em fb4a409a5a85290b77df8cc9d27fd727e75975db, CI 49306699598 7/7, merge b39d8c0056f1c811386b159ee93220aaa2f5edba. HEAD integrado: seis workflows 49307581861, 49307581860, 49307581879, 49307581763, 49307581911, 49307581863 concluídos com sucesso. EAS contexto verificado no HEAD equivalente de #159; sem compilação física. #151 permanece draft.
+- Atualizações: núcleo packages/updates e controlador consumido no Android; aviso Web sem recarregar. Preparação de APK e assinatura de manifesto sem publicação. Limitações e procedimentos em docs/runbook-atualizacoes.md. Instalação nativa e OTA não habilitadas, preservando segurança durante viagens. Não confundir download verificado com instalação.
+
+
+## BEV-AUD-008: continuidade independente
+- #160 atualizador Android agora usa contrato de reserva operacional em backend #140 (não implantado), com verificação de navegação, GPS, PiP, sessão e mutações. Não confundir fixture Android com homologação de aparelho real ou paridade de instalação Web. A Web mantém apenas aviso de versão. Runbook registra limites do instalador Android e os gates de release sem publicação.
+- #161: baseline 30468e264bc3f3efee1ea8a8129761da2e82716f, CI 49310903012 7/7, revisão independente confirma consumidores HistoricoTurma/PresencaTurma/SeletorPresenca Android e HistoricoWeb/FavoritosWeb em ViagensWeb. Escopo Web reforçado em 474c417ae868f7b93c4d782b47b0daa9389a0414. Favoritos locais por conta/turma, sem sincronização ou confirmação automática; histórico paginado apenas concluído. Preparar integração somente na branch experimental após aprovação e CI; preservar ambos os diffs de documentação e cobertura EAS na ordem de merge autorizada. #149/#150 permanecem abertos. #151 draft, nenhuma alteração em main.
+
+
 ### Histórico e favoritos (incremento posterior à consolidação)
 Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mesclados. Histórico GET /turmas/{id}/historico?antes=, backend 69ecc7d7, limite 50 em ordem de viagemId decrescente, 404 deliberadamente indistinguível. packages/operations/historico filtra projeção, paginação e erros, consumidores nas homes Android e em ViagensWeb. Favoritos packages/operations/enderecos/favoritos.ts com armazenamento injetado (AsyncStorage Android/localStorage Web), isolados por conta e turma; só IDs, descarta endereço não pertencente à lista atual e modo por paradas, não confirma presença automaticamente. Preferências locais não sincronizam entre dispositivos: não há contrato backend para isso. #149/#150 permanecem abertos até revisão e integração do substituto. Testes em packages/tests/history-favorites.test.mjs. Demais pendências: catálogo, alteração ativa, embarques e cancelamento/substituição; este incremento não promete paridade integral.
 
@@ -544,6 +554,11 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 ### Revisão de integração independente (#161)
 - Base auditada b39d8c0056f1c811386b159ee93220aaa2f5edba; CI 49310903012 aprovado (7/7) no HEAD 30468e264bc3f3efee1ea8a8129761da2e82716f. Consumidores confirmados: HistoricoTurma nas homes motorista/passageiro, PresencaTurma/SeletorPresenca e HistoricoWeb/FavoritosWeb em ViagensWeb. Favoritos por conta/turma são locais; apenas selecionam endereço disponível, não confirmam presença. Histórico validado, paginado por cursor e sem exposição de outros dados. Chaves Web incluem UID, perfil, papel e turma para remontar estado na mudança de escopo.
 - Manter #161 separado de #160. Preparar integração apenas em integracao/monorepo-frontend, mediante autorização, CI no HEAD e revisão dos diffs. Se #160 for integrado primeiro, reconciliar a união dos arquivos compartilhados exigidos por check-eas-archive.cjs e preservar ambas as entradas deste documento. Não fechar #149/#150 até integração e revisão funcional. Não integrar main (#151 draft).
+
+
+## BEV-IMP-008.1: integração experimental
+- #161 integrado via 1ca7e6a27e4d5e80fdbc360c977add6b01760a2b após CI 49341363954 8/8 no HEAD 97681e9de5323bbe79f6d40eae93196644edea7a; regressão Web de troca de turma com resposta histórica atrasada aprovada.
+- #160 reconciliado por merge commit com a integração experimental, preservando ambas as coberturas EAS. Exigir CI integral no novo HEAD, incluindo reserva operacional no backend #140 exato. Distribuição real permanece desabilitada.
 
 
 ## Fase 8 — incrementos de paridade (BEV-IMP-008.1)
@@ -554,9 +569,16 @@ Base b39d8c0056f1c811386b159ee93220aaa2f5edba. #149 e #150 reavaliados; não mes
 - Pendências: catálogo completo, vagas, embarque/desembarque, ausência operacional, cancelamento/substituição de viagens, assistentes, histórico operacional completo e design system. GPS background/push não são equivalentes ao browser.
 - Fase 9: consultar docs/fase9-integracao-definitiva.md. Sem alterações em main, release, deployment ou credenciais.
 
+
+## Fechamento cumulativo da Fase 8
+- #162, #163 e #164 integrados por merge após checks do candidato reconciliado. HEAD funcional: `ff40fb3e38aa220c6da9f2ac2d901514e2d3263d`.
+- #160 reconciliado sobre esse HEAD; aprovação depende dos novos checks, não de resultados anteriores.
+
 ### Complementos funcionais
 - Catálogo: validação dos filtros e mutações de favorito/vínculo compartilhadas; Web mantém paginação por página e Android por cursor. Campus e região expostos na Web; filtros exclusivos de cursor ainda são diferença de plataforma.
 
 - Excursões do passageiro: listagem paginada e vínculo por X-Inscricao em Android/Web usando contrato autenticado existente. Operações individuais continuam no portal autorizado; vínculo não equivale a autorização para rastreamento ou acesso a dados do motorista.
 
 - Cancelamento de viagem e substituição privada: consumidor Web e Android usam a mesma validação da execução, leitura oficial e bloqueio de duplicação; a substituição de rota pública permanece separada. Nenhum embarque automático.
+
+- #160 integrado no experimental por merge `0f7a070a159b521c27f235d7d436f19d0b40d439`, com 12/12 checks no candidato e revalidação no merge. #165 reconciliado com todos os pacotes e gate EAS. Não liberar produção sem validação cumulativa e homologação física.

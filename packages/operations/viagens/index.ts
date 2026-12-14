@@ -6,11 +6,15 @@ export function finalizadaEsperada(estado:EstadoViagem,viagemId:number){
  return estado.status==='INATIVA'&&estado.estado==='FINALIZADA'&&estado.ultimaViagemId===viagemId;
 }
 export class TrocaViagemError extends Error {
-    constructor(public readonly etapa: 'verificar' | 'encerrar' | 'iniciar', public readonly anteriorEncerrada: boolean,
-        public readonly estado: EstadoViagem | null, public readonly original: unknown) {
+    readonly etapa: 'verificar' | 'encerrar' | 'iniciar';
+    readonly anteriorEncerrada: boolean;
+    readonly estado: EstadoViagem | null;
+    readonly original: unknown;
+    constructor(etapa: 'verificar' | 'encerrar' | 'iniciar', anteriorEncerrada: boolean, estado: EstadoViagem | null, original: unknown) {
         super(anteriorEncerrada
             ? `A viagem anterior foi encerrada. ${estado?.status === 'INATIVA' ? 'Não há viagem ativa. Use Iniciar para tentar uma nova partida.' : 'Não foi possível confirmar uma nova partida. Atualize o estado antes de continuar.'}`
             : 'A substituição não foi concluída. Consulte o estado oficial antes de tentar novamente.');
+        this.etapa=etapa;this.anteriorEncerrada=anteriorEncerrada;this.estado=estado;this.original=original;
     }
 }
 
