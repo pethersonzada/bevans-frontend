@@ -11,6 +11,10 @@ permissions:
   contents: read
 jobs:
   reservation-contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [4f67d56ee83b8a23b188fc2bc74327d4bda57775, dfa17bdebfed158525dfe111cf726c40281928c5]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -33,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: pethersonzada/bevans-backend
-          ref: '4f67d56ee83b8a23b188fc2bc74327d4bda57775'
+          ref: ${{ matrix.backend }}
           path: backend-validation
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -46,13 +50,19 @@ jobs:
       - name: Verificar SHA exato dos dois repositórios
         env:
           EXPECTED_FRONTEND: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_BACKEND: ${{ matrix.backend }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND"
-          test "$(git -C backend-validation rev-parse HEAD)" = '4f67d56ee83b8a23b188fc2bc74327d4bda57775'
+          test "$(git -C backend-validation rev-parse HEAD)" = "$EXPECTED_BACKEND"
+      - name: Configurar mirror público do Maven Central apenas no CI
+        run: |
+          cat > "$RUNNER_TEMP/bevans-maven-settings.xml" <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><mirrors><mirror><id>central-google-mirror</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
+          EOF
       - name: Contrato HTTP, concorrência e reserva no PostgreSQL descartável
         working-directory: backend-validation
         env:
           HIBERNATE_DDL_AUTO: validate
-        run: mvn --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=ReservaAtualizacaoPostgresIT test
+        run: mvn --settings "$RUNNER_TEMP/bevans-maven-settings.xml" --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=ReservaAtualizacaoPostgresIT test
       - name: Contrato cliente, barreira e recuperação com transportes simulados
         run: node --experimental-strip-types --test packages/tests/update-maintenance.test.mjs packages/tests/update-barrier.test.mjs packages/tests/updates-controller.test.mjs
