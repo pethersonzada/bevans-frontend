@@ -785,11 +785,12 @@ test('code regeneration rejects another turma or a missing code in the response'
 });
 
 test('trip requests send only the backend contract and distinguish 400 from conflict', async () => {
-    const calls = []; let status = 200;
-    const api = apiHarness();
+    const calls = []; let status = 200, estado={status:'INATIVA'};
+    const api = apiHarness();const scope={owner:{uid:'teste'}};
     const service = load('src/services/viagens.ts', { '../config/api': {
+        getApiSession:()=>scope,apiRequest:async()=>estado,
         readApiError: api.readApiError,
-        apiFetch: async (path, options) => { calls.push({ path, ...options }); return new Response('{}', { status }); },
+        apiFetch: async (path, options) => { calls.push({ path, ...options });if(status===200)estado=path==='/rota/iniciar'?{status:'ATIVA',viagemId:11,sentido:'IDA',modalidade:'PRIVADA'}:{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:11};return new Response('{}', { status }); },
     } }, { URLSearchParams });
     await service.iniciarViagem(7, 'IDA');
     await service.encerrarViagem(7, 11);

@@ -7,6 +7,7 @@ const nodes = tree => !tree || typeof tree !== 'object' || (tree.type === 'Modal
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
 
 function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 42, storage = new Map(), roteiroStatus = 200, mapboxStatus = 200, incomplete = false, mapboxHandler, estados = {}, panelHandler, storageFailure = false, params = {}, statusCampos = {}, gpsBloqueado = false, primeiraAmostra = true, gpsNativo = {}, gpsApiStatus, sessaoDirecoes, paradasOficiais, confirmacaoTransacional=false, perderRespostaConfirmacao=false, agoraInicial = 100000, restaurada=false } = {}) {
+    let viagemFinalizada=false;
     const slots = [], dependencies = [], cleanups = [], requests = [], direcoes = [], alerts = [], cameras = [];
     const quadrosPendentes = new Map();
     let proximoQuadro = 0;
@@ -62,7 +63,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method)) mutacoesOperacionais.push(options.method);
         if (url.endsWith('/rotas-publicas/minhas')) return Response.json([{id:999,turmaId:7}]);
         if (url.endsWith('/turmas/motorista/driver')) return Response.json([{ id: 7, origemLatitude: 0, origemLongitude: 0, destinoLatitude: 0, destinoLongitude: 0 }]);
-        if (url.endsWith('/rota/status-atual?turmaId=7')) return statusTurma === 200 ? Response.json({ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos }) : Response.json({erro:'Recurso indisponível.'},{status:statusTurma});
+        if (url.endsWith('/rota/status-atual?turmaId=7')) return statusTurma === 200 ? Response.json(viagemFinalizada?{status:'INATIVA',estado:'FINALIZADA',ultimaViagemId:viagemId}:{ status: 'ATIVA', sentido, viagemId: statusViagemId, ...statusCampos }) : Response.json({erro:'Recurso indisponível.'},{status:statusTurma});
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/snapshot`)) {
             if(roteiroStatus!==200)return Response.json({erro:'Snapshot indisponível'},{status:roteiroStatus});
             const res=panelHandler?await panelHandler(official):Response.json(painelStatus===200?official:{erro:'Confirmação indisponível'},{status:painelStatus});
@@ -88,6 +89,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
                 if (r.estado === 'EMBARCADO') { r.estado = 'DESEMBARCADO'; r.versao++; }
                 else if (r.estado === 'AGUARDANDO') { r.estado = 'NAO_EMBARCOU'; r.versao++; }
             }
+            viagemFinalizada=true;
             return new Response(null, { status: 204 });
         }
         if (url.endsWith(`/operacoes/VIAGEM/${viagemId}/concluir-ida`)) {
@@ -98,6 +100,7 @@ function harness({ dados = fixture('FIXA', 'IDA'), sentido = 'IDA', viagemId = 4
             if ((!perto && !motivo) || (motivo && official.registros.some(r=>r.estado==='EMBARCADO'))) return Response.json({erro:'Confirme os desembarques reais'}, {status:409});
             if (official.registros.some(r => r.estado === 'AGUARDANDO')) return Response.json({ erro: 'Aguardando' }, { status: 409 });
             for (const r of official.registros) if (r.estado === 'EMBARCADO') { r.estado = 'DESEMBARCADO'; r.versao++; }
+            viagemFinalizada=true;
             return new Response(null, { status: 204 });
         }
         const registroId = url.match(/\/passageiros\/(\d+)\/estado$/)?.[1];

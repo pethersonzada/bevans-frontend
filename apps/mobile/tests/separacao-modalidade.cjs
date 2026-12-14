@@ -6,13 +6,14 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 function load() {
-    const calls = [];
+    const calls = [];let estado={status:'INATIVA'};const scope={owner:{uid:'teste'}};
     const exports = {};
     const source = ts.transpileModule(fs.readFileSync('src/services/viagens.ts', 'utf8'),
         { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     vm.runInNewContext(source, { exports, require: (name) => isSharedImport(name)?loadShared(name):({
-        apiFetch: async (url, options) => { calls.push({ url, options }); return { ok: true }; },
-        apiRequest: async () => ({ status: 'INATIVA' }),
+        getApiSession:()=>scope,
+        apiFetch: async (url, options) => { calls.push({ url, options });if(url==='/rota/iniciar')estado={status:'ATIVA',viagemId:11,sentido:JSON.parse(options.body).sentido,modalidade:'PRIVADA'};return { ok: true }; },
+        apiRequest: async () => estado,
     }) });
     return { api: exports, calls };
 }
