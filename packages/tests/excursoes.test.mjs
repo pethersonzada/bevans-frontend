@@ -27,3 +27,22 @@ test('coleta compara a ordem e os dados persistidos',async()=>{
  const s=criarExcursoes(async(path,opts)=>{assert.equal(path,'/excursoes/7/coleta');assert.equal(JSON.parse(opts.body).paradas[0].horario,'09:30:00');return {...dados,modoColeta:'PARADA_UNICA',paradas:[{...parada,nome:'Outra'}]};});
  await assert.rejects(s.salvarColetaExcursao(7,'PARADA_UNICA',1,[parada]),/dados das paradas/);
 });
+
+import {criarOperacaoExcursaoPassageiro,destinosIndividuais} from '../operations/excursoes/passageiro.ts';
+test('operação vinculada usa somente rotas individuais, valida inscrição e versão',async()=>{
+ let calls=[],r=[{execucaoId:9,sentido:'IDA',estado:'EM_ANDAMENTO',iniciadaEm:'2026-12-14T12:00:00Z',finalizadaEm:null}];
+ const s=criarOperacaoExcursaoPassageiro(async(path,opts)=>{calls.push([path,opts]);return r;},7);
+ assert.equal((await s.listar())[0].execucaoId,9);
+ assert.equal(calls.at(-1)[0],'/operacoes/EXCURSAO/inscricao/7/minhas');
+ r={id:4,inscricaoId:8,estado:'AGUARDANDO',versao:0};await assert.rejects(s.consultar(9),/individual inválido/);
+ r={...r,inscricaoId:7};const anterior=await s.consultar(9);
+ assert.deepEqual(destinosIndividuais(anterior.estado),['EMBARCADO','NAO_EMBARCOU']);
+ r={...anterior,estado:'EMBARCADO',versao:1};assert.equal((await s.alterar(9,anterior,'EMBARCADO')).versao,1);
+ assert.equal(calls.at(-1)[0],'/operacoes/EXCURSAO/9/minha/estado');
+ assert.deepEqual(JSON.parse(calls.at(-1)[1].body),{estado:'EMBARCADO',versao:0,correcao:false});
+ await assert.rejects(s.alterar(9,anterior,'DESEMBARCADO'),/Transição/);
+ r=[{id:1,anterior:'AGUARDANDO',novo:'EMBARCADO',criadoEm:'2026-12-14T12:00:00Z',versaoRegistro:1,correcao:false}];
+ assert.equal((await s.historico(9)).length,1);
+ assert.equal(calls.at(-1)[0],'/operacoes/EXCURSAO/9/minha/historico');
+ r=[...r,...r];await assert.rejects(s.historico(9),/Histórico/);
+});
