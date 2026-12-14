@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [69ecc7d7acf7f79beaa1e398d31a5d3325171c58, 7d60657a0e87ec0a69110055d2d36fe54ae148c9]
+        backend: [69ecc7d7acf7f79beaa1e398d31a5d3325171c58, 7d60657a0e87ec0a69110055d2d36fe54ae148c9, dfa17bdebfed158525dfe111cf726c40281928c5]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
