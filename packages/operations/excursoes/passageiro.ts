@@ -17,7 +17,7 @@ export function criarExcursoesPassageiro(request:Request){
   return {...r,itens};
  },
  async consultar(id:number,signal?:AbortSignal){const r=validar(await request<InscricaoVinculada>('/passageiro/excursoes/'+idSeguro(id),{signal}));if(r.inscricaoId!==id)throw Error('Inscrição inesperada.');return r;},
- async vincular(credencial:string){const token=credencial.trim();if(!token||token.length>512||/\s/.test(token))throw Error('Credencial inválida.');await request('/passageiro/excursoes/vincular',{method:'POST',headers:{'X-Inscricao':token}});}
+ async vincular(credencial:string,signal?:AbortSignal){const token=credencial.trim();if(!token||token.length>512||/\s/.test(token))throw Error('Credencial inválida.');await request('/passageiro/excursoes/vincular',{method:'POST',headers:{'X-Inscricao':token},signal});}
  };
 }
 
