@@ -1,8 +1,5 @@
-export function coordenadaValida(p){
- return Boolean(p && typeof p.latitude==='number' && Number.isFinite(p.latitude) && Math.abs(p.latitude)<=90 &&
- typeof p.longitude==='number' && Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
- !(p.latitude===0&&p.longitude===0));
-}
+import {coordenadaValida} from '../../../../packages/maps/index.ts';
+export {coordenadaValida};
 export function normalizarPontos(lista){
  return Array.isArray(lista)?lista.filter(coordenadaValida).map(p=>({
   latitude:p.latitude,longitude:p.longitude,nome:String(p.nome||p.tipo||'Ponto'),tipo:p.tipo||'PARADA'
