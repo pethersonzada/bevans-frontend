@@ -10,7 +10,7 @@ function load(file, mocks, globals = {}) {
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
-    vm.runInNewContext(code, { exports, process: { env: {} }, Headers, Response, AbortController, setTimeout, clearTimeout, Error, require: name => {if(isSharedImport(name))return loadShared(name,globals);if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
+    vm.runInNewContext(code, { exports, process: { env: {} }, Headers, Response, AbortController, setTimeout, clearTimeout, Error, require: name => {if(name==='expo/fetch')return {fetch:globals.fetch??globalThis.fetch};if(isSharedImport(name))return loadShared(name,globals);if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
         if (!(name in mocks)) throw new Error(`Unexpected import: ${name}`);
         return mocks[name];
     }, ...globals });
@@ -824,16 +824,16 @@ test('telemetry skips offline, inactive, missing turma and another account, with
     } });
     const context = { userId: '25', viagemId: 7, online: false, active: true, mounted: true };
     const sender = createPositionSender('25', () => context);
-    await sender.send({ latitude: 1, longitude: 2 });
+    await sender.send({ latitude: 1, longitude: 2, precisao:5, observadoEm:new Date().toISOString() });
     context.online = true; context.active = false;
-    await sender.send({ latitude: 1, longitude: 2 });
+    await sender.send({ latitude: 1, longitude: 2, precisao:5, observadoEm:new Date().toISOString() });
     context.active = true; context.viagemId = null;
-    await sender.send({ latitude: 1, longitude: 2 });
+    await sender.send({ latitude: 1, longitude: 2, precisao:5, observadoEm:new Date().toISOString() });
     context.viagemId = 8; context.userId = 'another';
-    await sender.send({ latitude: 1, longitude: 2 });
+    await sender.send({ latitude: 1, longitude: 2, precisao:5, observadoEm:new Date().toISOString() });
     assert.equal(points.length, 0);
     context.userId = '25';
-    await sender.send({ latitude: 3, longitude: 4 });
+    await sender.send({ latitude: 3, longitude: 4, precisao:5, observadoEm:new Date().toISOString() });
     assert.deepEqual(points, [{ turmaId: 8, latitude: 3 }]);
 });
 
@@ -844,8 +844,8 @@ test('telemetry serializes sends and discards completion after context changes o
     } });
     const context = { userId: '25', viagemId: 7, online: true, active: true, mounted: true };
     const sender = createPositionSender('25', () => context);
-    const pending = sender.send({ latitude: 1, longitude: 2 });
-    assert.equal(await sender.send({ latitude: 3, longitude: 4 }), false);
+    const pending = sender.send({ latitude: 1, longitude: 2, precisao:5, observadoEm:new Date().toISOString() });
+    assert.equal(await sender.send({ latitude: 3, longitude: 4, precisao:5, observadoEm:new Date().toISOString() }), false);
     assert.equal(calls, 1);
     sender.cancel(); assert.equal(signal.aborted, true);
     context.viagemId = 8; finish();
