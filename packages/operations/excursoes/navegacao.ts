@@ -6,7 +6,7 @@ type Consulta = Parameters<typeof criarExcursoes>[0];
 type Transporte = Parameters<typeof buscarDirecoesExcursao>[1];
 export function seloExecucaoExcursao(execucao:ExecucaoExcursao){
  const e=validarExecucaoExcursao(execucao,execucao.excursaoId);
- if(e.estado!=='EM_ANDAMENTO'||!Number.isSafeInteger(e.versao)||e.versao!<0||e.pontos.length<2)throw Error('Execução ativa e revisão oficial necessárias.');
+ if(e.estado!=='EM_ANDAMENTO'||!Number.isSafeInteger(e.versao)||(e.versao??-1)<0||e.pontos.length<2)throw Error('Execução ativa e revisão oficial necessárias.');
  return JSON.stringify([e.excursaoId,e.id,e.sentido,e.versao,e.pontos.map(p=>[p.tipo,p.paradaId,p.latitude,p.longitude])]);
 }
 // Um único trecho autorizado por ação; sem concatenação, avanço automático ou fallback externo.
