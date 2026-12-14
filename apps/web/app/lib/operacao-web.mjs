@@ -1,7 +1,7 @@
 import {idSeguro} from './bevans-api.mjs';
 
 const TIPOS=new Set(['VIAGEM','EXCURSAO']);
-const ESTADOS=new Set(['AGUARDANDO','EMBARCADO','DESEMBARCADO','NAO_EMBARCOU']);
+import {estadosOperacionais as ESTADOS,registroBaseValido} from '../../../../packages/types/validation.ts';
 
 const inteiro=value=>Number.isSafeInteger(value)&&value>=0;
 const falha=()=>new Error('Dados operacionais inválidos. Consulte novamente a operação.');
@@ -14,8 +14,7 @@ export function caminhoOperacao(tipo,referenciaId,driver=true){
  return '/operacoes/'+tipoValido(tipo,driver)+'/'+idSeguro(referenciaId);
 }
 export function validarRegistroOperacional(registro){
- if(!registro||!Number.isSafeInteger(registro.id)||registro.id<=0||
-    !ESTADOS.has(registro.estado)||!inteiro(registro.versao))throw falha();
+ if(!registroBaseValido(registro))throw falha();
  return registro;
 }
 export function validarPainelOperacional(painel,tipo,referenciaId){

@@ -1,7 +1,8 @@
 import { apiRequest, ApiError, ResourceUnavailableError } from '../config/api';
 import { recursoId } from './catalogo';
-export type TipoOperacao='VIAGEM'|'EXCURSAO';
-export type EstadoOperacional='AGUARDANDO'|'EMBARCADO'|'DESEMBARCADO'|'NAO_EMBARCOU';
+import type {TipoOperacao,EstadoOperacional,RegistroOperacional,Operacao} from '../../../../packages/types/index.ts';
+import {registroBaseValido} from '../../../../packages/types/validation.ts';
+export type {TipoOperacao,EstadoOperacional,RegistroOperacional,Operacao};
 export const rotulosEstado: Record<EstadoOperacional,string> = {AGUARDANDO:'Aguardando',EMBARCADO:'Embarcado',NAO_EMBARCOU:'Não embarcou',DESEMBARCADO:'Desembarcado'};
 export function mensagemErroOperacao(error:unknown,contexto:'consulta'|'confirmacao'='confirmacao'):string {
     const e=error as {status?:number;kind?:string;message?:string;code?:string};
@@ -13,16 +14,13 @@ export function mensagemErroOperacao(error:unknown,contexto:'consulta'|'confirma
     if(e?.kind==='network')return contexto==='consulta'?'Sem conexão com o servidor. Atualize ao reconectar para consultar o estado atual.':'Sem conexão com o servidor. Nenhuma confirmação local foi assumida. Atualize ao reconectar.';
     return e?.message||'Não foi possível consultar a operação.';
 }
-export type RegistroOperacional={id:number;alunoId:number|null;inscricaoId:number|null;paradaId:number|null;nome:string;estado:EstadoOperacional;versao:number;autor:string|null;origem:string|null;atualizadoEm:string|null;ordem:number};
-export type Operacao={referenciaId:number;tipo:TipoOperacao;sentido:string;modalidade?:'PRIVADA'|'PUBLICA'|null;alteracoesPendentes?:number;contadores:{esperados:number;aguardando:number;naVan:number;naoEmbarcaram:number;desembarcados:number};registros:RegistroOperacional[]};
 export function prefixoOperacao(tipo:string,id:string|number) {
     if(tipo!=='VIAGEM'&&tipo!=='EXCURSAO')throw new Error('Modalidade inválida.');return `/operacoes/${tipo}/${recursoId(id)}`;
 }
 const objeto=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const inteiro=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 function registroValido(v:unknown):v is RegistroOperacional{
-    return objeto(v)&&inteiro(v.id)&&v.id>0&&inteiro(v.versao)&&inteiro(v.ordem)&&
-        typeof v.estado==='string'&&Object.prototype.hasOwnProperty.call(rotulosEstado,v.estado);
+    return objeto(v)&&inteiro(v.ordem)&&registroBaseValido(v);
 }
 function painelValido(v:unknown,tipo:string,id:string):v is Operacao{
     if(!objeto(v)||v.referenciaId!==Number(id)||v.tipo!==tipo||!Array.isArray(v.registros)||

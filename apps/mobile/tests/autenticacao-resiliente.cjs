@@ -130,8 +130,8 @@ test('REST e handshake SSE com 401 compartilham a mesma renovação',async()=>{
     const h=harness(async(_,o)=>{restCalls++;return o.headers.get('Authorization')==='Bearer synthetic-old'?oldToken():Response.json({ok:true});},()=>gate.promise);
     const events=[];
     const stream=load('src/config/radarStream.ts',{'expo/fetch':{fetch:async(_,o)=>{
-        streamCalls++;if(o.headers.Authorization==='Bearer synthetic-old')return oldToken();
-        assert.equal(o.headers.Authorization,'Bearer synthetic-new');
+        streamCalls++;if(o.headers.get('Authorization')==='Bearer synthetic-old')return oldToken();
+        assert.equal(o.headers.get('Authorization'),'Bearer synthetic-new');
         return new Response('event: localizacao\ndata: {"viagemId":42,"estado":"FINALIZADA"}\n\n',{headers:{'content-type':'text/event-stream'}});
     }},'./api':h.api,'./config':{API_URL:'https://example.test'},'../services/radarEventos':load('src/services/radarEventos.ts',{})},{process:{env:{}},TextDecoder});
     const rest=h.api.apiRequest('/rest'),sse=stream.acompanharRadar(42,new AbortController().signal,v=>events.push(v));
@@ -150,4 +150,11 @@ test('POST genérico com affectsData:false continua sem replay',async()=>{
     let calls=0;const h=harness(async()=>{calls++;return unauthorized();},async()=> 'synthetic-new');
     await assert.rejects(h.api.apiFetch('/generic',{method:'POST',affectsData:false,body:'{}'}),e=>e.code==='auth/retry-required');
     assert.equal(calls,1);assert.equal(h.forced(),1);
+});
+
+test('revogação push preserva transporte sem redirect ou cookies e não repete resultado incerto',async()=>{
+ const sent=[];const h=harness(async(url,o)=>{sent.push({url,method:o.method,redirect:o.redirect,credentials:o.credentials,authorization:o.headers.get('Authorization')});return o.method==='DELETE'?new Response(null,{status:307,headers:{Location:'https://other.invalid'}}):Response.json({ok:true});},async()=>assert.fail('refresh'));
+ await h.api.apiFetch('/read');const revoke=h.api.beginApiLogout(h.owner);
+ await assert.rejects(revoke('installation_123456789'),/Redirecionamento/);await assert.rejects(revoke('installation_123456789'),e=>e.kind==='session');
+ assert.equal(sent.length,2);assert.equal(sent[1].redirect,'error');assert.equal(sent[1].credentials,'omit');assert.equal(sent[1].authorization,'Bearer synthetic-old');
 });

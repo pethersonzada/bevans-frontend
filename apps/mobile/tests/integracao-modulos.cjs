@@ -1,9 +1,10 @@
+const {isSharedImport,loadShared}=require('./helpers/shared.cjs');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const ts=require('typescript');
-function load(file,mocks,globals={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,URL,URLSearchParams,Error,...globals,require:name=>{if(name.endsWith('/styles/theme')&&!(name in mocks))return load('src/styles/theme.ts',{});if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};if(name==='./paginaConvite')return load('src/services/paginaConvite.ts',{});if(name==='./mapaExcursao')return load('src/services/mapaExcursao.ts',{});if(name==='./excursaoValidacao')return load('src/services/excursaoValidacao.ts',{'./mapaExcursao':load('src/services/mapaExcursao.ts',{})});if(!(name in mocks))throw Error(name);return mocks[name];}});return exports;}
+function load(file,mocks,globals={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,URL,URLSearchParams,Error,...globals,require:name=>{if(isSharedImport(name))return loadShared(name,globals);if(name.endsWith('/styles/theme')&&!(name in mocks))return load('src/styles/theme.ts',{});if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};if(name==='./paginaConvite')return load('src/services/paginaConvite.ts',{});if(name==='./mapaExcursao')return load('src/services/mapaExcursao.ts',{});if(name==='./excursaoValidacao')return load('src/services/excursaoValidacao.ts',{'./mapaExcursao':load('src/services/mapaExcursao.ts',{})});if(!(name in mocks))throw Error(name);return mocks[name];}});return exports;}
 const catalogo=()=>load('src/services/catalogo.ts',{'../config/api':{}});
 test('four tabs preserve Home and Profile, with routes, excursions and Android history',()=>{
     const children=[];const Tabs=()=>{};Tabs.Screen='Tab';
@@ -119,9 +120,9 @@ test('excursion collection requires the returned order and does not silently acc
     await assert.rejects(m.salvarColetaExcursao(7,'MULTIPLAS_PARADAS',1,paradas),/ordem/);assert.equal(body.paradas[0].pontoConfirmado,true);assert.equal(body.versao,1);
 });
 test('GPS publishing throttles a fast native watcher and never queues skipped samples',async()=>{
-    let now=10000;const points=[];const m=load('src/services/telemetria.ts',{'./viagens':{enviarPosicaoVan:async(id,latitude)=>points.push({id,latitude})}},{Date:{now:()=>now},AbortController});
+    let now=10000;const points=[];const m=load('src/services/telemetria.ts',{'./viagens':{enviarPosicaoVan:async(id,latitude)=>points.push({id,latitude})}},{Date:class extends Date{static now(){return now;}},AbortController});
     const context={userId:'25',viagemId:7,online:true,active:true,mounted:true};const sender=m.createPositionSender('25',()=>context);
-    assert.equal(await sender.send({latitude:1,longitude:2}),true);now+=2000;assert.equal(await sender.send({latitude:3,longitude:4}),false);now+=4000;assert.equal(await sender.send({latitude:5,longitude:6}),true);assert.deepEqual(points,[{id:7,latitude:1},{id:7,latitude:5}]);
+    assert.equal(await sender.send({latitude:1,longitude:2,precisao:5,observadoEm:new Date(now).toISOString()}),true);now+=2000;assert.equal(await sender.send({latitude:3,longitude:4,precisao:5,observadoEm:new Date(now).toISOString()}),false);now+=4000;assert.equal(await sender.send({latitude:5,longitude:6,precisao:5,observadoEm:new Date(now).toISOString()}),true);assert.deepEqual(points,[{id:7,latitude:1},{id:7,latitude:5}]);
 });
 test('Firebase passenger never calls an invented own-excursion operation endpoint',async()=>{
     const m=load('src/services/operacoes.ts',{'./catalogo':catalogo(),'../config/api':{apiRequest:()=>assert.fail('anonymous excursion credential belongs to the web flow')}});

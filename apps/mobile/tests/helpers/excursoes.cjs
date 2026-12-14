@@ -1,3 +1,4 @@
+const {isSharedImport,loadShared}=require('./shared.cjs');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function harness(entry,{services={},resources=()=>({data:null,error:'',reload(){}}),user={id:'1',tipo:'MOTORISTA'},env={EXPO_PUBLIC_CONVITE_WEB_URL:'https://example.test/convite'},extras={}}={}) {
  if(!services.confirmarPersistenciaExcursao)services.confirmarPersistenciaExcursao=async(_id,expected)=>expected;
@@ -9,7 +10,7 @@ function harness(entry,{services={},resources=()=>({data:null,error:'',reload(){
  const rn={useWindowDimensions:()=>({width:390,height:844}),Text:'Text',TextInput:'Input',View:'View',ScrollView:'Scroll',Pressable:'Button',ActivityIndicator:'Spinner',Platform:{OS:'android'},Share:share,StyleSheet:{create:x=>x},BackHandler:{addEventListener:(_,fn)=>{backHandlers.add(fn);return {remove:()=>backHandlers.delete(fn)};}}};
  function load(file){
   file=path.resolve(file);if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);
-  function request(name){if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
+  function request(name){if(isSharedImport(name))return loadShared(name);if(name.endsWith('/useThemeRevision'))return {useThemeRevision:()=> 'light'};if(name.endsWith('/themedStyles'))return {themedStyles:factory=>factory()};if(name.endsWith('/PreferenciaAparencia'))return {PreferenciaAparencia:'Appearance'};if(name.endsWith('/ThemeContext'))return {ThemeProvider:'ThemeProvider'};
    if(name in extras)return extras[name];
    if(name==='react')return react;if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};if(name==='react-native')return rn;if(name==='react-native-reanimated')return {__esModule:true,default:{FlatList:'FlatList'},LinearTransition:{duration:()=>({})}};
    if(name==='expo-location')return {reverseGeocodeAsync:async()=>[]};
