@@ -25,11 +25,11 @@ export function reconciliarPercursoWeb(contexto,percurso,anterior,atual,fix=null
   return {chave:p.chave,ponto:p,indiceRota:percurso.indicesWaypoints[indice]??-1};
  });
  const pendentes=atual.pontos.slice(atual.concluidas.length+1);
- const {mesmoSufixo}=reconciliarFilaDirecoes(antes,pendentes);
+ const {mesmoSufixo,inicioRestante,proxima}=reconciliarFilaDirecoes(antes,pendentes,percurso.inicioAtual);
  if(!mesmoSufixo||!pendentes.length)return null;
  const proximo=atual.concluidas.length+1;
  const offset=proximo-percurso.inicio;
- const inicioAtual=percurso.indicesWaypoints[offset],limiteAtual=percurso.indicesWaypoints[offset+1];
+ const inicioAtual=inicioRestante,limiteAtual=proxima?.indiceRota;
  if(!Number.isSafeInteger(inicioAtual)||!Number.isSafeInteger(limiteAtual)||inicioAtual<0||limiteAtual<inicioAtual)return null;
  if(fix&& !posicaoCompativelComTrecho(medirRota(percurso.geometria),inicioAtual,limiteAtual,fix.ponto,fix.precisao))return null;
  return {...percurso,inicioAtual,limiteAtual,duracaoAtual:percurso.duracoes[offset]??null,
