@@ -1,0 +1,31 @@
+name: Classificação final de recursos remotos (somente leitura)
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['.github/scripts/audit_remote_refs.py','.github/workflows/fase8-recursos-remotos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: 'df302caa3ce9a5ba4de3bdc9922658a200566b11'
+          path: backend-validation
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classificar ancestralidade, patches, PRs, pins e recursos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/audit_remote_refs.py
