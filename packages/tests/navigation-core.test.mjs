@@ -42,3 +42,18 @@ test('reconciliação operacional preserva a geometria somente no sufixo oficial
  assert.equal(reconciliarFilaDirecoes(antes,[]).proxima,null);
  assert.equal(antes.length,50);
 });
+
+import {seloConsultaOperacional} from '../navigation/roteiro.ts';
+import {fixRoteavel} from '../navigation/index.ts';
+test('guardas de sessão e fix roteável rejeitam revisão e GPS obsoletos',()=>{
+ const chaves=['a','b'];
+ const selo=seloConsultaOperacional('conta/viagem',2,chaves);
+ assert.notEqual(selo,seloConsultaOperacional('outra/viagem',2,chaves));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',3,chaves));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',2,['b']));
+ assert.notEqual(selo,seloConsultaOperacional('conta/viagem',2,['b','a']));
+ const fix={ponto:{latitude:-8,longitude:-35},instante:100000,precisao:55,velocidade:5,rumoSensor:90};
+ assert.equal(fixRoteavel(fix,104999),true);assert.equal(fixRoteavel(fix,105000),false);
+ assert.equal(fixRoteavel({...fix,precisao:56},100000),false);
+ assert.equal(fixRoteavel(fix,98999),false);assert.equal(fixRoteavel(null,100000),false);
+});
