@@ -7,7 +7,7 @@ import {useSyncExternalStore} from 'react';
 import {firebaseApiKey} from './bevans-auth.mjs';
 import {criarAcesso} from './acesso-autenticado.mjs';
 import {apiRequest} from './bevans-api.mjs';
-import {respostaDirections} from './directions-transport.mjs';
+import {consultarDirectionsAutenticado} from './directions-transport.mjs';
 
 let auth;
 function autenticacao() {
@@ -58,5 +58,5 @@ const acesso=criarAcesso({contaAtual,sair,request:apiRequest});
 export const {consultar,obterToken}=acesso;
 
 export async function consultarDirections(user,path,options={}){
- return acesso.executarAutenticado(user,{...options,method:'POST'},(token,opt)=>respostaDirections(token,path,opt),false);
+ return consultarDirectionsAutenticado(acesso,user,path,options);
 }
