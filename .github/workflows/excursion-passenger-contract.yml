@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      BACKEND_SHA: '7e01d109061daaa0011084fbda7d88d9325eaf14'
+      BACKEND_SHA: 'baeba92bd3ae23101292ab07bf5fb3e6c5f10ef7'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: pethersonzada/bevans-backend
-          ref: '7e01d109061daaa0011084fbda7d88d9325eaf14'
+          ref: 'baeba92bd3ae23101292ab07bf5fb3e6c5f10ef7'
           path: backend-validation
           persist-credentials: false
       - uses: actions/setup-java@v4

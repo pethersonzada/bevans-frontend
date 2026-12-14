@@ -12,7 +12,6 @@ import { ActionButton, AtalhoViagem, BlocoViagem, CabecalhoViagem, DadoViagem, E
 import { nomeLocalExibicao, nomeLocalGenerico, resolverEnderecoExcursao } from '../../services/enderecoReversoExcursao';
 import { listarTurmasMotorista } from '../../services/turmas';
 import { buscarRotaPublica, listarMinhasRotas, planejarRotaPublica, publicarRota } from '../../services/rotasPublicas';
-import { iniciarViagemPublica } from '../../services/viagens';
 import { estadoEdicaoRota, salvarPlanejamentoRota } from '../../services/edicaoRotaPublica';
 import { dadosParaApi, diasRota, etapasRota, mesmaVersaoVisivel, mesmosDados, mesmasParadas, novoRascunhoRota, paradaLocal, paradasParaApi, pontosItinerario, rascunhoDaRota, reordenarParada, validarEtapaRota, type EtapaRota, type RascunhoRota } from '../../services/itinerarioRotaPublica';
 import type { EnderecoEncontrado } from '../../services/enderecoSearch';

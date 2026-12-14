@@ -1,7 +1,7 @@
 import { useThemeRevision } from '../hooks/useThemeRevision';
-import { ActionButton, ui } from './ui/Primitives';
+import { ActionButton } from './ui/Primitives';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { ativarPushAndroid, desativarPush } from '../services/push';
 import { errorMessage } from '../config/api';
