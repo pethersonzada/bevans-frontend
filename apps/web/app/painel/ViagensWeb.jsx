@@ -29,9 +29,12 @@ export default function ViagensWeb({api,profile,driver}){
  const chosenTurma=turmas.find(t=>String(t.id)===turmaId);
  const active=estado?.status==='ATIVA'?(tipo==='VIAGEM'?estado.viagemId:execucaoId):null;
  const activeType=tipo;
- const contextoGps=JSON.stringify([profile.id,driver,turmaId,excursaoId,activeType,active,roteiroSelo]);
- const pernaUnica=tipo==='VIAGEM'&&roteiroCompleto.length===2&&Boolean(roteiroSelo)&&pontos.length===2;
- useEffect(()=>{navConfig.current={contexto:contextoGps,trace,pernaUnica};},[contextoGps,trace,pernaUnica]);
+ const escopoGps=JSON.stringify([profile.id,driver,turmaId,excursaoId,activeType,active]);
+ const contextoGps=JSON.stringify([escopoGps,roteiroSelo]);
+ const pernaUnica=tipo==='VIAGEM'&&active&&roteiroCompleto.length===2&&Boolean(roteiroSelo)&&pontos.length===2&&
+  [profile.id,turmaId,active].every(v=>/^[1-9][0-9]*$/.test(String(v))&&Number.isSafeInteger(Number(v)))&&
+  ['IDA','VOLTA'].includes(estado?.sentido)&&conferirContextoRoteiro(roteiroSelo,{usuarioId:id(profile.id),turmaId:id(turmaId),viagemId:id(active),sentido:estado.sentido},roteiroCompleto);
+ useEffect(()=>{navConfig.current={escopo:escopoGps,contexto:contextoGps,trace,pernaUnica};},[escopoGps,contextoGps,trace,pernaUnica]);
  const orientacaoAtual=sharing&&orientacao?.contexto===contextoGps&&orientacao?.trace===trace?orientacao.valor:null;
  const clearLocation=()=>{setOrientacao(null);consultaPercurso.current++;setPosicao(null);setTrace(null);setInstrucoes([]);setManobra(0);};
  const refresh=async()=>{
@@ -130,7 +133,7 @@ export default function ViagensWeb({api,profile,driver}){
   const successful=async position=>{
    if(!live||!sharing||document.visibilityState!=='visible')return;
    const config=navConfig.current;
-   if(config?.contexto===contextoGps){
+   if(config?.escopo===escopoGps){
     if(configAnterior!==config){orientador?.perderSinal();orientador=criarOrientacaoWeb({geometria:config.trace,pernaUnica:config.pernaUnica});configAnterior=config;}
     const valor=orientador.processar(position);
     setOrientacao(valor?{contexto:config.contexto,trace:config.trace,valor}:null);
@@ -147,7 +150,7 @@ export default function ViagensWeb({api,profile,driver}){
     if(Number.isFinite(speed)&&speed>=0&&speed<=100)payload.velocidade=speed;
     await api(path,json('PUT',payload));
     if(live)setPosicao({latitude,longitude});
-   }catch(e){if(live){setErro('Envio GPS: '+err(e));if(e?.status===401||e?.status===403||e?.status===409)setSharing(false);}}
+   }catch(e){if(live){setErro('Envio GPS: '+err(e));if(e?.status===401||e?.status===403||e?.status===409){apagarOrientacao();setSharing(false);}}}
    finally{working.current=false;}
   };
   watch.current=navigator.geolocation.watchPosition(successful,e=>{
@@ -156,7 +159,7 @@ export default function ViagensWeb({api,profile,driver}){
   const visibility=()=>{if(document.visibilityState!=='visible'){apagarOrientacao();setSharing(false);setFeedback('Compartilhamento pausado ao sair desta aba.');}};
   document.addEventListener('visibilitychange',visibility);
   return()=>{live=false;clearInterval(expirar);orientador?.perderSinal();document.removeEventListener('visibilitychange',visibility);if(watch.current!==null){navigator.geolocation.clearWatch(watch.current);watch.current=null;}};
- },[sharing,driver,active,activeType,api,contextoGps]);
+ },[sharing,driver,active,activeType,api,escopoGps]);
  async function write(work,success){
   if(busy)return;setBusy(true);setErro('');setFeedback('');
   try{await work();setFeedback(success);await refresh();}
@@ -240,7 +243,7 @@ export default function ViagensWeb({api,profile,driver}){
     <div className="be-actions">
      {driver&&tipo==='VIAGEM'&&estado?.status==='INATIVA'&&!load&&<button className="be-btn primary" disabled={busy} onClick={start}>Iniciar {sentido==='IDA'?'ida':'volta'}</button>}
      {driver&&tipo==='VIAGEM'&&estado?.status==='ATIVA'&&<button className="be-btn danger" disabled={busy} onClick={finish}>Encerrar viagem</button>}
-     {driver&&active&&<button className={'be-btn '+(sharing?'danger':'primary')} onClick={()=>{setErro('');if(!navigator.geolocation){setErro('Geolocalização não disponível neste navegador.');return;}setSharing(x=>!x);}}>{sharing?'Parar compartilhamento GPS':'Compartilhar GPS nesta aba'}</button>}
+     {driver&&active&&<button className={'be-btn '+(sharing?'danger':'primary')} onClick={()=>{setErro('');if(!navigator.geolocation){setErro('Geolocalização não disponível neste navegador.');return;}setOrientacao(null);setSharing(x=>!x);}}>{sharing?'Parar compartilhamento GPS':'Compartilhar GPS nesta aba'}</button>}
      {driver&&active&&pontos.length>=2&&<button type="button" className="be-btn" onClick={directions}>Traçar percurso rodoviário</button>}
     </div>
     <p className="be-muted">GPS: {posicao?'posição recente ('+formatPonto(posicao)+')':'sem localização atual (aguardando ou expirada)'}. Consulta a cada 10 segundos com a aba visível.</p>
