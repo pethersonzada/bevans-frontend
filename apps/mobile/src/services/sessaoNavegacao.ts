@@ -104,3 +104,8 @@ export type CicloMotor = {
     confirmar(exec:ExecucaoRoteiro):void;
     encerrar():void;
 };
+
+// Registration belongs to the navigation lifecycle; services never import React contexts.
+let monitorAtualizacao:(()=>boolean)|null=null;
+export function registrarMonitorAtualizacao(fn:()=>boolean){monitorAtualizacao=fn;return()=>{if(monitorAtualizacao===fn)monitorAtualizacao=null;};}
+export function navegacaoAtualizacaoOcupada(){return monitorAtualizacao===null||monitorAtualizacao();}

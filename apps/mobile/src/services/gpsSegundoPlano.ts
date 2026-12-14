@@ -23,6 +23,7 @@ let executando = false;
 let ultimoEnvio = -Infinity;
 let ultimoFix = -Infinity;
 let motor = criarMotorNavegacao();
+export function gpsSegundoPlanoAtualizacaoOcupado(){return nativoAtivo||!!pedido||executando||!!sessao||!!envio;}
 
 function serial<T>(fn: () => Promise<T>): Promise<T> {
     const proximo = fila.catch(() => {}).then(fn);

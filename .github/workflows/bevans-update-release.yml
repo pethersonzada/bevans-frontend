@@ -1,0 +1,288 @@
+name: BeVans - release Android autorizada
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: SHA completo e aprovado
+        type: string
+        required: true
+      channel:
+        description: Canal
+        type: choice
+        options: [stable, experimental]
+        required: true
+      version_name:
+        description: Versão SemVer
+        type: string
+        required: true
+      version_code:
+        description: Código Android monotônico, superior à baseline e a todos os releases
+        type: string
+        required: true
+      notes:
+        description: Notas da versão
+        type: string
+        required: true
+      publish:
+        description: Autorizar publicação após todos os gates (padrão false)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bevans-update-release
+  cancel-in-progress: false
+env:
+  EXPECTED_SHA: ${{ inputs.expected_sha }}
+  CHANNEL: ${{ inputs.channel }}
+  RELEASE_NAME: ${{ inputs.version_name }}
+  RELEASE_CODE: ${{ inputs.version_code }}
+jobs:
+  authorize:
+    if: github.repository == 'pethersonzada/bevans-frontend' && vars.BEVANS_RELEASE_ENABLED == 'true' && inputs.expected_sha == github.sha && ((inputs.channel == 'stable' && github.ref == 'refs/heads/main') || (inputs.channel == 'experimental' && github.ref == 'refs/heads/integracao/monorepo-frontend'))
+    runs-on: ubuntu-latest
+    outputs:
+      previous: ${{ steps.auth.outputs.previous }}
+      tag: ${{ steps.auth.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - id: auth
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
+          RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
+          BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
+          EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
+          LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
+          SAFETY_APPROVED_SHA: ${{ vars.BEVANS_INSTALL_SAFETY_APPROVED_SHA }}
+          BACKEND_APPROVED_SHA: ${{ vars.BEVANS_BACKEND_RESERVA_APPROVED_SHA }}
+        run: |
+          node --experimental-strip-types .github/scripts/release-authorize.mjs > "$RUNNER_TEMP/authorization.json"
+          jq -r '"previous="+(.previous|tostring), "tag="+.tag' "$RUNNER_TEMP/authorization.json" >> "$GITHUB_OUTPUT"
+  android-check:
+    needs: authorize
+    uses: ./.github/workflows/frontend.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
+  web-check:
+    needs: authorize
+    uses: ./.github/workflows/web-quality.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
+  browser-check:
+    needs: authorize
+    uses: ./.github/workflows/web-browser.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
+  cross-check:
+    needs: authorize
+    uses: ./.github/workflows/navigation-contract-integration.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
+  shared-check:
+    needs: authorize
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tz: [UTC, America/Recife]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test packages/tests/*.test.mjs
+      - run: python3 .github/scripts/test-apk-evidence.py -v
+  native-check:
+    needs: authorize
+    uses: ./.github/workflows/update-native-validation.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
+  build:
+    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check]
+    # Existing Android signing identity only; manually provision in this BeVans environment.
+    environment: android-release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [arm64, universal]
+    env:
+      CI: 'true'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      BEVANS_RELEASE_CHANNEL: ${{ inputs.channel }}
+      BEVANS_RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      BEVANS_RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+      BEVANS_BUILD_SHA: ${{ inputs.expected_sha }}
+      BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
+      EXPO_PUBLIC_APP_ENV: production
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verificar autorização e preparar espaço
+        env:
+          BUILD_APPROVED: ${{ vars.BEVANS_RELEASE_BUILD_APPROVED_SHA }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$BUILD_APPROVED" = "$EXPECTED_SHA"
+          test -n "$BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64"
+          echo "BEVANS_RUNTIME_ID=$(git ls-tree -r HEAD apps/mobile packages | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+      - name: Instalar dependências sem chave de assinatura
+        working-directory: apps/mobile
+        run: npm ci
+      - name: Gerar e compilar APK local
+        working-directory: apps/mobile
+        env:
+          FIREBASE_CONFIG: ${{ secrets.BEVANS_RELEASE_GOOGLE_SERVICES_JSON }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_API_KEY }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_APP_ID }}
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.BEVANS_RELEASE_EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.BEVANS_RELEASE_RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+        run: |
+          set -euo pipefail
+          for key in FIREBASE_CONFIG EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do test -n "${!key}"; done
+          umask 077
+          export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/bevans-release-google-services.json"
+          printf '%s' "$FIREBASE_CONFIG" > "$GOOGLE_SERVICES_JSON"
+          trap 'rm -f "$GOOGLE_SERVICES_JSON"' EXIT
+          node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.GOOGLE_SERVICES_JSON)); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")) throw Error("Firebase incompatível")'
+          npx expo prebuild --platform android --no-install
+          cd android
+          case "$VARIANT" in arm64) abis=arm64-v8a;; universal) abis=armeabi-v7a,arm64-v8a,x86,x86_64;; *) exit 1;; esac
+          bash "$GITHUB_WORKSPACE/.github/scripts/gradle-bevans-retry.sh" --no-daemon --max-workers=2 :bevans-updates:compileReleaseKotlin :app:assembleRelease "-PreactNativeArchitectures=$abis"
+      - name: Assinar somente com a chave Android existente e validar certificado
+        env:
+          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for key in KEYSTORE_B64 STORE_PASS KEY_PASS KEY_ALIAS; do test -n "${!key}"; done
+          ks="$RUNNER_TEMP/bevans-existing.jks"
+          trap 'rm -f "$ks" "$RUNNER_TEMP/aligned.apk"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          mapfile -t apks < <(find apps/mobile/android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f)
+          test "${#apks[@]}" = 1
+          tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
+          "$tools/zipalign" -P 16 -f 4 "${apks[0]}" "$RUNNER_TEMP/aligned.apk"
+          mkdir -p "$RUNNER_TEMP/signed"
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
+          printf '{"versionCode":%s}\n' "$RELEASE_CODE" > "$RUNNER_TEMP/approved-code.json"
+          python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ matrix.variant }}
+          path: ${{ runner.temp }}/signed/*
+          if-no-files-found: error
+          retention-days: 7
+  prepare:
+    needs: [authorize, build]
+    environment: android-release-manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - name: Preparar manifesto autenticado e checksums
+        env:
+          MANIFEST_KEY: ${{ secrets.BEVANS_RELEASE_MANIFEST_PRIVATE_KEY }}
+          NOTES: ${{ inputs.notes }}
+          PREVIOUS: ${{ needs.authorize.outputs.previous }}
+          BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$MANIFEST_KEY"
+          key="$RUNNER_TEMP/bevans-manifest.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MANIFEST_KEY" > "$key"
+          printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          node --experimental-strip-types .github/scripts/prepare-update-release.mjs "$RUNNER_TEMP/signed" "$RUNNER_TEMP/release" "$EXPECTED_SHA" "$PREVIOUS" "$RELEASE_CODE" "$RUNNER_TEMP/notes.md" "$key" "$CHANNEL"
+          node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bevans-release-prepared
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [authorize, prepare]
+    if: inputs.publish == true && vars.BEVANS_RELEASE_PUBLISH_ENABLED == 'true'
+    environment: android-release-publish
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: bevans-release-prepared
+          path: ${{ runner.temp }}/release
+      - name: Conferir aprovação final e publicar somente o par autenticado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA }}
+          RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
+          BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
+          EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
+          LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
+          SAFETY_APPROVED_SHA: ${{ vars.BEVANS_INSTALL_SAFETY_APPROVED_SHA }}
+          BACKEND_APPROVED_SHA: ${{ vars.BEVANS_BACKEND_RESERVA_APPROVED_SHA }}
+          BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
+          TAG: ${{ needs.authorize.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types .github/scripts/release-authorize.mjs
+          test "$(node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/release" | tail -1)" = "$TAG"
+          dir="$RUNNER_TEMP/release"
+          opts=()
+          if [ "$CHANNEL" = experimental ]; then opts+=(--prerelease --latest=false); else opts+=(--latest=false); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$EXPECTED_SHA" --title "$TAG" --notes-file "$dir/release-notes.md" "${opts[@]}" "$dir/bevans-arm64.apk" "$dir/bevans-universal.apk" "$dir/update-manifest.json" "$dir/update-manifest.json.sig" "$dir/checksums.sha256" "$dir/release-notes.md"
+          test "$(gh release view "$TAG" --json isDraft,targetCommitish --jq '.isDraft and (.targetCommitish == env.EXPECTED_SHA)')" = true
+          gh release download "$TAG" --dir "$RUNNER_TEMP/review" --pattern '*'
+          test "$(node --experimental-strip-types .github/scripts/verify-release-bundle.mjs "$RUNNER_TEMP/review" | tail -1)" = "$TAG"
+          if [ "$CHANNEL" = stable ]; then gh release edit "$TAG" --draft=false --latest=true; else gh release edit "$TAG" --draft=false --prerelease --latest=false; fi

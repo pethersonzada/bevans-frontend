@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { criarSessaoNavegacao, persistenciaIdentidade, chaveIdentidadeNavegacao, type PedidoSessao } from '../services/sessaoNavegacao';
+import { criarSessaoNavegacao, persistenciaIdentidade, chaveIdentidadeNavegacao, registrarMonitorAtualizacao, type PedidoSessao } from '../services/sessaoNavegacao';
 import { getApiSession, isApiSessionActive } from '../config/api';
 import { useMotorNavegacao } from './SessaoNavegacaoMotor';
 type Controle = ReturnType<typeof criarSessaoNavegacao<ReactNode>>;
@@ -36,11 +36,11 @@ export function SessaoNavegacaoProvider({uid,children}:{uid:string|null;children
     const [controle]=useState(()=>criarSessaoNavegacao<ReactNode>(uid??''));
     const pedido=useSyncExternalStore(controle.assinar,controle.consultar,controle.consultar);
     const chave=chaveIdentidadeNavegacao(uid??'');
-    useEffect(()=>{
-        if(!uid)return;
+    useLayoutEffect(()=>{
+        let pronto=!uid;const remover=registrarMonitorAtualizacao(()=>!pronto||controle.consultar()!==null);
         let vigente=true;
-        void persistenciaIdentidade.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente)controle.restaurar(raw);}).catch(()=>{});
-        return()=>{vigente=false;};
+        if(uid)void persistenciaIdentidade.executar(()=>AsyncStorage.getItem(chave)).then(raw=>{if(vigente){controle.restaurar(raw);pronto=true;}}).catch(()=>{});
+        return()=>{vigente=false;remover();};
     },[uid,chave,controle]);
     return <Contexto.Provider value={uid?controle:null}>{children}{uid&&pedido&&<MotorPersistente key={pedido.id} controle={controle} pedido={pedido} chave={chave}/>}</Contexto.Provider>;
 }
