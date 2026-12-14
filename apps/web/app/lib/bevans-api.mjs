@@ -10,6 +10,7 @@ export const apiBase = () => {
 };
 import {idSeguro,itensPagina} from '../../../../packages/types/validation.ts';
 import {rotaPermitida,executarComCancelamento,requisitarHTTP,metodoSeguro,interpretarErroHTTP} from '../../../../packages/api/index.ts';
+import {endpointsNotificacoes} from '../../../../packages/notifications/index.ts';
 export {rotaPermitida};
 export {idSeguro};
 export function diaLocal(d = new Date()) {
@@ -68,12 +69,12 @@ export const ep = {
   favoritas:id=>`/rotas-publicas/${idSeguro(id)}/favorito`,
   solicitacaoVaga:id=>`/rotas-publicas/${idSeguro(id)}/solicitacoes`,
   solicitarEmbarque:id=>`/rotas-publicas/${idSeguro(id)}/embarques`,
-  notificacoes:'/notificacoes?pagina=0&tamanho=20',
-  notificacoesPagina:pagina=>{if(!Number.isSafeInteger(pagina)||pagina<0||pagina>2147483647)throw Error('Página inválida.');return `/notificacoes?pagina=${pagina}&tamanho=20`;},
-  notificacoesLerTodas:'/notificacoes/leitura',
-  notificacoesLimpar:'/notificacoes',
-  notificacoesNaoLidas:'/notificacoes/nao-lidas',
-  notificacaoLida:id=>`/notificacoes/${idSeguro(id)}/leitura`,
+  notificacoes:endpointsNotificacoes.pagina(0),
+  notificacoesPagina:endpointsNotificacoes.pagina,
+  notificacoesLerTodas:endpointsNotificacoes.lerTodas,
+  notificacoesLimpar:endpointsNotificacoes.limpar,
+  notificacoesNaoLidas:endpointsNotificacoes.naoLidas,
+  notificacaoLida:endpointsNotificacoes.ler,
   excursoes:'/excursoes?pagina=0&tamanho=20',
   execucoes:id=>`/excursoes/${idSeguro(id)}/execucoes`,
   estadoTurma:id=>`/rota/status-atual?turmaId=${idSeguro(id)}`,
