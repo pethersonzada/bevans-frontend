@@ -231,6 +231,36 @@ jobs:
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
           printf '{"versionCode":%s}\n' "$RELEASE_CODE" > "$RUNNER_TEMP/approved-code.json"
           python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
+      - name: Conferir identidade e chave pública dentro do APK assinado
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/signed/bevans-$VARIANT.apk"
+          analyzer="$(command -v apkanalyzer || true)"
+          if [ -z "$analyzer" ]; then analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"; fi
+          test -x "$analyzer"
+          test "$("$analyzer" manifest debuggable "$apk")" = false
+          test "$("$analyzer" manifest version-name "$apk")" = "$RELEASE_NAME"
+          actual="$("$analyzer" resources value --config default --name bevans_update_public_key --type string --package com.bevans.app "$apk")"
+          test "$actual" = "$BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64"
+          python3 - "$apk" <<'PY'
+          import base64,hashlib,json,os,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              name="assets/bevans-release.json"
+              if z.namelist().count(name)!=1 or z.getinfo(name).file_size>8192:
+                  raise SystemExit("Identidade de release inválida")
+              identity=json.loads(z.read(name))
+          expected={
+              "buildRunId":os.environ["GITHUB_RUN_ID"],
+              "buildRunAttempt":os.environ["GITHUB_RUN_ATTEMPT"],
+              "channel":os.environ["CHANNEL"],
+              "commitSha":os.environ["EXPECTED_SHA"],
+              "runtimeId":os.environ["BEVANS_RUNTIME_ID"],
+              "publicKeySha256":hashlib.sha256(base64.b64decode(os.environ["BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64"],validate=True)).hexdigest()
+          }
+          if identity!=expected:
+              raise SystemExit("Identidade assinada diverge da autorização")
+          print("Identidade e chave pública conferidas no APK")
+          PY
       - name: Criptografar arquivos antes de qualquer artifact
         env:
           BEVANS_TRANSFER_PUBLIC_PEM: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY || inputs.purpose == 'release' && vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY || '' }}
