@@ -1,0 +1,63 @@
+name: Assistente nativo (contratos e publicação)
+
+on:
+  pull_request:
+    branches-ignore: [main]
+    paths:
+      - 'apps/web/app/assistente/**'
+      - 'apps/web/app/api/assistente/**'
+      - 'apps/web/app/lib/assistente*.mjs'
+      - 'apps/web/app/lib/conhecimento-bevans.mjs'
+      - 'apps/web/app/components/AssistenteFlutuante.jsx'
+      - 'apps/web/scripts/verificar-assistente-publico.mjs'
+      - 'apps/web/tests/assistente*.mjs'
+      - '.github/workflows/assistente-publico.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/app/assistente/**'
+      - 'apps/web/app/api/assistente/**'
+      - 'apps/web/app/lib/assistente*.mjs'
+      - 'apps/web/app/lib/conhecimento-bevans.mjs'
+      - 'apps/web/app/components/AssistenteFlutuante.jsx'
+      - 'apps/web/scripts/verificar-assistente-publico.mjs'
+      - 'apps/web/tests/assistente*.mjs'
+      - '.github/workflows/assistente-publico.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Validar FAQ, mensagens e contrato do chat nativo
+        run: node --test tests/assistente*.test.mjs
+      - name: Verificar endpoint já publicado sem credenciais
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/verificar-assistente-publico.mjs
+      - name: Publicar resultado técnico sem dados pessoais
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: disponibilidade-chat-nativo
+          path: ${{ runner.temp }}/bevans-assistente-publico.json
+          if-no-files-found: ignore
+          retention-days: 7

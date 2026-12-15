@@ -1,0 +1,84 @@
+name: Atualizador Android - Kotlin, Gradle e instalação isolada
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/modules/bevans-updates/**','apps/mobile/plugins/withReleaseIdentity.cjs','apps/mobile/app.config.js','packages/updates/**','.github/fixtures/update-installer/**','.github/scripts/test-package-installer.sh','.github/scripts/gradle-bevans-retry.sh','.github/workflows/update-native-validation.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  expo-kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      CI: 'true'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compilar o módulo Expo real com Gradle
+        working-directory: apps/mobile/android
+        env:
+          BEVANS_GRADLE_DIAGNOSTICS: '1'
+          EXPECTED_REVISION: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+          bash "$GITHUB_WORKSPACE/.github/scripts/gradle-bevans-retry.sh" --no-daemon --max-workers=2 --no-build-cache :bevans-updates:compileDebugKotlin
+  installer-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Conferir revisão da fixture
+        env:
+          EXPECTED_REVISION: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+      - name: Ativar KVM no runner descartável
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/test-package-installer.sh

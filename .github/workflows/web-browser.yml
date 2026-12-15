@@ -1,0 +1,73 @@
+name: Browser smoke (isolated mocks)
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_BEVANS_FIREBASE_API_KEY: browser-test-key
+      NEXT_PUBLIC_BEVANS_API_URL: https://api.bevans.invalid
+      NEXT_PUBLIC_BEVANS_MAPBOX_TOKEN: ''
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install project dependencies
+        run: npm ci
+      - name: Install pinned Playwright without changing app dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/bevans-playwright" node_modules/@playwright
+          npm install --prefix "$RUNNER_TEMP/bevans-playwright" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @playwright/test@1.56.1
+          ln -s "$RUNNER_TEMP/bevans-playwright/node_modules/@playwright/test" node_modules/@playwright/test
+      - name: Install Chromium and OS dependencies
+        run: |
+          "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Build with synthetic public configuration
+        run: npm run build
+      - name: Run browser smoke tests (no real credentials or backend mutations)
+        run: |
+          "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" test --config=e2e/playwright.config.mjs
+      - name: Confirmar quatro capturas de homologação
+        run: |
+          for name in landing-1440.png landing-390.png painel-1440.png painel-390.png; do
+            test "$(find test-results -name "$name" -type f | wc -l)" -eq 1
+          done
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-smoke-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: error
+          retention-days: 7
