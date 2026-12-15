@@ -10,7 +10,7 @@
 Aplicativo mobile do ecossistema **BeVans**, voltado à organização do transporte escolar e universitário. Oferece experiências específicas para **motoristas** e **passageiros**, com turmas, confirmação de presença, mapas, acompanhamento de viagens e notificações.
 
 **Repositório:** [pethersonzada/bevans-frontend](https://github.com/pethersonzada/bevans-frontend)  
-**Demais componentes:** [Backend](https://github.com/pethersonzada/bevans-backend) · [WebApp](https://github.com/pethersonzada/bevans-webapp) · [Agente de suporte](https://github.com/pethersonzada/bevans-agente)
+**Demais componentes:** [Backend](https://github.com/pethersonzada/bevans-backend) · [WebApp](https://github.com/pethersonzada/bevans-frontend/tree/main/apps/web) · [Agente de suporte](https://github.com/pethersonzada/bevans-agente)
 
 ## Tecnologias
 
@@ -50,7 +50,7 @@ Aplicativo mobile do ecossistema **BeVans**, voltado à organização do transpo
 - Push operacional com registro/revogação de dispositivos e preferências; tocar em aviso abre a central, sem redirecionar automaticamente para controle de viagem.
 - Tratamento de falhas de rede, estados de carregamento/erro, retomada de sessão e sincronização autorizada.
 
-**Compatibilidade:** a limpeza de avisos requer a versão do backend com `DELETE /notificacoes` e migração 025, aplicada na VM em 30/11/2026 e ainda pendente de sincronização no repositório do backend. A leitura coletiva usa o contrato já versionado.
+**Compatibilidade:** a limpeza de avisos requer a versão do backend com `DELETE /notificacoes` e migração 025, aplicada na VM em 30/11/2026 e versionada no repositório do backend; reconfirmar o ambiente implantado. A leitura coletiva usa o contrato já versionado.
 
 A disponibilidade de cada fluxo depende da versão do app, dos contratos do backend e da configuração do ambiente. Consulte `docs/` para escopo, validações e limitações das entregas.
 
