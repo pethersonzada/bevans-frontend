@@ -1,12 +1,14 @@
 name: Reserva de atualização - backend fixado
 on:
-  push:
-    branches: [integracao/monorepo-frontend]
-    paths: ['packages/updates/**','packages/tests/update*.test.mjs','apps/mobile/modules/bevans-updates/**','.github/workflows/update-reservation-contract.yml']
   pull_request:
     branches: [integracao/monorepo-frontend]
     paths: ['packages/updates/**', 'packages/tests/update*.test.mjs', 'apps/mobile/modules/bevans-updates/**', '.github/workflows/update-reservation-contract.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -32,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -49,7 +51,7 @@ jobs:
           node-version: '22'
       - name: Verificar SHA exato dos dois repositórios
         env:
-          EXPECTED_FRONTEND: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_FRONTEND: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
           EXPECTED_BACKEND: ${{ matrix.backend }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND"

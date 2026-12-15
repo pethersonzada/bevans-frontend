@@ -2,9 +2,6 @@ name: Validação do frontend
 
 on:
   push:
-    branches: [main, integracao/monorepo-frontend]
-    paths: ['apps/mobile/**', 'packages/**', '.github/workflows/frontend.yml', 'package.json', 'package-lock.json']
-  pull_request:
     branches: [main]
     paths: ['apps/mobile/**', 'packages/**', '.github/workflows/frontend.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:

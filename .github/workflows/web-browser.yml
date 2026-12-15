@@ -1,11 +1,8 @@
 name: Browser smoke (isolated mocks)
 
 on:
-  pull_request:
-    branches: [main]
-    paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
   push:
-    branches: [main, integracao/monorepo-frontend]
+    branches: [main]
     paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
   workflow_dispatch:
   workflow_call:

@@ -3,10 +3,12 @@ on:
   pull_request:
     branches: [integracao/monorepo-frontend]
     paths: ['packages/operations/excursoes/**','apps/mobile/src/components/excursoes/**','apps/web/app/painel/**','.github/workflows/excursion-passenger-contract.yml','.github/scripts/excursion-passenger-contract.mjs']
-  push:
-    branches: [integracao/monorepo-frontend]
-    paths: ['packages/operations/excursoes/**','apps/mobile/src/components/excursoes/**','apps/web/app/painel/**','.github/workflows/excursion-passenger-contract.yml','.github/scripts/excursion-passenger-contract.mjs']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -19,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: pethersonzada/bevans-backend
@@ -35,7 +37,7 @@ jobs:
           node-version: '22'
       - name: Conferir revisões e preparar mirror Maven
         env:
-          FRONTEND_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FRONTEND_SHA: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$FRONTEND_SHA"
           test "$(git -C backend-validation rev-parse HEAD)" = "$BACKEND_SHA"
