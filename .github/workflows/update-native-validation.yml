@@ -1,8 +1,5 @@
 name: Atualizador Android - Kotlin, Gradle e instalação isolada
 on:
-  push:
-    branches: [integracao/monorepo-frontend]
-    paths: ['apps/mobile/**','packages/**','.github/fixtures/update-installer/**','.github/scripts/*gradle*','.github/scripts/test-package-installer.sh','.github/workflows/update-native-validation.yml']
   pull_request:
     branches: [integracao/monorepo-frontend]
     paths: ['apps/mobile/package.json','apps/mobile/package-lock.json','apps/mobile/modules/bevans-updates/**','apps/mobile/plugins/withReleaseIdentity.cjs','apps/mobile/app.config.js','packages/updates/**','.github/fixtures/update-installer/**','.github/scripts/test-package-installer.sh','.github/scripts/gradle-bevans-retry.sh','.github/workflows/update-native-validation.yml']
@@ -48,8 +45,9 @@ jobs:
         working-directory: apps/mobile/android
         env:
           BEVANS_GRADLE_DIAGNOSTICS: '1'
+          EXPECTED_REVISION: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = '${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}'
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
           bash "$GITHUB_WORKSPACE/.github/scripts/gradle-bevans-retry.sh" --no-daemon --max-workers=2 --no-build-cache :bevans-updates:compileDebugKotlin
   installer-fixture:
     runs-on: ubuntu-latest
@@ -68,7 +66,9 @@ jobs:
           gradle-version: '8.11.1'
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Conferir revisão da fixture
-        run: test "$(git rev-parse HEAD)" = '${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}'
+        env:
+          EXPECTED_REVISION: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
       - name: Ativar KVM no runner descartável
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
