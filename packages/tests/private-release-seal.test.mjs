@@ -40,11 +40,18 @@ test('private release artifacts: authenticated encryption rejects tampering, sub
 
 test('prévia experimental só publica evidência, não APK aberto',()=>{
  const preview=readFileSync(new URL('../../.github/workflows/android-preview.yml',import.meta.url),'utf8');
- const uploads=preview.split('uses: actions/upload-artifact@v4').slice(1);
+ const uploads=[...preview.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*['"]?actions\/upload-artifact@([^ \t\r\n#'"]+)['"]?[ \t]*(?:#[^\r\n]*)?\r?$/gm)];
  assert.equal(uploads.length,1);
- const path=uploads[0].split('if-no-files-found:')[0];
- assert.match(path,/bevans-preview-evidence/);assert.match(path,/bevans-apk-metadata\.json/);
- assert.doesNotMatch(path,/bevans-preview\.apk\s*\n/);
+ assert.match(uploads[0][1],/^[a-f0-9]{40}$/);
+ const step=preview.slice(uploads[0].index).split('if-no-files-found:')[0];
+ assert.match(step,/bevans-preview-evidence/);
+ const paths=step.match(/^[ \t]*path:[ \t]*\|[ \t]*\r?\n([\s\S]*)$/m);
+ assert.ok(paths,'Upload deve declarar uma lista explicita de evidencias');
+ assert.deepEqual(paths[1].split(/\r?\n/).map(line=>line.trim()).filter(Boolean),[
+  '${{ runner.temp }}/bevans-preview.apk.sha256',
+  '${{ runner.temp }}/bevans-preview.revision',
+  '${{ runner.temp }}/bevans-apk-metadata.json'
+ ]);
  const pair=readFileSync(new URL('../../.github/workflows/android-release-pair.yml',import.meta.url),'utf8');
  assert.match(pair,/pattern: bevans-preview-evidence\*/);
  assert.match(pair,/evidencias\/bevans-preview-evidence-arm64\/bevans-apk-metadata\.json/);
