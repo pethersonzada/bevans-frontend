@@ -11,7 +11,7 @@ export function authorizeRelease(e,checkout,names){
  const channel=e.CHANNEL,sha=e.EXPECTED_SHA,code=Number(e.RELEASE_CODE),name=e.RELEASE_NAME;
  ensure(e.GITHUB_REPOSITORY==='pethersonzada/bevans-frontend'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_SHA===sha&&/^[a-f0-9]{40}$/.test(sha||'')&&checkout===sha,'Revisão não autorizada.');
  ensure(e.APPROVED_SHA===sha&&e.RELEASE_ENABLED==='true'&&e.LOCAL_ONLY==='true','Release local não habilitada ou SHA não aprovado.');
- ensure((channel==='stable'&&e.GITHUB_REF==='refs/heads/main')||(channel==='experimental'&&e.GITHUB_REF==='refs/heads/integracao/monorepo-frontend'),'Canal/branch incompatível.');
+ ensure(['stable','experimental'].includes(channel)&&e.GITHUB_REF==='refs/heads/main','Ambos os canais exigem a main protegida.');
  ensure([e.RELEASE_CODE,e.BASELINE_CODE,e.EAS_REMOTE_CODE].every(x=>/^[1-9]\d*$/.test(x||'')&&Number.isSafeInteger(Number(x))&&Number(x)<=2147483647),'Baseline/code inválido.');
  ensure(Number(e.BASELINE_CODE)>=Number(e.EAS_REMOTE_CODE),'Baseline inferior ao versionCode remoto EAS auditado.');
  ensure(e.SAFETY_APPROVED_SHA===sha&&e.BACKEND_APPROVED_SHA===RESERVATION_BACKEND_SHA,'Homologação física e backend da reserva ainda não aprovados.');
@@ -27,6 +27,6 @@ export function verifyEnvironment(env,policies,branch){
  ensure(approval?.prevent_self_review===true&&Array.isArray(approval.reviewers)&&approval.reviewers.length>0,'Ambiente sem revisão independente obrigatória.');
  ensure(env.can_admins_bypass===false,'Ambiente permite bypass administrativo.');
  ensure(env.deployment_branch_policy?.custom_branch_policies===true&&Array.isArray(policies)&&policies.length>0,'Ambiente sem política explícita de branches.');
- const allowed=['main','integracao/monorepo-frontend'];
+ const allowed=['main'];
  ensure(policies.every(p=>p.type==='branch'&&allowed.includes(p.name))&&policies.some(p=>p.name===branch),'Política de branch insegura ou incompatível.');
 }

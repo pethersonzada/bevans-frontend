@@ -8,12 +8,14 @@ test('autorização exige SHA, branch, opt-in local e code monotônico incluindo
  assert.equal(authorizeRelease(e,sha,['experimental-v1.1.0-11']).previous,11);
  for(const patch of [{APPROVED_SHA:'b'.repeat(40)},{GITHUB_EVENT_NAME:'pull_request'},{LOCAL_ONLY:'false'},{SAFETY_APPROVED_SHA:''},{BACKEND_APPROVED_SHA:''},{BACKEND_APPROVED_SHA:'b'.repeat(40)},{GITHUB_REF:'refs/heads/feat/atualizacoes-seguras'},{EAS_REMOTE_CODE:'11'},{RELEASE_CODE:'10'}])assert.throws(()=>authorizeRelease({...e,...patch},sha,[]));
  assert.throws(()=>authorizeRelease(e,sha,['experimental-v1.1.0-12']));
- assert.equal(authorizeRelease({...e,CHANNEL:'experimental',GITHUB_REF:'refs/heads/integracao/monorepo-frontend'},sha,[]).tag,'experimental-v1.1.0-12');
+ assert.equal(authorizeRelease({...e,CHANNEL:'experimental'},sha,[]).tag,'experimental-v1.1.0-12');
+ assert.throws(()=>authorizeRelease({...e,CHANNEL:'experimental',GITHUB_REF:'refs/heads/integracao/monorepo-frontend'},sha,[]));
 });
 test('ambiente sem revisão independente, bypass ou branch curinga é recusado',()=>{
  const env={protection_rules:[{type:'required_reviewers',prevent_self_review:true,reviewers:[{type:'User'}]}],deployment_branch_policy:{custom_branch_policies:true},can_admins_bypass:false};
- const policies=[{type:'branch',name:'main'},{type:'branch',name:'integracao/monorepo-frontend'}];
+ const policies=[{type:'branch',name:'main'}];
  assert.doesNotThrow(()=>verifyEnvironment(env,policies,'main'));
+ assert.throws(()=>verifyEnvironment(env,[...policies,{type:'branch',name:'integracao/monorepo-frontend'}],'main'));
  assert.throws(()=>verifyEnvironment({...env,protection_rules:[]},policies,'main'));
  assert.throws(()=>verifyEnvironment({...env,can_admins_bypass:true},policies,'main'));
  assert.throws(()=>verifyEnvironment(env,[{type:'branch',name:'*'}],'main'));
