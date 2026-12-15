@@ -42,3 +42,12 @@ test('Wi-Fi opcional nunca inicia download em rede tarifada e canal diferente é
  const c=createUpdateController(n);await c.preferences();await c.check();await c.auto();assert.equal(downloads,0);
  connected=true;await c.auto();assert.equal(downloads,1);await c.prefer('experimental',true);await c.check(true);assert.equal(c.snapshot().phase,'error');assert.equal(c.snapshot().decision,null);
 });
+
+
+test('falha de consulta permite nova tentativa após 15 minutos sem flood em foreground',async()=>{
+ let clock=1000000,calls=0;const n=native({consultar:async()=>{calls++;if(calls===1)throw Error('network');return JSON.stringify(m);}}),c=createUpdateController(n,()=>clock);
+ c.session('a');await c.check();assert.equal(c.snapshot().phase,'error');
+ clock+=14*60*1000;await c.check();assert.equal(calls,1);
+ clock+=60*1000;await c.check();assert.equal(calls,2);assert.equal(c.snapshot().decision.state,'available');
+ clock+=15*60*1000;await c.check();assert.equal(calls,2);
+});
