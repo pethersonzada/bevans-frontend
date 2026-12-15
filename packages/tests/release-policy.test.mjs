@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact,approvedArtifacts,verifyPromotionSource,verifyPromotedManifest,RESERVATION_BACKEND_SHA} from '../../.github/scripts/release-policy.mjs';
+import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact,approvedArtifacts,verifyPromotionSource,verifyPromotedManifest,approvalMode,RELEASE_OWNER,RESERVATION_BACKEND_SHA} from '../../.github/scripts/release-policy.mjs';
 const sha='a'.repeat(40);
 const e={PURPOSE:'release',GITHUB_REPOSITORY:'pethersonzada/bevans-frontend',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_SHA:sha,EXPECTED_SHA:sha,APPROVED_SHA:sha,SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:RESERVATION_BACKEND_SHA,RELEASE_ENABLED:'true',LOCAL_ONLY:'true',CHANNEL:'stable',GITHUB_REF:'refs/heads/main',RELEASE_CODE:'12',RELEASE_NAME:'1.1.0',BASELINE_CODE:'10',EAS_REMOTE_CODE:'9'};
 const approval={sha,channel:'stable',versionCode:12,versionName:'1.1.0',runId:'123',runAttempt:'1',arm64Sha256:'c'.repeat(64),universalSha256:'d'.repeat(64)};
@@ -82,4 +82,25 @@ test('promoção exige run oficial, tentativa exata, CI concluído e dois artifa
  assert.throws(()=>verifyPromotionSource(run,[...artifacts,artifacts[0]],jobs,approval));
  assert.throws(()=>verifyPromotionSource(run,[{...artifacts[0],expired:true},artifacts[1]],jobs,approval));
  assert.throws(()=>verifyPromotionSource(run,artifacts,[{...jobs[0],conclusion:'skipped'},jobs[1]],approval));
+});
+
+
+test('modo solo opt-in restringe dispatch e rerun ao proprietário real; modo independente continua padrão',()=>{
+ const actor={GITHUB_ACTOR:RELEASE_OWNER.login,GITHUB_ACTOR_ID:String(RELEASE_OWNER.id),GITHUB_TRIGGERING_ACTOR:RELEASE_OWNER.login};
+ assert.equal(approvalMode({}),'independent');
+ assert.equal(approvalMode({...actor,REVIEW_MODE:'owner'}),'owner');
+ for(const patch of [{GITHUB_ACTOR:'outro'},{GITHUB_ACTOR_ID:'1'},{GITHUB_TRIGGERING_ACTOR:'outro'},{GITHUB_TRIGGERING_ACTOR:''},{REVIEW_MODE:'bypass'}])assert.throws(()=>approvalMode({...actor,REVIEW_MODE:'owner',...patch}));
+});
+test('revisão solo mantém aprovação humana exclusiva do dono, main-only e sem bypass',()=>{
+ const owner={type:'User',reviewer:{...RELEASE_OWNER}};
+ const env={protection_rules:[{type:'required_reviewers',prevent_self_review:false,reviewers:[owner]}],deployment_branch_policy:{custom_branch_policies:true},can_admins_bypass:false};
+ const policies=[{name:'main',type:'branch'}];
+ assert.doesNotThrow(()=>verifyEnvironment(env,policies,'main','owner'));
+ assert.throws(()=>verifyEnvironment(env,policies,'main'));
+ for(const rule of [{prevent_self_review:true,reviewers:[owner]},{prevent_self_review:false,reviewers:[]},{prevent_self_review:false,reviewers:[owner,owner]},{prevent_self_review:false,reviewers:[{...owner,reviewer:{...RELEASE_OWNER,id:1}}]},{prevent_self_review:false,reviewers:[{...owner,type:'Team'}]}])assert.throws(()=>verifyEnvironment({...env,protection_rules:[{type:'required_reviewers',...rule}]},policies,'main','owner'));
+ assert.throws(()=>verifyEnvironment({...env,can_admins_bypass:true},policies,'main','owner'));
+ assert.throws(()=>verifyEnvironment(env,[...policies,{name:'*',type:'branch'}],'main','owner'));
+ assert.throws(()=>verifyEnvironment(env,policies,'feature','owner'));
+ const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
+ assert.equal((yaml.match(/^\s+REVIEW_MODE:/gm)||[]).length,2);
 });
