@@ -1,0 +1,1 @@
+export {normalizarHorarioParada,normalizarParadasExcursao,validarDadosExcursao,validarColetaExcursao,mesmaColetaExcursao,mesmaExcursaoSalva,impedimentoInicioExcursao} from '../../../../packages/operations/excursoes/validacao.ts';

@@ -1,0 +1,33 @@
+name: Staging security smoke (read only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Commit completo (40 caracteres) que deve estar publicado no staging'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BEVANS_STAGING_WEB_URL: ${{ vars.BEVANS_STAGING_WEB_URL }}
+      BEVANS_STAGING_API_URL: ${{ vars.BEVANS_STAGING_API_URL }}
+      BEVANS_STAGING_EXPECTED_SHA: ${{ inputs.expected_sha }}
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Verify deployed commit, CORS and anonymous access without mutations
+        run: node scripts/staging-readonly-smoke.mjs

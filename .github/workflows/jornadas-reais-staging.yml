@@ -1,0 +1,87 @@
+name: Jornadas reais de homologação (somente leitura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'SHA completo de 40 caracteres do deployment Preview validado'
+        required: true
+        type: string
+      confirmar_dados_descartaveis:
+        description: 'Confirmo ambiente isolado, contas descartáveis e nenhum dado de pessoas reais'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  jornadas:
+    if: ${{ github.repository == 'pethersonzada/bevans-frontend' && inputs.confirmar_dados_descartaveis && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/integracao/monorepo-frontend' && vars.BEVANS_PREMERGE_ENABLED == 'true' && inputs.expected_sha == github.sha)) }}
+    runs-on: ubuntu-24.04
+    environment: homologacao
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      BEVANS_STAGING_WEB_URL: ${{ vars.BEVANS_STAGING_WEB_URL }}
+      BEVANS_STAGING_API_URL: ${{ vars.BEVANS_STAGING_API_URL }}
+      BEVANS_STAGING_EXPECTED_SHA: ${{ inputs.expected_sha }}
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Gate pré-merge sem acesso à rede
+        if: github.ref != 'refs/heads/main'
+        env:
+          APPROVED_SHA: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_SHA }}
+          APPROVED_WEB: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_WEB_ORIGIN }}
+          APPROVED_API: ${{ vars.BEVANS_HOMOLOGACAO_APPROVED_API_ORIGIN }}
+          ISOLATION_ATTESTED: ${{ vars.BEVANS_HOMOLOGACAO_ISOLATION_ATTESTED }}
+        run: |
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$ISOLATION_ATTESTED" = 'true'
+          node ../../.github/scripts/staging-premerge-gate.mjs
+      - name: Verificar SHA, CORS e negação anônima no Preview
+        env:
+          BEVANS_STAGING_VERCEL_BYPASS: ${{ secrets.BEVANS_STAGING_VERCEL_BYPASS }}
+        run: node scripts/staging-readonly-smoke.mjs
+      - name: Instalar dependências fixadas do aplicativo
+        run: npm ci
+      - name: Instalar Playwright em pasta separada
+        run: |
+          mkdir -p "$RUNNER_TEMP/bevans-playwright" node_modules/@playwright
+          npm install --prefix "$RUNNER_TEMP/bevans-playwright" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @playwright/test@1.56.1
+          ln -s "$RUNNER_TEMP/bevans-playwright/node_modules/@playwright/test" node_modules/@playwright/test
+      - name: Instalar Chromium
+        run: |
+          "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Executar login real e isolamento sem mutações
+        env:
+          BEVANS_FIXTURES_DESCARTAVEIS: confirmado
+          BEVANS_STAGING_MOTORISTA_EMAIL: ${{ secrets.BEVANS_STAGING_MOTORISTA_EMAIL }}
+          BEVANS_STAGING_MOTORISTA_PASSWORD: ${{ secrets.BEVANS_STAGING_MOTORISTA_PASSWORD }}
+          BEVANS_STAGING_PASSAGEIRO_EMAIL: ${{ secrets.BEVANS_STAGING_PASSAGEIRO_EMAIL }}
+          BEVANS_STAGING_PASSAGEIRO_PASSWORD: ${{ secrets.BEVANS_STAGING_PASSAGEIRO_PASSWORD }}
+          BEVANS_STAGING_FIREBASE_API_KEY: ${{ secrets.BEVANS_STAGING_FIREBASE_API_KEY }}
+          BEVANS_STAGING_VERCEL_BYPASS: ${{ secrets.BEVANS_STAGING_VERCEL_BYPASS }}
+        run: |
+          "$RUNNER_TEMP/bevans-playwright/node_modules/.bin/playwright" test --config=e2e-real/playwright.config.mjs
+      - name: Registrar evidências sem PII após sucesso
+        run: node scripts/registrar-evidencias-staging.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: homologacao-real-somente-leitura
+          path: ${{ runner.temp }}/evidencias-bevans-staging/resultado.json
+          if-no-files-found: error
+          retention-days: 14

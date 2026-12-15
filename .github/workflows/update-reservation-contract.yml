@@ -1,0 +1,70 @@
+name: Reserva de atualização - backend fixado
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['packages/updates/**', 'packages/tests/update*.test.mjs', 'apps/mobile/modules/bevans-updates/**', '.github/workflows/update-reservation-contract.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  reservation-contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [4f67d56ee83b8a23b188fc2bc74327d4bda57775, dfa17bdebfed158525dfe111cf726c40281928c5, baeba92bd3ae23101292ab07bf5fb3e6c5f10ef7, 1219a32934692b99b292601e69cabb7184a260a5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bevans_validation
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 55435:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bevans_validation"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: ${{ matrix.backend }}
+          path: backend-validation
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Verificar SHA exato dos dois repositórios
+        env:
+          EXPECTED_FRONTEND: ${{ inputs.revision || github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_BACKEND: ${{ matrix.backend }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_FRONTEND"
+          test "$(git -C backend-validation rev-parse HEAD)" = "$EXPECTED_BACKEND"
+      - name: Configurar mirror público do Maven Central apenas no CI
+        run: |
+          cat > "$RUNNER_TEMP/bevans-maven-settings.xml" <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><mirrors><mirror><id>central-google-mirror</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
+          EOF
+      - name: Contrato HTTP, concorrência e reserva no PostgreSQL descartável
+        working-directory: backend-validation
+        env:
+          HIBERNATE_DDL_AUTO: validate
+        run: mvn --settings "$RUNNER_TEMP/bevans-maven-settings.xml" --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=ReservaAtualizacaoPostgresIT test
+      - name: Contrato cliente, barreira e recuperação com transportes simulados
+        run: node --experimental-strip-types --test packages/tests/update-maintenance.test.mjs packages/tests/update-barrier.test.mjs packages/tests/updates-controller.test.mjs

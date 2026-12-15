@@ -1,0 +1,57 @@
+name: Android experimental - par universal e ARM64
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: SHA autorizado de 40 caracteres
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: vars.BEVANS_ANDROID_HOMOLOGACAO_ENABLED == 'true' && inputs.expected_sha == github.sha && github.repository == 'pethersonzada/bevans-frontend' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integracao/monorepo-frontend')
+    uses: ./.github/workflows/frontend.yml
+    with:
+      revision: ${{ github.sha }}
+  apk:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [universal, arm64]
+    uses: ./.github/workflows/android-preview.yml
+    with:
+      revision: ${{ github.sha }}
+      arquitetura: ${{ matrix.variant }}
+    secrets:
+      BEVANS_ANDROID_STAGING_EXPO_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_TOKEN }}
+      BEVANS_ANDROID_STAGING_GOOGLE_SERVICES_JSON: ${{ secrets.BEVANS_ANDROID_STAGING_GOOGLE_SERVICES_JSON }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_API_URL: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_API_URL }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_API_KEY }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_APP_ID }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      BEVANS_ANDROID_STAGING_EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+      BEVANS_ANDROID_STAGING_RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.BEVANS_ANDROID_STAGING_RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+  compare:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: bevans-preview-evidence*
+          path: evidencias
+      - run: |
+          python3 .github/scripts/apk-evidence.py compare evidencias/bevans-preview-evidence/bevans-apk-metadata.json evidencias/bevans-preview-evidence-arm64/bevans-apk-metadata.json | tee apk-comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: apk-comparison
+          path: apk-comparison.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,33 @@
+name: Contratos compartilhados
+on:
+  push:
+    branches: [main]
+    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py', '.github/scripts/test-apk-evidence.py', '.github/scripts/staging-premerge-gate.mjs', '.github/workflows/jornadas-reais-staging.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, America/Recife]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: python3 .github/scripts/test-apk-evidence.py -v
+      - run: node --check .github/scripts/staging-premerge-gate.mjs
+      - run: node --experimental-strip-types --test packages/tests/*.test.mjs
