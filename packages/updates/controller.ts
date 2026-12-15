@@ -78,7 +78,7 @@ return {
  async preferences(){if(!native?.preferencias)return;const own=generation;try{const p=await native.preferencias();if(own===generation&&['stable','experimental'].includes(p.channel))publish(p);}catch{}},
  async prefer(channel:Channel,wifiAuto:boolean){if(pending||!native?.preferir)return;pending=true;const own=generation;try{await native.preferir(channel,wifiAuto);if(own!==generation)return;native.cancelar();generation++;publish({channel,wifiAuto,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0});}catch{publish({message:'Não foi possível salvar as preferências.'});}finally{pending=false;}},
  async check(force=false){
-  if(pending||(state.installation?.sessionId??-1)>=0||(!force&&state.phase==='ready')||(!force&&state.lastCheck!==null&&now()-state.lastCheck<6*60*60*1000))return;
+  if(pending||(state.installation?.sessionId??-1)>=0||(!force&&state.phase==='ready')||(!force&&state.lastCheck!==null&&now()-state.lastCheck<(state.phase==='error'?15*60*1000:6*60*60*1000)))return;
   if(!native){publish({phase:'unconfigured',message:'Atualizador nativo indisponível nesta versão.'});return;}
   pending=true;const own=++generation;publish({phase:'checking',message:'',progress:0,manifest:null,decision:null});
   try{

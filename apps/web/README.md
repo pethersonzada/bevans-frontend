@@ -12,9 +12,9 @@ Projeto acadêmico de Análise e Desenvolvimento de Sistemas na UNINASSAU, apres
 
 | Repositório | Responsabilidade |
 | --- | --- |
-| [bevans-frontend](https://github.com/pethersonzada/bevans-frontend) | Aplicativo mobile React Native/Expo para motoristas e passageiros |
+| [bevans-frontend](https://github.com/pethersonzada/bevans-frontend) | Monorepo Android e Web; aplicativo mobile em apps/mobile |
 | [bevans-backend](https://github.com/pethersonzada/bevans-backend) | API REST Java/Spring Boot, persistência, autorização e operações |
-| **[bevans-webapp](https://github.com/pethersonzada/bevans-webapp)** | Site institucional, login e painel web |
+| **[apps/web](https://github.com/pethersonzada/bevans-frontend/tree/main/apps/web)** | Site institucional, login e painel web |
 | [bevans-agente](https://github.com/pethersonzada/bevans-agente) | Agente de suporte com busca em FAQ (RAG), projeto separado |
 
 ## Stack
@@ -27,13 +27,13 @@ Projeto acadêmico de Análise e Desenvolvimento de Sistemas na UNINASSAU, apres
 
 ## Requisitos e execução local
 
-- Node.js **20.9+** e npm.
+- Node.js **22** e npm.
 - Acesso ao projeto Firebase correto e à API BeVans para testar login e operações reais.
 - Para acessar apenas a landing page, não é necessário configurar a API.
 
 ```bash
-git clone https://github.com/pethersonzada/bevans-webapp.git
-cd bevans-webapp
+git clone https://github.com/pethersonzada/bevans-frontend.git
+cd bevans-frontend/apps/web
 npm ci
 npm run dev
 ```
@@ -158,7 +158,7 @@ Este repositório não deve conter arquivos `.env.local` com valores reais, segr
 4. Valide o acesso com uma conta autorizada e as permissões correspondentes no backend.
 5. Verifique experiência mobile, tema escuro, contatos e páginas institucionais.
 
-O repositório usa a hospedagem de referência `https://bevans-webapp.vercel.app` como URL padrão para metadados. Atualize `NEXT_PUBLIC_SITE_URL` ao configurar domínio próprio.
+O projeto Vercel existente usa o monorepo com root apps/web e a hospedagem de referência `https://bevans-webapp.vercel.app` como URL padrão para metadados. Atualize `NEXT_PUBLIC_SITE_URL` ao configurar domínio próprio.
 
 ## Limitações e próximos passos
 

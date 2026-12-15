@@ -1,6 +1,14 @@
 name: Deployment HTTP smoke (read only)
 
 on:
+  # Apenas mudanças no próprio smoke; não faz deploy nem vira gate obrigatório de todo PR.
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-http-smoke.yml'
+      - 'apps/web/scripts/deploy-readonly-api-smoke.mjs'
+      - 'apps/web/scripts/deploy-readonly-web-smoke.mjs'
+      - 'apps/web/app/lib/deploy-readonly-web.mjs'
   workflow_dispatch:
     inputs:
       target:
@@ -44,5 +52,20 @@ jobs:
         env:
           BEVANS_DEPLOY_TARGET: ${{ inputs.target || 'production' }}
           BEVANS_DEPLOY_BASE_URL: ${{ inputs.base_url || 'https://bevans-webapp.vercel.app/' }}
-          BEVANS_EXPECTED_SHA: ${{ inputs.expected_sha || github.sha }}
+          BEVANS_EXPECTED_SHA: ${{ inputs.expected_sha || github.event.pull_request.base.sha || github.sha }}
         run: node scripts/deploy-readonly-web-smoke.mjs
+
+  api-public:
+    name: API pública - saúde, CORS e negação anônima
+    if: github.event_name == 'pull_request' || inputs.target == 'production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Somente GET e OPTIONS sem credenciais
+        run: node apps/web/scripts/deploy-readonly-api-smoke.mjs

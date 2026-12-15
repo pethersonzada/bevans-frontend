@@ -10,7 +10,7 @@
 Aplicativo mobile do ecossistema **BeVans**, voltado à organização do transporte escolar e universitário. Oferece experiências específicas para **motoristas** e **passageiros**, com turmas, confirmação de presença, mapas, acompanhamento de viagens e notificações.
 
 **Repositório:** [pethersonzada/bevans-frontend](https://github.com/pethersonzada/bevans-frontend)  
-**Demais componentes:** [Backend](https://github.com/pethersonzada/bevans-backend) · [WebApp](https://github.com/pethersonzada/bevans-webapp) · [Agente de suporte](https://github.com/pethersonzada/bevans-agente)
+**Demais componentes:** [Backend](https://github.com/pethersonzada/bevans-backend) · [WebApp](https://github.com/pethersonzada/bevans-frontend/tree/main/apps/web) · [Agente de suporte](https://github.com/pethersonzada/bevans-agente)
 
 ## Tecnologias
 
@@ -50,7 +50,7 @@ Aplicativo mobile do ecossistema **BeVans**, voltado à organização do transpo
 - Push operacional com registro/revogação de dispositivos e preferências; tocar em aviso abre a central, sem redirecionar automaticamente para controle de viagem.
 - Tratamento de falhas de rede, estados de carregamento/erro, retomada de sessão e sincronização autorizada.
 
-**Compatibilidade:** a limpeza de avisos requer a versão do backend com `DELETE /notificacoes` e migração 025, aplicada na VM em 30/11/2026 e ainda pendente de sincronização no repositório do backend. A leitura coletiva usa o contrato já versionado.
+**Compatibilidade:** a limpeza de avisos requer a versão do backend com `DELETE /notificacoes` e migração 025, aplicada na VM em 30/11/2026 e versionada no repositório do backend; reconfirmar o ambiente implantado. A leitura coletiva usa o contrato já versionado.
 
 A disponibilidade de cada fluxo depende da versão do app, dos contratos do backend e da configuração do ambiente. Consulte `docs/` para escopo, validações e limitações das entregas.
 
@@ -75,13 +75,13 @@ A função `apiFetch` centraliza chamadas autenticadas, obtém o token do Fireba
 
 ### Requisitos
 
-- Node.js e npm compatíveis com as dependências do projeto.
+- Node.js 22 e npm compatíveis com as dependências do projeto.
 - Android Studio/emulador Android ou aparelho configurado para um build nativo; para iOS, macOS/Xcode.
 - Projeto Firebase e token Mapbox para os recursos correspondentes.
 
 ```bash
 git clone https://github.com/pethersonzada/bevans-frontend.git
-cd bevans-frontend
+cd bevans-frontend/apps/mobile
 npm ci
 npm run start
 ```
@@ -94,14 +94,15 @@ npm run android
 npm run ios
 ```
 
-O script `npm run web` inicia a opção web disponibilizada pelo Expo; o produto principal é mobile.
+O script `npm run web` inicia apenas a opção Web do Expo; o WebApp oficial Next.js está em [apps/web](../web/README.md).
 
 ## Variáveis de ambiente
 
 Crie `.env` local e ajuste a configuração efetivamente utilizada em `src/config/config` e `src/config/firebase`:
 
 ```dotenv
-EXPO_PUBLIC_API_URL=http://SEU_HOST:8080
+EXPO_PUBLIC_APP_ENV=development
+EXPO_PUBLIC_API_URL_DEVELOPMENT=http://SEU_HOST:8080
 EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=SEU_TOKEN_PUBLICO_MAPBOX
 EXPO_PUBLIC_FIREBASE_API_KEY=SUA_CHAVE_PUBLICA_FIREBASE
 EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=SEU_DOMINIO
@@ -141,10 +142,9 @@ Use um ambiente de homologação separado, com API, PostgreSQL e projeto Firebas
 npm ci
 npm run check
 npm run bundle:android
-npx eas-cli@latest build --platform android --profile preview
 ```
 
-O perfil preview distribui internamente o build Android; o bundle JavaScript do CI não equivale a um APK instalado. Teste em aparelhos reais com o development build ou APK de homologação, não no Expo Go.
+O bundle JavaScript e o development build não comprovam atualização sobre a instalação real. A distribuição assinada usa o fluxo Gradle local e privado descrito no [runbook oficial](../../docs/runbook-atualizacoes.md); não disparar EAS cloud, o preview legado ou publicação por conta própria. Homologar primeiro em aparelho exclusivo de teste, com identidade original e backend isolado.
 
 Checklist mínimo:
 

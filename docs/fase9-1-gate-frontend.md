@@ -1,5 +1,7 @@
 # Fase 9.1 — Gate obrigatório do frontend
 
+**Registro histórico.** Em 15/12/2026, PR #151 integrado na main (`2feec77449987cb9dfa539f86d12ed75f34a54b1`), ruleset 29545720 já exige o agregador GitHub Actions. Não repetir a alteração administrativa descrita abaixo. Preservar estas evidências de construção do gate.
+
 Somente integração experimental, PR #151. Rulesets 29545718 (backend) e 29545720 (frontend) ativos, sem alteração administrativa. O backend exige tests e OSV dependências Maven (candidato); o frontend ainda não exige checks. Workflow 435815956 permanece disabled_manually.
 
 ## Política
