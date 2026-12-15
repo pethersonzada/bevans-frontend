@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {resolve,join} from 'node:path';
 import {createPrivateKey,createPublicKey} from 'node:crypto';
 import {manifestFromEvidence,signRelease} from './release-contract.mjs';
+import {approvedArtifacts,verifyPromotedManifest} from './release-policy.mjs';
 const [source,out,approvedSha,previousCode,remoteCode,notesPath,keyPath,channel='stable']=process.argv.slice(2);
 if(!source||!out||!notesPath||!keyPath||!/^([1-9]\d*|0)$/.test(previousCode||'')||!/^[1-9]\d*$/.test(remoteCode||'')||!/^[a-f0-9]{40}$/.test(approvedSha||''))throw Error('Uso: source out approvedSha previousCode remoteCode notesPath privateKeyPath');
 if(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()!==approvedSha)throw Error('Checkout diverge do SHA autorizado.');
@@ -12,6 +13,7 @@ if(existsSync(out))throw Error('Diretório de saída já existe; não sobrescrev
 if(!statSync(source).isDirectory())throw Error('Diretório de APKs inválido.');
 const key=createPrivateKey(readFileSync(keyPath)),publicKey=createPublicKey(key);
 const evidence=[],identities=[];
+const promotion=approvedArtifacts(process.env);
 const temp=resolve(out+'.preparation');
 if(existsSync(temp))throw Error('Preparação anterior existe; conferir antes de repetir.');
 mkdirSync(temp,{recursive:false});
@@ -21,7 +23,7 @@ try{
   const apk=join(temp,'bevans-'+variant+'.apk');
   copyFileSync(resolve(source,'bevans-'+variant+'.apk'),apk);
   const meta=join(temp,variant+'.json');
-  execFileSync('python3',['.github/scripts/apk-evidence.py',apk,variant,approvedSha,remote,meta],{stdio:'pipe'});
+  execFileSync('python3',['.github/scripts/apk-evidence.py',apk,variant,approvedSha,remote,meta],{stdio:'pipe',env:{...process.env,GITHUB_RUN_ID:promotion.runId,GITHUB_RUN_ATTEMPT:promotion.runAttempt}});
   const evidenceItem=JSON.parse(readFileSync(meta,'utf8'));
   const built=JSON.parse(readFileSync(resolve(source,'evidence-'+variant+'.json'),'utf8'));
   for(const field of ['revision','variant','sha256','bytes','package','certificate_sha256','versionCode','versionName','run_id','run_attempt'])if(built[field]!==evidenceItem[field])throw Error('Evidência de build divergente: '+field);
@@ -35,7 +37,8 @@ try{
   evidence.push(evidenceItem);identities.push(identity);
  }
  if(!evidence[0].libraries?.['arm64-v8a']||!evidence[1].libraries?.['arm64-v8a']||JSON.stringify(evidence[0].libraries['arm64-v8a'])!==JSON.stringify(evidence[1].libraries['arm64-v8a']))throw Error('Cobertura ARM64 divergente entre APKs.');
- const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel,provenance:{runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT}});
+ const manifest=manifestFromEvidence({evidence,identities,approvedSha,previousCode:Number(previousCode),notes:readFileSync(notesPath,'utf8'),releasedAt:new Date().toISOString(),publicKey,channel,provenance:{runId:promotion.runId,runAttempt:promotion.runAttempt}});
+ verifyPromotedManifest(manifest,promotion);
  const result=await signRelease(manifest,key);
  for(const name of ['remote.json','arm64.json','universal.json'])rmSync(join(temp,name));
  writeFileSync(join(temp,'update-manifest.json'),result.raw,{flag:'wx'});

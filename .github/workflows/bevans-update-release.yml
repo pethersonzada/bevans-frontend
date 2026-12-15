@@ -51,6 +51,7 @@ jobs:
     outputs:
       previous: ${{ steps.auth.outputs.previous }}
       tag: ${{ steps.auth.outputs.tag }}
+      source_run: ${{ steps.auth.outputs.source_run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -66,6 +67,8 @@ jobs:
           HOMOLOGATION_ENABLED: ${{ vars.BEVANS_HOMOLOGATION_BUILD_ENABLED }}
           HOMOLOGATION_APPROVED_SHA: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_SHA }}
           HOMOLOGATION_APPROVED_CODE: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_CODE }}
+          HOMOLOGATION_APPROVED_CHANNEL: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_CHANNEL }}
+          APPROVED_ARTIFACTS: ${{ vars.BEVANS_RELEASE_APPROVED_ARTIFACTS }}
           INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
@@ -77,7 +80,7 @@ jobs:
           BACKEND_APPROVED_SHA: ${{ vars.BEVANS_BACKEND_RESERVA_APPROVED_SHA }}
         run: |
           node --experimental-strip-types .github/scripts/release-authorize.mjs > "$RUNNER_TEMP/authorization.json"
-          jq -r '"previous="+(.previous|tostring), "tag="+.tag' "$RUNNER_TEMP/authorization.json" >> "$GITHUB_OUTPUT"
+          jq -r '"previous="+(.previous|tostring), "tag="+.tag, "source_run="+(.promotion.runId // "")' "$RUNNER_TEMP/authorization.json" >> "$GITHUB_OUTPUT"
   android-check:
     needs: authorize
     uses: ./.github/workflows/frontend.yml
@@ -127,6 +130,7 @@ jobs:
       revision: ${{ inputs.expected_sha }}
   build:
     needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check, reservation-check]
+    if: inputs.purpose == 'homologation'
     # Existing Android signing identity only; manually provision in this BeVans environment.
     environment: android-release-build
     runs-on: ubuntu-latest
@@ -161,7 +165,7 @@ jobs:
           java-version: '17'
       - name: Verificar autorização e preparar espaço
         env:
-          BUILD_APPROVED: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_SHA || inputs.purpose == 'release' && vars.BEVANS_RELEASE_BUILD_APPROVED_SHA || '' }}
+          BUILD_APPROVED: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_SHA }}
           HOMOLOGATION_TRANSFER_PUBLIC: ${{ vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY }}
           RELEASE_TRANSFER_PUBLIC: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
         run: |
@@ -171,13 +175,13 @@ jobs:
           # Falhar antes da assinatura se a chave pública de entrega estiver ausente/inválida.
           node --input-type=module <<'EOF'
           import {createPublicKey} from 'node:crypto';
-          const h=process.env.PURPOSE==='homologation';
           const parse=p=>{const k=createPublicKey(p||'');if(k.asymmetricKeyType!=='rsa'||k.asymmetricKeyDetails.modulusLength<2048)throw Error('RSA >=2048 obrigatório');return k.export({format:'der',type:'spki'});};
-          const chosen=parse(h?process.env.HOMOLOGATION_TRANSFER_PUBLIC:process.env.RELEASE_TRANSFER_PUBLIC);
-          if(h&&process.env.RELEASE_TRANSFER_PUBLIC&&chosen.equals(parse(process.env.RELEASE_TRANSFER_PUBLIC)))throw Error('Chave de homologação deve ser distinta da de publicação');
+          const chosen=parse(process.env.HOMOLOGATION_TRANSFER_PUBLIC),promotion=parse(process.env.RELEASE_TRANSFER_PUBLIC);
+          if(chosen.equals(promotion))throw Error('Chaves de homologação e promoção devem ser distintas');
           const manifest=createPublicKey({key:Buffer.from(process.env.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64,'base64'),format:'der',type:'spki'});
           if(manifest.asymmetricKeyType!=='rsa'||manifest.asymmetricKeyDetails.modulusLength<2048)throw Error('Chave de manifesto inválida');
-          if(chosen.equals(manifest.export({format:'der',type:'spki'})))throw Error('Chaves de transporte e manifesto devem ser distintas');
+          const manifestDer=manifest.export({format:'der',type:'spki'});
+          if(chosen.equals(manifestDer)||promotion.equals(manifestDer))throw Error('Chaves de transporte e manifesto devem ser distintas');
           EOF
           echo "BEVANS_RUNTIME_ID=$(git ls-tree -r HEAD apps/mobile packages | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
@@ -263,16 +267,26 @@ jobs:
           PY
       - name: Criptografar arquivos antes de qualquer artifact
         env:
-          BEVANS_TRANSFER_PUBLIC_PEM: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY || inputs.purpose == 'release' && vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY || '' }}
+          BEVANS_TRANSFER_PUBLIC_PEM: ${{ vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY }}
         run: node .github/scripts/release-seal.mjs seal "$RUNNER_TEMP/signed" "$RUNNER_TEMP/sealed" "bevans-$VARIANT.apk" "evidence-$VARIANT.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ inputs.purpose == 'homologation' && 'homologation-signed' || 'signed' }}-${{ matrix.variant }}
+          name: homologation-signed-${{ matrix.variant }}
           path: ${{ runner.temp }}/sealed/*.enc
           if-no-files-found: error
           retention-days: 1
+      - name: Selar o mesmo APK para promoção futura, sem manifesto e sem publicação
+        env:
+          BEVANS_TRANSFER_PUBLIC_PEM: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
+        run: node .github/scripts/release-seal.mjs seal "$RUNNER_TEMP/signed" "$RUNNER_TEMP/promotion" "bevans-$VARIANT.apk" "evidence-$VARIANT.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: promotion-signed-${{ matrix.variant }}
+          path: ${{ runner.temp }}/promotion/*.enc
+          if-no-files-found: error
+          retention-days: 1
   prepare:
-    needs: [authorize, build]
+    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check, reservation-check]
     if: inputs.purpose == 'release'
     environment: android-release-manifest
     runs-on: ubuntu-latest
@@ -285,7 +299,9 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: signed-*
+          pattern: promotion-signed-*
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.authorize.outputs.source_run }}
           merge-multiple: true
           path: ${{ runner.temp }}/sealed
       - name: Abrir arquivos autenticados em área temporária privada
@@ -295,6 +311,7 @@ jobs:
       - name: Preparar manifesto autenticado e checksums
         env:
           MANIFEST_KEY: ${{ secrets.BEVANS_RELEASE_MANIFEST_PRIVATE_KEY }}
+          APPROVED_ARTIFACTS: ${{ vars.BEVANS_RELEASE_APPROVED_ARTIFACTS }}
           NOTES: ${{ inputs.notes }}
           PREVIOUS: ${{ needs.authorize.outputs.previous }}
           BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
@@ -346,6 +363,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA }}
+          APPROVED_ARTIFACTS: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_ARTIFACTS }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           LAST_ANDROID_SHA: ${{ inputs.channel == 'stable' && vars.BEVANS_RELEASE_LAST_STABLE_SHA || inputs.channel == 'experimental' && vars.BEVANS_RELEASE_LAST_EXPERIMENTAL_SHA || '' }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
