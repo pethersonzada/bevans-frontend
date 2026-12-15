@@ -1,10 +1,12 @@
 import {execFileSync} from 'node:child_process';
-import {authorizeRelease,verifyEnvironment,verifyAndroidImpact} from './release-policy.mjs';
+import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact} from './release-policy.mjs';
 const e=process.env;
 const run=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',maxBuffer:20*1024*1024});
 const checkout=run('git',['rev-parse','HEAD']).trim();
-// First reject unauthorized invocations without making a network request.
-authorizeRelease(e,checkout,[]);
+// Seleção fechada; homologação não utiliza as aprovações de distribuição.
+if(!['release','homologation'].includes(e.PURPOSE))throw Error('Finalidade inválida.');
+const authorize=e.PURPOSE==='homologation'?authorizeHomologation:authorizeRelease;
+authorize(e,checkout,[]);
 // Baseline: SHA efetivamente distribuído no canal alvo, conferido no ledger e aprovado pelo operador.
 // Não usar o último commit Web nem um SHA arbitrário para contornar a classificação.
 const previous=e.LAST_ANDROID_SHA;
@@ -16,8 +18,8 @@ const remote=run('git',['ls-remote','--tags','https://github.com/pethersonzada/b
 const names=remote.split('\n').map(line=>line.split('\t')[1]?.replace(/^refs\/tags\//,'').replace(/\^\{\}$/,'')).filter(Boolean);
 const releases=JSON.parse(run('gh',['api','--paginate','--slurp','repos/pethersonzada/bevans-frontend/releases?per_page=100'])).flat();
 for(const r of releases)names.push(r.tag_name);
-const approved=authorizeRelease(e,checkout,names);
-for(const name of ['android-release-build','android-release-manifest','android-release-publish']){
+const approved=authorize(e,checkout,names);
+for(const name of (e.PURPOSE==='homologation'?['android-release-build']:['android-release-build','android-release-manifest','android-release-publish'])){
  const path='repos/pethersonzada/bevans-frontend/environments/'+name;
  const env=JSON.parse(run('gh',['api',path]));
  const pages=JSON.parse(run('gh',['api','--paginate','--slurp',path+'/deployment-branch-policies?per_page=100']));

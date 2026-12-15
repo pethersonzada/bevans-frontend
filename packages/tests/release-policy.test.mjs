@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authorizeRelease,verifyEnvironment,verifyAndroidImpact,RESERVATION_BACKEND_SHA} from '../../.github/scripts/release-policy.mjs';
+import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact,RESERVATION_BACKEND_SHA} from '../../.github/scripts/release-policy.mjs';
 const sha='a'.repeat(40);
 const e={GITHUB_REPOSITORY:'pethersonzada/bevans-frontend',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_SHA:sha,EXPECTED_SHA:sha,APPROVED_SHA:sha,SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:RESERVATION_BACKEND_SHA,RELEASE_ENABLED:'true',LOCAL_ONLY:'true',CHANNEL:'stable',GITHUB_REF:'refs/heads/main',RELEASE_CODE:'12',RELEASE_NAME:'1.1.0',BASELINE_CODE:'10',EAS_REMOTE_CODE:'9'};
 test('autorização exige SHA, branch, opt-in local e code monotônico incluindo tags experimentais e EAS',()=>{
@@ -36,4 +36,23 @@ test('release exige impacto Android real, inclusive contratos compartilhados',()
  assert.match(workflow,/uses: \.\/\.github\/workflows\/update-reservation-contract\.yml/);
  assert.match(workflow,/needs: \[[^\n]*reservation-check\]/);
  assert.ok(reservation.includes(RESERVATION_BACKEND_SHA));
+});
+
+
+test('homologação exige autorização própria, identidade instalada e proíbe publicação',()=>{
+ const h={...e,PURPOSE:'homologation',CHANNEL:'experimental',PUBLISH_REQUESTED:'false',RELEASE_ENABLED:'false',APPROVED_SHA:'',SAFETY_APPROVED_SHA:'',BACKEND_APPROVED_SHA:'',HOMOLOGATION_ENABLED:'true',HOMOLOGATION_APPROVED_SHA:sha,HOMOLOGATION_APPROVED_CODE:'12',INSTALLED_CERT_SHA256:'5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8'};
+ assert.equal(authorizeHomologation(h,sha,[]).code,12);
+ for(const patch of [{PURPOSE:'release'},{CHANNEL:'stable'},{PUBLISH_REQUESTED:'true'},{PUBLISH_REQUESTED:''},{HOMOLOGATION_ENABLED:'false'},{HOMOLOGATION_APPROVED_SHA:''},{HOMOLOGATION_APPROVED_CODE:'13'},{INSTALLED_CERT_SHA256:''},{INSTALLED_CERT_SHA256:'b'.repeat(64)},{LOCAL_ONLY:'false'},{GITHUB_REF:'refs/heads/ci/candidate'},{BASELINE_CODE:'12'}])assert.throws(()=>authorizeHomologation({...h,...patch},sha,[]));
+ assert.throws(()=>authorizeRelease({...h,APPROVED_SHA:sha,RELEASE_ENABLED:'true',SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:RESERVATION_BACKEND_SHA},sha,[]));
+ assert.throws(()=>authorizeHomologation(h,sha,['experimental-v1.1.0-12']));
+});
+
+test('workflow de homologação não alcança assinatura do manifesto ou publicação',()=>{
+ const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
+ assert.match(yaml,/  prepare:\n    needs: \[authorize, build\]\n    if: inputs\.purpose == 'release'/);
+ assert.match(yaml,/  publish:\n    needs: \[authorize, prepare\]\n    if: inputs\.purpose == 'release' && inputs\.publish == true/);
+ assert.match(yaml,/homologation-signed/);
+ assert.match(yaml,/inputs\.purpose == 'homologation' && vars\.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY/);
+ assert.match(yaml,/path: \$\{\{ runner\.temp \}\}\/sealed\/\*\.enc/);
+ assert.doesNotMatch(yaml.split('  prepare:')[0],/secrets\.BEVANS_RELEASE_MANIFEST_PRIVATE_KEY|secrets\.BEVANS_RELEASE_TRANSFER_PRIVATE_KEY|secrets\.BEVANS_UPDATE_VM_SSH_KEY/);
 });
