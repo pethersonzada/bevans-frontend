@@ -57,10 +57,24 @@ export function verifyPromotedManifest(m,a){
  ensure(m.commitSha===a.sha&&m.channel===a.channel&&m.versionCode===a.versionCode&&m.versionName===a.versionName&&m.provenance?.runId===a.runId&&m.provenance?.runAttempt===a.runAttempt,'Proveniência do manifesto diverge da aprovação.');
  ensure(Array.isArray(m.artifacts)&&m.artifacts.length===2&&['arm64','universal'].every(v=>m.artifacts.filter(x=>x.variant===v&&x.sha256===a[v+'Sha256']).length===1),'Hashes do manifesto divergem do APK homologado.');
 }
-export function verifyEnvironment(env,policies,branch){
+export const RELEASE_OWNER=Object.freeze({login:'pethersonzada',id:147556184});
+// Default independente. O modo solo é opt-in explícito e só permite o proprietário real.
+export function approvalMode(e){
+ const mode=e.REVIEW_MODE||'independent';
+ ensure(['independent','owner'].includes(mode),'Modo de revisão inválido.');
+ if(mode==='owner')ensure(e.GITHUB_ACTOR===RELEASE_OWNER.login&&e.GITHUB_ACTOR_ID===String(RELEASE_OWNER.id)&&e.GITHUB_TRIGGERING_ACTOR===RELEASE_OWNER.login,'Somente o proprietário pode iniciar ou repetir uma release solo.');
+ return mode;
+}
+export function verifyEnvironment(env,policies,branch,mode='independent'){
  ensure(env&&Array.isArray(env.protection_rules),'Ambiente inexistente.');
  const approval=env.protection_rules.find(x=>x.type==='required_reviewers');
- ensure(approval?.prevent_self_review===true&&Array.isArray(approval.reviewers)&&approval.reviewers.length>0,'Ambiente sem revisão independente obrigatória.');
+ ensure(['independent','owner'].includes(mode),'Modo de revisão inválido.');
+ ensure(Array.isArray(approval?.reviewers)&&approval.reviewers.length>0,'Ambiente sem aprovação humana obrigatória.');
+ if(mode==='independent')ensure(approval.prevent_self_review===true,'Ambiente sem revisão independente obrigatória.');
+ else{
+  const reviewer=approval.reviewers[0];
+  ensure(approval.prevent_self_review===false&&approval.reviewers.length===1&&reviewer.type==='User'&&reviewer.reviewer?.id===RELEASE_OWNER.id&&reviewer.reviewer?.login===RELEASE_OWNER.login,'Ambiente solo exige somente o proprietário como revisor.');
+ }
  ensure(env.can_admins_bypass===false,'Ambiente permite bypass administrativo.');
  ensure(env.deployment_branch_policy?.custom_branch_policies===true&&Array.isArray(policies)&&policies.length>0,'Ambiente sem política explícita de branches.');
  const allowed=['main'];
