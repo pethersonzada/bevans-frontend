@@ -1,0 +1,44 @@
+name: Classificação final de recursos remotos (somente leitura)
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend]
+    paths: ['.github/scripts/audit_semantic_refs.py','apps/mobile/assets/**','.github/scripts/audit_remote_refs.py','.github/workflows/fase8-recursos-remotos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: '1219a32934692b99b292601e69cabb7184a260a5'
+          path: backend-validation
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conferir ausência de consumidores dos assets removidos
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          names=["DMSans-Bold.ttf","Lato-Regular.ttf","SpaceMono-Regular.ttf","android-icon-foreground.png","favicon.png","facebook-icon.png","google-icon.png","logo-app-sem-fundo-sem-titulo-old.png","logo-app-sem-fundo-sem-titulo.old.png","logo-app-sem-fundo-sem-titulo_old1.png","logo-app-sem-title-v4.jpeg","logo-app-teste-v1.png","logo-app_v1.png","logo-app_v2.png","logo-app_v4.jpeg","vetor-com-nome-tema-escuro-old.png","vetor-tema-claro-old.png","vetor-tema-escuro-old.png"]
+          for name in names:
+              for rev in ('3b2bd2773342a6b5f6c17799e3c7d482c85b6816','HEAD'):
+                  p=subprocess.run(['git','grep','-I','-l','-F','-e',name,rev,'--','apps/mobile/src','apps/mobile/app.config.js','apps/mobile/plugins','apps/mobile/modules','apps/mobile/tests','packages'],capture_output=True,text=True)
+                  assert p.returncode==1, (name,rev,p.returncode,p.stdout)
+          print('18 assets: sem consumidores de runtime/config/testes antes e depois.')
+          PY
+      - name: Triagem semântica de módulos, assets e endpoints
+        run: python3 -B .github/scripts/audit_semantic_refs.py
+      - name: Classificar ancestralidade, patches, PRs, pins e recursos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/audit_remote_refs.py

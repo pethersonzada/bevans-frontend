@@ -1,0 +1,69 @@
+name: Contrato de navegação com backend independente
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/navigation-contract-integration.yml', 'apps/mobile/src/services/**', 'apps/mobile/src/config/api.ts', 'packages/**']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [69ecc7d7acf7f79beaa1e398d31a5d3325171c58, 7d60657a0e87ec0a69110055d2d36fe54ae148c9, dfa17bdebfed158525dfe111cf726c40281928c5, 41b912768b18e9382c829f7397a958a1ee76e5ef, baeba92bd3ae23101292ab07bf5fb3e6c5f10ef7, 1219a32934692b99b292601e69cabb7184a260a5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: pethersonzada/bevans-backend
+          ref: ${{ matrix.backend }}
+          path: backend-validation
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Conferir revisões e harness
+        env:
+          EXPECTED_REVISION: ${{ inputs.revision || github.sha }}
+          EXPECTED_BACKEND: ${{ matrix.backend }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+          test "$(git -C backend-validation rev-parse HEAD)" = "$EXPECTED_BACKEND"
+          test -f apps/mobile/package-lock.json
+          test -f apps/mobile/scripts/ci/navigation-cross-repository.cjs
+      - name: Instalar frontend sem segredos
+        working-directory: apps/mobile
+        run: npm ci --ignore-scripts
+      - name: Mirror Maven Central (sem alterar dependências)
+        run: |
+          mkdir -p "$HOME/.m2"
+          cat > "$HOME/.m2/settings.xml" <<'EOF'
+          <settings><mirrors><mirror><id>central-google</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>
+          EOF
+      - name: Executar contrato real com PostgreSQL descartável
+        working-directory: backend-validation
+        env:
+          BEVANS_FRONTEND_DIR: ${{ github.workspace }}/apps/mobile
+          HIBERNATE_DDL_AUTO: validate
+          BEVANS_CROSS_METRICS: ${{ runner.temp }}/bevans-cross-metrics.json
+        run: mvn --batch-mode --no-transfer-progress -Ppostgres-validation -Dtest=NavigationCrossRepositoryCheck#contratoRealComFrontend test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bevans-cross-metrics-${{ matrix.backend }}
+          path: ${{ runner.temp }}/bevans-cross-metrics.json
+          if-no-files-found: error

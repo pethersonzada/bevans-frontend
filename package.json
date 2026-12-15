@@ -1,86 +1,14 @@
 {
-  "name": "bevans-app",
-  "main": "index.js",
+  "name": "bevans-frontend",
+  "private": true,
   "version": "1.0.0",
   "scripts": {
-    "bundle:android": "expo export --platform android --output-dir .expo/ci-android",
-    "typecheck": "node scripts/generate-route-types.cjs && tsc --noEmit",
-    "architecture": "node scripts/check-architecture.cjs",
-    "check": "npm run architecture && npm run typecheck && npm test",
-    "test": "node --test tests/*.cjs",
-    "start": "expo start",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "web": "expo start --web",
-    "postinstall": "node scripts/patch-expo-router-query-string.cjs"
-  },
-  "dependencies": {
-    "@expo/ngrok": "^4.1.0",
-    "@expo/vector-icons": "^15.0.2",
-    "@react-native-async-storage/async-storage": "2.2.0",
-    "@react-native-community/datetimepicker": "9.1.0",
-    "@react-native-community/netinfo": "12.0.1",
-    "@react-native-picker/picker": "2.11.4",
-    "@react-navigation/native": "^7.1.28",
-    "@react-navigation/stack": "^7.8.12",
-    "@rnmapbox/maps": "^10.3.5",
-    "dotenv": "^17.4.2",
-    "expo": "~57.0.32",
-    "expo-clipboard": "~57.0.2",
-    "expo-constants": "~57.0.17",
-    "expo-font": "~57.0.3",
-    "expo-image-picker": "~57.0.22",
-    "expo-linear-gradient": "~57.0.2",
-    "expo-linking": "~57.0.13",
-    "expo-local-authentication": "~57.0.3",
-    "expo-location": "~57.0.24",
-    "expo-notifications": "~57.0.26",
-    "expo-router": "~57.0.30",
-    "expo-secure-store": "~57.0.4",
-    "expo-splash-screen": "~57.0.12",
-    "expo-status-bar": "~57.0.1",
-    "expo-symbols": "~57.0.3",
-    "expo-task-manager": "~57.0.24",
-    "expo-web-browser": "~57.0.3",
-    "firebase": "^12.19.0",
-    "lucide-react-native": "^1.16.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-gesture-handler": "~2.32.0",
-    "react-native-masked-text": "^1.13.0",
-    "react-native-reanimated": "4.5.1",
-    "react-native-safe-area-context": "~5.7.0",
-    "react-native-screens": "~4.26.0",
-    "react-native-shadow-2": "^7.1.2",
-    "react-native-svg": "15.15.4",
-    "react-native-web": "~0.21.0",
-    "react-native-webview": "13.16.1",
-    "react-native-worklets": "0.10.1"
-  },
-  "devDependencies": {
-    "@types/react": "~19.2.2",
-    "typescript": "~6.0.3"
-  },
-  "private": true,
-  "overrides": {
-    "date-and-time": "^0.14.2",
-    "uuid": "^11.1.1",
-    "@firebase/firestore": {
-      "@grpc/grpc-js": "1.13.6"
-    },
-    "react-native-shadow-2": {
-      "colord": "2.10.0"
-    },
-    "@expo/fingerprint": {
-      "minimatch": "11.0.10"
-    },
-    "expo-router": {
-      "query-string": {
-        ".": "9.5.1",
-        "decode-uri-component": "0.5.1"
-      }
-    },
-    "css-what": "8.1.0"
+    "check:mobile": "npm --prefix apps/mobile run check",
+    "bundle:android": "npm --prefix apps/mobile run bundle:android",
+    "check:web": "npm --prefix apps/web test && npm --prefix apps/web run lint",
+    "build:web": "npm --prefix apps/web run build",
+    "test:shared": "node --test packages/tests/*.test.mjs",
+    "ci:mobile": "npm --prefix apps/mobile ci",
+    "ci:web": "npm --prefix apps/web ci"
   }
 }

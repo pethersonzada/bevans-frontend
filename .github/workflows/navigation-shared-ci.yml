@@ -1,0 +1,63 @@
+name: Núcleo compartilhado (sem credenciais)
+on:
+  pull_request:
+    branches: [integracao/monorepo-frontend, feat/nucleo-navegacao-compartilhado, feat/gateway-directions-web]
+    paths: ['packages/**','apps/**','.github/workflows/navigation-shared-ci.yml','.github/workflows/navigation-contract-integration.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    uses: ./.github/workflows/frontend.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha }}
+  web:
+    uses: ./.github/workflows/web-quality.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha }}
+  browser:
+    uses: ./.github/workflows/web-browser.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha }}
+  cross:
+    uses: ./.github/workflows/navigation-contract-integration.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha }}
+  shared:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, America/Recife]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test packages/tests/*.test.mjs
+      - run: python3 .github/scripts/test-apk-evidence.py -v
+  eas-context:
+    name: Contexto EAS Android (arquivo local, sem credenciais)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI: 'true'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Instalar CLI fixada fora do projeto
+        run: npm install --prefix "$RUNNER_TEMP/eas-cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@27.11.0
+      - name: Conferir arquivo que seria enviado, sem enviar
+        run: node .github/scripts/check-eas-archive.cjs "$RUNNER_TEMP/eas-cli/node_modules/eas-cli"
