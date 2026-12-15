@@ -5,7 +5,7 @@ const run=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',maxBuffer:20*1024*1
 const checkout=run('git',['rev-parse','HEAD']).trim();
 // First reject unauthorized invocations without making a network request.
 authorizeRelease(e,checkout,[]);
-// Baseline: SHA efetivamente distribuído, conferido no ledger e aprovado pelo operador.
+// Baseline: SHA efetivamente distribuído no canal alvo, conferido no ledger e aprovado pelo operador.
 // Não usar o último commit Web nem um SHA arbitrário para contornar a classificação.
 const previous=e.LAST_ANDROID_SHA;
 if(!/^[a-f0-9]{40}$/.test(previous||''))throw Error('SHA da última distribuição Android não auditado.');
