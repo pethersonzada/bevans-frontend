@@ -29,7 +29,7 @@ test('authorize e publish exigem os mesmos gates de segurança e baseline',()=>{
 
 
 test('release exige impacto Android real, inclusive contratos compartilhados',()=>{
- for(const paths of [[],['README.md'],['apps/web/app/page.jsx','apps/web/package-lock.json','docs/web.md']])assert.throws(()=>verifyAndroidImpact(paths));
+ for(const paths of [[],['README.md'],['apps/web/app/page.jsx','apps/web/package-lock.json','docs/web.md','.github/workflows/deploy-http-smoke.yml']])assert.throws(()=>verifyAndroidImpact(paths));
  for(const paths of [['apps/mobile/src/app/home.tsx'],['packages/updates/controller.ts'],['apps/mobile/package-lock.json']])assert.doesNotThrow(()=>verifyAndroidImpact(paths));
  const workflow=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
  const reservation=readFileSync(new URL('../../.github/workflows/update-reservation-contract.yml',import.meta.url),'utf8');

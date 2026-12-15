@@ -64,3 +64,11 @@ test('manifesto privado fixa objeto e recusa fallback público',()=>{
  assert.deepEqual(parsePrivateManifest(p),p);assert.throws(()=>parsePrivateManifest(m));
  for(const url of ['https://evil.invalid/apk','//evil.invalid/apk','/atualizacoes/distribuicao/experimental/12/arm64/apk','/atualizacoes/distribuicao/stable/13/arm64/apk','/atualizacoes/distribuicao/stable/12/../apk'])assert.throws(()=>parsePrivateManifest({...p,artifacts:[{...p.artifacts[0],url},p.artifacts[1]]}));
 });
+
+
+test('CI exclusivamente Web e documentação não exigem APK; caminhos desconhecidos continuam conservadores',()=>{
+ const web=['apps/web/app/page.jsx','.github/workflows/deploy-http-smoke.yml','.github/workflows/web-quality.yml','.github/workflows/web-browser.yml','.github/workflows/assistente-publico.yml','.github/workflows/staging-readonly.yml','.github/workflows/jornadas-reais-staging.yml','docs/validacao-pos-cutover.md','apps/mobile/README.md'];
+ assert.deepEqual(classifyChanges(web),{web:true,android:false,nativeBuild:false,otaCandidate:false});
+ assert.equal(classifyChanges([...web,'packages/updates/controller.ts']).android,true);
+ assert.equal(classifyChanges([...web,'.github/workflows/novo-workflow.yml']).android,true);
+});
