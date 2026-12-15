@@ -1,4 +1,6 @@
-# Preparação da Fase 9 — não executar sem autorização
+# Registro histórico da preparação da Fase 9
+
+**Superado pelo cutover de 15/12/2026.** PR #151 integrado na main em `2feec77449987cb9dfa539f86d12ed75f34a54b1`; backend #142 integrado em `ffea409cfbf86a3670793b70fb938492056a4713`. As instruções abaixo são preservadas como evidência histórica, não devem ser reexecutadas. O repositório oficial é o monorepo e o projeto Vercel existente foi vinculado a ele. Distribuição privada e homologação física continuam sujeitas a autorização e evidência próprias.
 1. Resolver achados Maven no backend com versões suportadas, relatório de dependências e CI integral; não suprimir vulnerabilidades. Revisar #103/#139/#140 separadamente e preservar ancestralidade.
 2. Validar reserva operacional no SHA 4f67d56ee83b8a23b188fc2bc74327d4bda57775, PostgreSQL descartável e contratos frontend. Planejar backup, janela e rollback compatível da migration docs/migrations/039-reserva-atualizacao.sql; aplicar somente após autorização. APP_UPDATE_MAINTENANCE_ENABLED=false até teste e aprovação. Conferir isolamento, concorrência, TTL e falha de rede.
 3. Integrar #160 apenas após todos os checks do HEAD reconciliado; #162, #163 e demais incrementos exigem revisão e autorização próprias. Reconciliar união de gates EAS e documentação. Só então revisar #151 para main, em decisão separada.

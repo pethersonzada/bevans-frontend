@@ -30,4 +30,4 @@
 - Não habilitar papel RESPONSAVEL/GPS de menores sem comprovação válida e autorização efetiva no backend.
 - Não existe conta Firebase, API PostgreSQL ou Mapbox de staging provisionada por esta alteração; a configuração desses recursos demanda acesso ao provedor e credenciais próprias.
 
-**Issues:** [#27](https://github.com/pethersonzada/bevans-webapp/issues/27) infraestrutura, [#20](https://github.com/pethersonzada/bevans-webapp/issues/20) homologação, [#35](https://github.com/pethersonzada/bevans-webapp/issues/35) observabilidade/release, [#3](https://github.com/pethersonzada/bevans-webapp/issues/3) privacidade.
+**Rastreabilidade histórica:** issues 27 (infraestrutura), 20 (homologação), 35 (observabilidade/release), 3 (privacidade) do repositório Web legado, excluído após o cutover. Consultar backup de histórico autorizado, e registrar novas pendências no monorepo oficial. Não criar ou vincular serviços ao repositório legado.
