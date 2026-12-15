@@ -1,8 +1,9 @@
 import {execFileSync} from 'node:child_process';
-import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact,verifyPromotionSource} from './release-policy.mjs';
+import {authorizeRelease,authorizeHomologation,verifyEnvironment,verifyAndroidImpact,verifyPromotionSource,approvalMode} from './release-policy.mjs';
 const e=process.env;
 const run=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',maxBuffer:20*1024*1024});
 const checkout=run('git',['rev-parse','HEAD']).trim();
+const reviewMode=approvalMode(e);
 // Seleção fechada; homologação não utiliza as aprovações de distribuição.
 if(!['release','homologation'].includes(e.PURPOSE))throw Error('Finalidade inválida.');
 const authorize=e.PURPOSE==='homologation'?authorizeHomologation:authorizeRelease;
@@ -30,6 +31,6 @@ for(const name of (e.PURPOSE==='homologation'?['android-release-build']:['androi
  const path='repos/pethersonzada/bevans-frontend/environments/'+name;
  const env=JSON.parse(run('gh',['api',path]));
  const pages=JSON.parse(run('gh',['api','--paginate','--slurp',path+'/deployment-branch-policies?per_page=100']));
- verifyEnvironment(env,pages.flatMap(p=>p.branch_policies),e.GITHUB_REF.replace('refs/heads/',''));
+ verifyEnvironment(env,pages.flatMap(p=>p.branch_policies),e.GITHUB_REF.replace('refs/heads/',''),reviewMode);
 }
 console.log(JSON.stringify(approved));
