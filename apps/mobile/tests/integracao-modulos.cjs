@@ -8,9 +8,13 @@ function load(file,mocks,globals={}){const exports={};vm.runInNewContext(ts.tran
 const catalogo=()=>load('src/services/catalogo.ts',{'../config/api':{}});
 test('four tabs preserve Home and Profile, with routes, excursions and Android history',()=>{
     const children=[];const Tabs=()=>{};Tabs.Screen='Tab';
-    let dimensoes={width:390,height:844}, tipo='PASSAGEIRO';
-    const m=load('src/app/(tabs)/_layout.tsx',{'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},'@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{Tabs},'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:24,left:0,right:0,top:0})},'react-native':{useWindowDimensions:()=>dimensoes},'../../contexts/AuthContext':{useAuth:()=>({user:{tipo}})},'../../styles/theme':{theme:{colors:{}}}});
+    let dimensoes={width:390,height:844}, tipo='PASSAGEIRO', updateAvailable=false;
+    const m=load('src/app/(tabs)/_layout.tsx',{'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},'@expo/vector-icons':{Ionicons:'Icon'},'expo-router':{Tabs},'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:24,left:0,right:0,top:0})},'react-native':{useWindowDimensions:()=>dimensoes},'../../contexts/AuthContext':{useAuth:()=>({user:{tipo}})},'../../components/AtualizacaoAndroid':{useAtualizacaoDisponivel:()=>updateAvailable},'../../styles/theme':{theme:{colors:{}}}});
     const tree=m.default();assert.equal(tree.props.backBehavior,'history');assert.deepEqual(Array.from(tree.props.children,c=>c.props.name),['home','rotas','excursoes','perfil']);assert.equal(tree.props.screenOptions.tabBarStyle.paddingBottom,24);
+    const perfil=()=>m.default().props.children.find(c=>c.props.name==='perfil').props.options;
+    assert.equal(perfil().tabBarBadge,undefined);
+    updateAvailable=true;assert.equal(perfil().tabBarBadge,'!');assert.match(perfil().tabBarAccessibilityLabel,/atualização disponível/);
+    updateAvailable=false;assert.equal(perfil().tabBarBadge,undefined);
     dimensoes={width:844,height:390};
     assert.equal(m.default().props.screenOptions.tabBarPosition,'left');
     assert.equal(m.default().props.screenOptions.tabBarVariant,'material');
