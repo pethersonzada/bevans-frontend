@@ -49,6 +49,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
@@ -57,6 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
+          LAST_ANDROID_SHA: ${{ vars.BEVANS_RELEASE_LAST_ANDROID_SHA }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
           EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
           LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
@@ -107,8 +109,13 @@ jobs:
     uses: ./.github/workflows/update-native-validation.yml
     with:
       revision: ${{ inputs.expected_sha }}
+  reservation-check:
+    needs: authorize
+    uses: ./.github/workflows/update-reservation-contract.yml
+    with:
+      revision: ${{ inputs.expected_sha }}
   build:
-    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check]
+    needs: [authorize, android-check, web-check, browser-check, cross-check, shared-check, native-check, reservation-check]
     # Existing Android signing identity only; manually provision in this BeVans environment.
     environment: android-release-build
     runs-on: ubuntu-latest
@@ -268,6 +275,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
@@ -284,6 +292,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
+          LAST_ANDROID_SHA: ${{ vars.BEVANS_RELEASE_LAST_ANDROID_SHA }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
           EAS_REMOTE_CODE: ${{ vars.BEVANS_RELEASE_EAS_REMOTE_CODE }}
           LOCAL_ONLY: ${{ vars.BEVANS_RELEASE_LOCAL_ONLY }}
