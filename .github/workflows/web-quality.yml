@@ -2,9 +2,6 @@ name: Quality checks
 
 on:
   push:
-    branches: [main, integracao/monorepo-frontend]
-    paths: ['apps/web/**', 'packages/**', '.github/workflows/web-quality.yml', 'package.json', 'package-lock.json']
-  pull_request:
     branches: [main]
     paths: ['apps/web/**', 'packages/**', '.github/workflows/web-quality.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:
@@ -39,8 +36,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - name: Confirmar revisão e lockfile
+        env:
+          EXPECTED_REVISION: ${{ inputs.revision || github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "${{ inputs.revision || github.sha }}"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
           test -f package-lock.json
       - name: Install dependencies
         run: npm ci

@@ -1,12 +1,14 @@
 name: Contratos compartilhados
 on:
   push:
-    branches: [main, integracao/monorepo-frontend]
-    paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py', '.github/scripts/test-apk-evidence.py', '.github/scripts/staging-premerge-gate.mjs', '.github/workflows/jornadas-reais-staging.yml']
-  pull_request:
     branches: [main]
     paths: ['packages/**', 'apps/mobile/src/services/dataOperacao.ts', 'apps/mobile/src/services/operacoes.ts', 'apps/web/app/lib/bevans-api.mjs', 'apps/web/app/lib/operacao-web.mjs', '.github/workflows/shared-contracts.yml', '.github/scripts/apk-evidence.py', '.github/scripts/test-apk-evidence.py', '.github/scripts/staging-premerge-gate.mjs', '.github/workflows/jornadas-reais-staging.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -22,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

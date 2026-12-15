@@ -2,6 +2,7 @@ name: Assistente nativo (contratos e publicação)
 
 on:
   pull_request:
+    branches-ignore: [main]
     paths:
       - 'apps/web/app/assistente/**'
       - 'apps/web/app/api/assistente/**'
@@ -23,6 +24,11 @@ on:
       - 'apps/web/tests/assistente*.mjs'
       - '.github/workflows/assistente-publico.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -38,6 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

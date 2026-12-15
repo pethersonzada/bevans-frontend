@@ -1,0 +1,112 @@
+name: BeVans frontend PR
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    uses: ./.github/workflows/frontend.yml
+    with:
+      revision: ${{ github.sha }}
+  web:
+    uses: ./.github/workflows/web-quality.yml
+    with:
+      revision: ${{ github.sha }}
+  browser:
+    uses: ./.github/workflows/web-browser.yml
+    with:
+      revision: ${{ github.sha }}
+  shared:
+    uses: ./.github/workflows/shared-contracts.yml
+    with:
+      revision: ${{ github.sha }}
+  navigation:
+    uses: ./.github/workflows/navigation-contract-integration.yml
+    with:
+      revision: ${{ github.sha }}
+  excursion:
+    uses: ./.github/workflows/excursion-passenger-contract.yml
+    with:
+      revision: ${{ github.sha }}
+  native:
+    uses: ./.github/workflows/update-native-validation.yml
+    with:
+      revision: ${{ github.sha }}
+  release_dry_run:
+    uses: ./.github/workflows/update-release-dry-run.yml
+    with:
+      expected_sha: ${{ github.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha }}
+  reservation:
+    uses: ./.github/workflows/update-reservation-contract.yml
+    with:
+      revision: ${{ github.sha }}
+  assistant:
+    uses: ./.github/workflows/assistente-publico.yml
+    with:
+      revision: ${{ github.sha }}
+  eas_context:
+    name: Contexto EAS sem credenciais
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI: 'true'
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_TOKEN: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Conferir revisão do candidato
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Instalar CLI fixada fora do projeto
+        run: npm install --prefix "$RUNNER_TEMP/eas-cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@27.11.0
+      - name: Conferir arquivo local sem enviar
+        run: node .github/scripts/check-eas-archive.cjs "$RUNNER_TEMP/eas-cli/node_modules/eas-cli"
+  policy:
+    name: Política e sintaxe do gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Testar política de decisão
+        run: python3 .github/scripts/test-pr-gate.py -v
+      - name: Validar sintaxe dos workflows agregados
+        run: >-
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes=
+          .github/workflows/frontend-pr-gate.yml
+          .github/workflows/frontend.yml
+          .github/workflows/web-quality.yml
+          .github/workflows/web-browser.yml
+          .github/workflows/shared-contracts.yml
+          .github/workflows/navigation-contract-integration.yml
+          .github/workflows/excursion-passenger-contract.yml
+          .github/workflows/update-native-validation.yml
+          .github/workflows/update-release-dry-run.yml
+          .github/workflows/update-reservation-contract.yml
+          .github/workflows/assistente-publico.yml
+  gate:
+    name: BeVans frontend - gate obrigatorio
+    if: ${{ always() }}
+    needs: [android, web, browser, shared, navigation, excursion, native, release_dry_run, reservation, assistant, eas_context, policy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exigir sucesso explícito de todas as validações
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/pr_gate.py
