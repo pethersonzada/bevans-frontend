@@ -30,12 +30,12 @@ jobs:
       BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
       HEAD_SHA: ${{ inputs.expected_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.expected_sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Conferir revisão e classificar impacto
@@ -48,7 +48,7 @@ jobs:
         run: bash .github/scripts/test-gradle-retry.sh
       - name: Validar sintaxe e contratos dos workflows sem dispatch ou secrets
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes= .github/workflows/bevans-update-release.yml .github/workflows/update-native-validation.yml .github/workflows/update-release-dry-run.yml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-classification
           path: release-classification.json
