@@ -4,9 +4,11 @@ import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../../styles/theme';
+import {useAtualizacaoDisponivel} from '../../components/AtualizacaoAndroid';
 
 export default function TabLayout() {
     useThemeRevision();
+    const atualizacaoDisponivel=useAtualizacaoDisponivel();
     const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
     const paisagem = width >= 500 && width > height;
@@ -62,6 +64,8 @@ export default function TabLayout() {
                 name="perfil"
                 options={{
                     title: 'Perfil',
+                    tabBarBadge: atualizacaoDisponivel?'!':undefined,
+                    tabBarAccessibilityLabel: atualizacaoDisponivel?'Perfil, atualização disponível':'Perfil',
                     tabBarIcon: ({color, size}) => <Ionicons name="person" size={size} color={color} />
                 }}
             />
