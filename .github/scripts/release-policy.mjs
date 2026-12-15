@@ -41,7 +41,7 @@ export function approvedArtifacts(e){
  const fields=['sha','channel','versionCode','versionName','runId','runAttempt','arm64Sha256','universalSha256'];
  ensure(a&&typeof a==='object'&&!Array.isArray(a)&&Object.keys(a).length===fields.length&&fields.every(k=>Object.hasOwn(a,k)),'Registro de aprovação incompleto.');
  ensure(a.sha===e.EXPECTED_SHA&&a.channel===e.CHANNEL&&a.versionCode===Number(e.RELEASE_CODE)&&a.versionName===e.RELEASE_NAME,'Aprovação não corresponde a SHA/canal/versão.');
- ensure([a.runId,a.runAttempt].every(x=>typeof x==='string'&&/^[1-9]\\d{0,15}$/.test(x)),'Run/attempt inválido.');
+ ensure([a.runId,a.runAttempt].every(x=>typeof x==='string'&&/^[1-9]\d{0,15}$/.test(x)),'Run/attempt inválido.');
  ensure([a.arm64Sha256,a.universalSha256].every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x))&&a.arm64Sha256!==a.universalSha256,'Hashes do par inválidos.');
  return a;
 }
