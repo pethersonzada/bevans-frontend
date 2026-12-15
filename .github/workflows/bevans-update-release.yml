@@ -2,6 +2,12 @@ name: BeVans - release Android autorizada
 on:
   workflow_dispatch:
     inputs:
+      purpose:
+        description: Homologação somente build criptografado, ou release autorizada
+        type: choice
+        options: [release, homologation]
+        default: release
+        required: true
       expected_sha:
         description: SHA completo e aprovado
         type: string
@@ -34,13 +40,13 @@ concurrency:
   group: bevans-update-release
   cancel-in-progress: false
 env:
+  PURPOSE: ${{ inputs.purpose }}
   EXPECTED_SHA: ${{ inputs.expected_sha }}
   CHANNEL: ${{ inputs.channel }}
   RELEASE_NAME: ${{ inputs.version_name }}
   RELEASE_CODE: ${{ inputs.version_code }}
 jobs:
   authorize:
-    if: github.repository == 'pethersonzada/bevans-frontend' && vars.BEVANS_RELEASE_ENABLED == 'true' && inputs.expected_sha == github.sha && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || inputs.channel == 'experimental')
     runs-on: ubuntu-latest
     outputs:
       previous: ${{ steps.auth.outputs.previous }}
@@ -56,6 +62,11 @@ jobs:
       - id: auth
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+          HOMOLOGATION_ENABLED: ${{ vars.BEVANS_HOMOLOGATION_BUILD_ENABLED }}
+          HOMOLOGATION_APPROVED_SHA: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_SHA }}
+          HOMOLOGATION_APPROVED_CODE: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_CODE }}
+          INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
           APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           LAST_ANDROID_SHA: ${{ inputs.channel == 'stable' && vars.BEVANS_RELEASE_LAST_STABLE_SHA || inputs.channel == 'experimental' && vars.BEVANS_RELEASE_LAST_EXPERIMENTAL_SHA || '' }}
@@ -150,11 +161,24 @@ jobs:
           java-version: '17'
       - name: Verificar autorização e preparar espaço
         env:
-          BUILD_APPROVED: ${{ vars.BEVANS_RELEASE_BUILD_APPROVED_SHA }}
+          BUILD_APPROVED: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_SHA || inputs.purpose == 'release' && vars.BEVANS_RELEASE_BUILD_APPROVED_SHA || '' }}
+          HOMOLOGATION_TRANSFER_PUBLIC: ${{ vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY }}
+          RELEASE_TRANSFER_PUBLIC: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$BUILD_APPROVED" = "$EXPECTED_SHA"
           test -n "$BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64"
+          # Falhar antes da assinatura se a chave pública de entrega estiver ausente/inválida.
+          node --input-type=module <<'EOF'
+          import {createPublicKey} from 'node:crypto';
+          const h=process.env.PURPOSE==='homologation';
+          const parse=p=>{const k=createPublicKey(p||'');if(k.asymmetricKeyType!=='rsa'||k.asymmetricKeyDetails.modulusLength<2048)throw Error('RSA >=2048 obrigatório');return k.export({format:'der',type:'spki'});};
+          const chosen=parse(h?process.env.HOMOLOGATION_TRANSFER_PUBLIC:process.env.RELEASE_TRANSFER_PUBLIC);
+          if(h&&process.env.RELEASE_TRANSFER_PUBLIC&&chosen.equals(parse(process.env.RELEASE_TRANSFER_PUBLIC)))throw Error('Chave de homologação deve ser distinta da de publicação');
+          const manifest=createPublicKey({key:Buffer.from(process.env.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64,'base64'),format:'der',type:'spki'});
+          if(manifest.asymmetricKeyType!=='rsa'||manifest.asymmetricKeyDetails.modulusLength<2048)throw Error('Chave de manifesto inválida');
+          if(chosen.equals(manifest.export({format:'der',type:'spki'})))throw Error('Chaves de transporte e manifesto devem ser distintas');
+          EOF
           echo "BEVANS_RUNTIME_ID=$(git ls-tree -r HEAD apps/mobile packages | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
       - name: Instalar dependências sem chave de assinatura
@@ -209,16 +233,17 @@ jobs:
           python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
       - name: Criptografar arquivos antes de qualquer artifact
         env:
-          BEVANS_TRANSFER_PUBLIC_PEM: ${{ vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY }}
+          BEVANS_TRANSFER_PUBLIC_PEM: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY || inputs.purpose == 'release' && vars.BEVANS_RELEASE_TRANSFER_PUBLIC_KEY || '' }}
         run: node .github/scripts/release-seal.mjs seal "$RUNNER_TEMP/signed" "$RUNNER_TEMP/sealed" "bevans-$VARIANT.apk" "evidence-$VARIANT.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: signed-${{ matrix.variant }}
+          name: ${{ inputs.purpose == 'homologation' && 'homologation-signed' || 'signed' }}-${{ matrix.variant }}
           path: ${{ runner.temp }}/sealed/*.enc
           if-no-files-found: error
           retention-days: 1
   prepare:
     needs: [authorize, build]
+    if: inputs.purpose == 'release'
     environment: android-release-manifest
     runs-on: ubuntu-latest
     steps:
@@ -265,7 +290,7 @@ jobs:
           retention-days: 1
   publish:
     needs: [authorize, prepare]
-    if: inputs.publish == true && vars.BEVANS_RELEASE_PUBLISH_ENABLED == 'true'
+    if: inputs.purpose == 'release' && inputs.publish == true && vars.BEVANS_RELEASE_PUBLISH_ENABLED == 'true'
     environment: android-release-publish
     permissions:
       contents: read
