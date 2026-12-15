@@ -21,6 +21,11 @@ export function MonitorAtualizacoes(){
  },[sessionGeneration,user.id]);
  return null;
 }
+// Sinalização passiva: não abre modal, não instala e não interrompe navegação.
+export function useAtualizacaoDisponivel(){
+ const s=useSyncExternalStore(atualizacoes.subscribe,atualizacoes.snapshot,atualizacoes.snapshot);
+ return Platform.OS==='android'&&s.decision?.state==='available';
+}
 export function AtualizacaoAndroid(){
  const Alert=useAppAlert();
  const s=useSyncExternalStore(atualizacoes.subscribe,atualizacoes.snapshot,atualizacoes.snapshot);
