@@ -1,12 +1,12 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authorizeRelease,verifyEnvironment} from '../../.github/scripts/release-policy.mjs';
+import {authorizeRelease,verifyEnvironment,verifyAndroidImpact,RESERVATION_BACKEND_SHA} from '../../.github/scripts/release-policy.mjs';
 const sha='a'.repeat(40);
-const e={GITHUB_REPOSITORY:'pethersonzada/bevans-frontend',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_SHA:sha,EXPECTED_SHA:sha,APPROVED_SHA:sha,SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:'b'.repeat(40),RELEASE_ENABLED:'true',LOCAL_ONLY:'true',CHANNEL:'stable',GITHUB_REF:'refs/heads/main',RELEASE_CODE:'12',RELEASE_NAME:'1.1.0',BASELINE_CODE:'10',EAS_REMOTE_CODE:'9'};
+const e={GITHUB_REPOSITORY:'pethersonzada/bevans-frontend',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_SHA:sha,EXPECTED_SHA:sha,APPROVED_SHA:sha,SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:RESERVATION_BACKEND_SHA,RELEASE_ENABLED:'true',LOCAL_ONLY:'true',CHANNEL:'stable',GITHUB_REF:'refs/heads/main',RELEASE_CODE:'12',RELEASE_NAME:'1.1.0',BASELINE_CODE:'10',EAS_REMOTE_CODE:'9'};
 test('autorização exige SHA, branch, opt-in local e code monotônico incluindo tags experimentais e EAS',()=>{
  assert.equal(authorizeRelease(e,sha,['experimental-v1.1.0-11']).previous,11);
- for(const patch of [{APPROVED_SHA:'b'.repeat(40)},{GITHUB_EVENT_NAME:'pull_request'},{LOCAL_ONLY:'false'},{SAFETY_APPROVED_SHA:''},{BACKEND_APPROVED_SHA:''},{GITHUB_REF:'refs/heads/feat/atualizacoes-seguras'},{EAS_REMOTE_CODE:'11'},{RELEASE_CODE:'10'}])assert.throws(()=>authorizeRelease({...e,...patch},sha,[]));
+ for(const patch of [{APPROVED_SHA:'b'.repeat(40)},{GITHUB_EVENT_NAME:'pull_request'},{LOCAL_ONLY:'false'},{SAFETY_APPROVED_SHA:''},{BACKEND_APPROVED_SHA:''},{BACKEND_APPROVED_SHA:'b'.repeat(40)},{GITHUB_REF:'refs/heads/feat/atualizacoes-seguras'},{EAS_REMOTE_CODE:'11'},{RELEASE_CODE:'10'}])assert.throws(()=>authorizeRelease({...e,...patch},sha,[]));
  assert.throws(()=>authorizeRelease(e,sha,['experimental-v1.1.0-12']));
  assert.equal(authorizeRelease({...e,CHANNEL:'experimental',GITHUB_REF:'refs/heads/integracao/monorepo-frontend'},sha,[]).tag,'experimental-v1.1.0-12');
 });
@@ -22,5 +22,16 @@ test('ambiente sem revisão independente, bypass ou branch curinga é recusado',
 
 test('authorize e publish exigem os mesmos gates de segurança e baseline',()=>{
  const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
- for(const name of ['SAFETY_APPROVED_SHA','BACKEND_APPROVED_SHA','LOCAL_ONLY','BASELINE_CODE','EAS_REMOTE_CODE'])assert.equal((yaml.match(new RegExp('^\\s+'+name+':','gm'))||[]).length,2,name);
+ for(const name of ['SAFETY_APPROVED_SHA','BACKEND_APPROVED_SHA','LOCAL_ONLY','BASELINE_CODE','EAS_REMOTE_CODE','LAST_ANDROID_SHA'])assert.equal((yaml.match(new RegExp('^\\s+'+name+':','gm'))||[]).length,2,name);
+});
+
+
+test('release exige impacto Android real, inclusive contratos compartilhados',()=>{
+ for(const paths of [[],['README.md'],['apps/web/app/page.jsx','apps/web/package-lock.json','docs/web.md']])assert.throws(()=>verifyAndroidImpact(paths));
+ for(const paths of [['apps/mobile/src/app/home.tsx'],['packages/updates/controller.ts'],['apps/mobile/package-lock.json']])assert.doesNotThrow(()=>verifyAndroidImpact(paths));
+ const workflow=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
+ const reservation=readFileSync(new URL('../../.github/workflows/update-reservation-contract.yml',import.meta.url),'utf8');
+ assert.match(workflow,/uses: \.\/\.github\/workflows\/update-reservation-contract\.yml/);
+ assert.match(workflow,/needs: \[[^\n]*reservation-check\]/);
+ assert.ok(reservation.includes(RESERVATION_BACKEND_SHA));
 });
