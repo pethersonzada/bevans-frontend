@@ -1,31 +1,47 @@
-# BeVans frontend | consolidação experimental
+# BeVans frontend — Android e Web
 
-Branch isolada: `integracao/monorepo-frontend`. Não publicar nem promover antes da homologação.
+Repositório oficial do frontend BeVans. A main contém o monorepo consolidado pelo PR #151, merge `2feec77449987cb9dfa539f86d12ed75f34a54b1`. O site e painel Web usam o projeto Vercel existente em https://bevans-webapp.vercel.app. READY não substitui smoke público ou homologação autenticada.
+
+## Estrutura e execução
+
+- [apps/mobile](apps/mobile/README.md): React Native / Expo, Android, motoristas e passageiros.
+- [apps/web](apps/web/README.md): Next.js, site e painel Web.
+- [packages](packages/README.md): contratos compartilhados entre plataformas.
+- [Backend](https://github.com/pethersonzada/bevans-backend): API Spring Boot; [agente](https://github.com/pethersonzada/bevans-agente): projeto FAQ/RAG independente.
+
+Node.js 22, npm e lockfiles independentes. Não instalar dependências de um app no outro nem hoist sem prova de compatibilidade. O package.json raiz apenas orquestra.
+
+```bash
+git clone https://github.com/pethersonzada/bevans-frontend.git
+cd bevans-frontend
+npm run ci:mobile
+npm run ci:web
+npm run check:mobile
+npm run check:web
+npm run test:shared
+npm run build:web
+```
+
+Para desenvolvimento Web: `npm --prefix apps/web run dev`. Para Android, usar development build quando módulos nativos forem necessários; ver README mobile. Não versionar .env nem credenciais.
+
+## Integração contínua e distribuição
+
+PRs para main passam pelo gate `BeVans frontend - gate obrigatorio`. O Vercel utiliza apps/web como root e preserva o projeto/domínio existentes; não criar outro projeto. O smoke HTTP é manual, sem autenticação, e confere SHA, cabeçalhos, robots e convite; não equivale a jornada real. Android tem release manual explícita, separada de commits Web, assinatura com identidade original e distribuição privada autenticada. Consultar [runbook](docs/runbook-atualizacoes.md) e [arquitetura](docs/distribuicao-privada-atualizacoes.md). Nenhum merge ou CI autoriza publicação/ativação por si só. Não utilizar GitHub Releases como entrega de APK.
+
+## Histórico preservado
+
+O repositório Web legado foi retirado após o cutover; não cloná-lo nem depender dele. O histórico importado continua na ancestralidade do monorepo. O operador registrou backup externo na VM; a verificação desse backup é separada. Registros de fase e baselines abaixo são históricos, não instruções para repetir a consolidação.
 
 ## Baselines imutáveis
 
 - Android: `f2c9d002bfa05d1e08924a89c67c11fc8f1152da`
 - WebApp: `7e3f97e8ccd4baef817a6fd186a0e3838ccb0149`
-- API: `69ecc7d7acf7f79beaa1e398d31a5d3325171c58` (inalterada)
+- API: `69ecc7d7acf7f79beaa1e398d31a5d3325171c58` (baseline histórica)
 
 A migração por árvore Git preserva os dois históricos como ancestrais do merge e os snapshots integrais em apps/mobile e apps/web. Os workflows históricos permanecem também dentro dos snapshots como referência. Os workflows ativos estão na raiz.
 
-## Instalação e execução
-
-Node 22; npm com lockfiles separados. React 19.2.3 no Expo e 19.2.8 no Next. Não hoist até comprovar compatibilidade do Metro, Firebase e módulos nativos; pnpm e Turborepo não são necessários. Instalar com npm run ci:mobile e npm run ci:web. Executar os comandos originais no diretório de cada app. O root package.json apenas orquestra.
-
-## Contratos e extrações
-
-API móvel: apps/mobile/src/config/api.ts e src/services; web: apps/web/app/lib/bevans-api.mjs e módulos operacionais. Mapear tipos DTO com backend, identidade e erros (401, 403, cancelamento, timeout); depois extrair regras puras de presença, embarque, catálogo, notificações e tokens. Persistência Firebase, GPS, Mapbox e interfaces ficam específicos de plataforma. packages contém somente contratos comprovados, sem stubs de produção. Não alterar API nem política de autorização.
-
-## Homologação e rollback
-
-Validar snapshots e históricos; instalar dependências pelos locks; rodar testes mobile, arquitetura, TS, bundle, testes web, lint, build e smoke com mocks. Antes de assinar/publicar, comparar certificado SHA-256 com APK anterior, confirmar versionCode compatível e testar atualização sobre com.bevans.app instalado. Testar GPS físico com tela bloqueada, PiP, perda de sinal, recuperação offline e troca de conta; testar navegador desktop e celular. Jornadas reais exclusivamente com contas e dados descartáveis em staging.
-
-Vercel: preservar projeto bevans-webapp, domínios e variáveis. Após autorização, vincular repositório consolidado e ajustar rootDirectory apps/web, npm ci e npm run build. Registrar o deployment anterior e validar rollback para ele. Não alterar Railway ou banco. Manter repositório web antigo e issues ativos. Backend possui workflow navigation-cross-repository que assume frontend na raiz: ajustar em mudança posterior autorizada antes do cutover.
-
-Rollback pré-merge: abandonar branch, sem efeito em main. Pós-merge: manter release web anterior e reverter merge no frontend, sem reverter dados. APK: não desinstalar para contornar incompatibilidade; publicar correção assinada pelo mesmo certificado com versionCode maior, após homologação.
 
 ## Evidências e variantes
 
-O merge inicial `50a23f16edd55252eaec507d6ec6b9e5eb4b48b9` contém as árvores originais byte a byte. A execução inicial é https://github.com/pethersonzada/bevans-frontend/actions/runs/49158752286. O APK anterior foi produzido com versionCode 1 e certificado SHA-256 `5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8`. A validação da assinatura não equivale a instalar sobre um APK existente. A variante ARM64 reutiliza o verificador da branch melhorias/apk-arm64; o workflow permite universal e ARM64 e verifica pacote, ABIs e certificado. Não há upload para loja. As evidências Playwright usam dados fictícios em 1440x900 e 390x844. O smoke HTTP do deployment permanece manual até cutover; staging continua exigindo configuração e confirmação de dados descartáveis. Não copiar valores de segredos entre repositórios.
+O merge inicial `50a23f16edd55252eaec507d6ec6b9e5eb4b48b9` contém as árvores originais byte a byte. A execução inicial é https://github.com/pethersonzada/bevans-frontend/actions/runs/49158752286. O APK anterior foi produzido com versionCode 1 e certificado SHA-256 `5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8`. A validação da assinatura não equivale a instalar sobre um APK existente. A variante ARM64 reutiliza o verificador da branch melhorias/apk-arm64; o workflow permite universal e ARM64 e verifica pacote, ABIs e certificado. Não há upload para loja. As evidências Playwright usam dados fictícios em 1440x900 e 390x844. O smoke HTTP do deployment permanece manual; staging continua exigindo configuração e confirmação de dados descartáveis. Não copiar valores de segredos entre repositórios.
+

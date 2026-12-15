@@ -38,7 +38,7 @@ Foram lidos descrição e comentários das issues do frontend
 [#30](https://github.com/pethersonzada/bevans-backend/issues/30),
 [#31](https://github.com/pethersonzada/bevans-backend/issues/31) e
 [#32](https://github.com/pethersonzada/bevans-backend/issues/32), e do webapp
-[#14](https://github.com/pethersonzada/bevans-webapp/issues/14).
+issue histórica #14 do WebApp legado (repositório excluído; referência preservada no registro de fase).
 Nenhuma issue foi fechada ou recebeu comentário externo nesta entrega.
 
 Os contratos foram conferidos nos controllers, DTOs e serviços de excursão,
