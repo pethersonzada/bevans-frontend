@@ -1,0 +1,26 @@
+package com.bevans.navpoc
+
+fun main() {
+    val c = ContratoOperacional()
+    check(c.solicitar() == null)
+    check(c.snapshot(1, listOf("A", "B")))
+    val a = checkNotNull(c.solicitar())
+    check(!c.progresso(a, "TRACKING", false))
+    check(c.aceitar(a))
+    check(c.progresso(a, "TRACKING", false))
+    for (s in listOf("INITIALIZED", "OFF_ROUTE", "UNCERTAIN", "COMPLETE")) check(!c.progresso(a, s, false))
+    check(!c.progresso(a, "TRACKING", true))
+    check(c.chegada(a) == "A" && c.ordem() == listOf("A", "B"))
+    check(!c.snapshot(1, listOf("B")))
+    check(!c.snapshot(0, listOf("B")))
+    check(!c.snapshot(2, listOf("B", "B")))
+    check(c.snapshot(2, listOf("B")))
+    check(!c.aceitar(a) && c.chegada(a) == null)
+    val b = checkNotNull(c.solicitar())
+    val novoB = checkNotNull(c.solicitar())
+    check(!c.aceitar(b) && c.aceitar(novoB))
+    c.cancelar()
+    check(!c.progresso(novoB, "TRACKING", false))
+    check(c.snapshot(3, emptyList()) && c.solicitar() == null)
+    println("ContratoOperacional: 8 grupos de invariantes aprovados")
+}
