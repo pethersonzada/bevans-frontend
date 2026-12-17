@@ -51,3 +51,31 @@ test('falha de consulta permite nova tentativa após 15 minutos sem flood em for
  clock+=60*1000;await c.check();assert.equal(calls,2);assert.equal(c.snapshot().decision.state,'available');
  clock+=15*60*1000;await c.check();assert.equal(calls,2);
 });
+
+test('preferência rejeitada pelo nativo não troca canal nem perde manifesto',async()=>{
+ const c=createUpdateController(native({preferir:async()=>false}));
+ await c.check();await c.prefer('experimental',true);
+ assert.equal(c.snapshot().channel,'stable');assert.equal(c.snapshot().decision.state,'available');
+ assert.match(c.snapshot().message,/Não foi possível/);
+});
+test('não altera canal nem descarta APK durante sessão de instalação pendente',async()=>{
+ let writes=0;const c=createUpdateController(native({preferir:async()=>{writes++;return true;},descartar:async()=>{writes++;return true;},installStatus:async()=>({state:'pending',sessionId:42,permission:true,canConfirm:true,history:'[]'})}));
+ await c.reconcile();await c.prefer('experimental',true);await c.discard();
+ assert.equal(writes,0);assert.equal(c.snapshot().installation.sessionId,42);
+});
+test('resultado de descarte de conta anterior não modifica nova sessão',async()=>{
+ let finish,started;const begin=new Promise(r=>started=r);
+ const c=createUpdateController(native({descartar:()=>{started();return new Promise(r=>finish=r);}}));
+ c.session('a');const work=c.discard();await begin;c.session('b');finish(true);await work;
+ assert.equal(c.snapshot().message,'');
+});
+test('falha na consulta de Wi-Fi não quebra monitor automático',async()=>{
+ const c=createUpdateController(native({preferencias:async()=>({channel:'stable',wifiAuto:true}),wifi:async()=>{throw Error('network');}}));
+ await c.preferences();await c.check();await c.auto();assert.equal(c.snapshot().decision.state,'available');
+});
+test('consulta Wi-Fi de sessão anterior não inicia download na conta nova',async()=>{
+ let finish,started,downloads=0;const begin=new Promise(r=>started=r);
+ const c=createUpdateController(native({preferencias:async()=>({channel:'stable',wifiAuto:true}),wifi:()=>{started();return new Promise(r=>finish=r);},baixar:async()=>{downloads++;throw Error('unexpected');}}));
+ c.session('a');await c.preferences();await c.check();const work=c.auto();await begin;
+ c.session('b');await c.preferences();await c.check();finish(true);await work;assert.equal(downloads,0);
+});

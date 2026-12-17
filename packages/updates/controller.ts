@@ -76,7 +76,7 @@ return {
  },
  async permission(){try{await native?.requestPermission?.();}catch(e){publish({message:errorText(e)});}},
  async preferences(){if(!native?.preferencias)return;const own=generation;try{const p=await native.preferencias();if(own===generation&&['stable','experimental'].includes(p.channel))publish(p);}catch{}},
- async prefer(channel:Channel,wifiAuto:boolean){if(pending||!native?.preferir)return;pending=true;const own=generation;try{await native.preferir(channel,wifiAuto);if(own!==generation)return;native.cancelar();generation++;publish({channel,wifiAuto,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0});}catch{publish({message:'Não foi possível salvar as preferências.'});}finally{pending=false;}},
+ async prefer(channel:Channel,wifiAuto:boolean){if(pending||(state.installation?.sessionId??-1)>=0||!native?.preferir)return;pending=true;const own=generation;try{const saved=await native.preferir(channel,wifiAuto);if(own!==generation)return;if(!saved)throw Error('Preferências não salvas.');native.cancelar();generation++;publish({channel,wifiAuto,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0});}catch{if(own===generation)publish({message:'Não foi possível salvar as preferências.'});}finally{pending=false;}},
  async check(force=false){
   if(pending||(state.installation?.sessionId??-1)>=0||(!force&&state.phase==='ready')||(!force&&state.lastCheck!==null&&now()-state.lastCheck<(state.phase==='error'?15*60*1000:6*60*60*1000)))return;
   if(!native){publish({phase:'unconfigured',message:'Atualizador nativo indisponível nesta versão.'});return;}
@@ -104,9 +104,13 @@ return {
   }catch(e){if(own===generation){native.cancelar();publish({phase:'error',manifest:null,decision:null,lastCheck:null,message:errorText(e)});}}
   finally{sub.remove();pending=false;}
  },
- async auto(){if(state.wifiAuto&&state.decision?.state==='available'&&state.phase!=='ready'&&await native?.wifi?.())await this.download(true);},
+ async auto(){
+  if(pending||!state.wifiAuto||state.decision?.state!=='available'||state.phase==='ready'||!native?.wifi)return;
+  const own=generation;
+  try{const connected=await native.wifi();if(connected&&own===generation&&state.wifiAuto&&!pending)await this.download(true);}catch{/* Automatic checks must not fail the foreground monitor. */}
+ },
  cancel(){generation++;native?.cancelar();publish({phase:'idle',progress:0,manifest:null,decision:null,lastCheck:null,message:'Download pausado. Pode ser retomado.'});},
- async discard(){if(pending)return;this.cancel();try{await native?.descartar?.();publish({message:'Download descartado.'});}catch{publish({message:'Não foi possível descartar o download.'});}}
+ async discard(){if(pending||(state.installation?.sessionId??-1)>=0)return;this.cancel();pending=true;const own=generation;try{const discarded=await native?.descartar?.();if(own===generation)publish({message:discarded?'Download descartado.':'Não foi possível descartar o download.'});}catch{if(own===generation)publish({message:'Não foi possível descartar o download.'});}finally{pending=false;}}
 };
 
 }
