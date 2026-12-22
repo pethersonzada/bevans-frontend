@@ -17,6 +17,9 @@ class BootstrapEvidenceTests(unittest.TestCase):
 
     def command(self, tool, *args):
         self.calls.append((tool, args))
+        if tool == "adb" and args[0] == "pull":
+            Path(args[2]).write_bytes(b"synthetic apk for mocked tools")
+            return "1 file pulled"
         return self.responses[tool]
 
     def probe(self, highwater=36, expected=CERT):
@@ -64,6 +67,14 @@ class BootstrapEvidenceTests(unittest.TestCase):
         self.responses["aapt"] = "package: name='com.bevans.app' versionCode='0'"
         with self.assertRaises(ValueError):
             self.probe()
+
+    def test_missing_pulled_apk_rejected(self):
+        def no_copy(tool, *args):
+            if tool == "adb" and args[0] == "pull":
+                return "1 file pulled"
+            return self.responses[tool]
+        with self.assertRaisesRegex(ValueError, "não foi copiado"):
+            check(33, 31, 36, CERT, no_copy)
 
     def test_no_install_or_device_mutation(self):
         self.probe()
