@@ -19,7 +19,9 @@ jobs:
         working-directory: apps/mobile
         run: |
           npm pkg set 'overrides.plist=^5.0.1'
-          npm pkg set 'overrides.expo.expo-router=$expo-router'
+          npm pkg set 'overrides.expo.expo-router..=$expo-router'
+          npm pkg set 'overrides.expo.expo-router.query-string..=9.5.1'
+          npm pkg set 'overrides.expo.expo-router.query-string.decode-uri-component=0.5.1'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-fund
           npm audit --audit-level=low
