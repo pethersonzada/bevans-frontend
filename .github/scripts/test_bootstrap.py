@@ -29,6 +29,15 @@ class BootstrapEvidenceTests(unittest.TestCase):
     def probe(self, highwater=36, expected=CERT):
         return check(33, 31, highwater, expected, self.command)
 
+    def test_device_only_without_remote_baselines(self):
+        evidence = check(None, None, None, CERT, self.command)
+        self.assertEqual(evidence, {"installed": 32, "certificateSha256": CERT})
+        self.assertNotIn("bootstrapMinimum", evidence)
+
+    def test_partial_remote_baselines_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Versionamento inválido"):
+            check(33, None, 36, CERT, self.command)
+
     def test_version_floor(self):
         self.assertEqual(self.probe()["bootstrapMinimum"], 37)
         self.assertEqual(self.probe(0)["secondMinimum"], 35)
