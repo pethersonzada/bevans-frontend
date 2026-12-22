@@ -1,9 +1,13 @@
 """Regressões locais para a inspeção read-only do APK Android instalado."""
 import runpy
+import tempfile
+import hashlib
 import unittest
 from pathlib import Path
 
-check = runpy.run_path(Path(__file__).with_name("bootstrap-device.py"))["inspect_device"]
+module = runpy.run_path(Path(__file__).with_name("bootstrap-device.py"))
+check = module["inspect_device"]
+inspect_candidate = module["inspect_candidate"]
 CERT = "a" * 64
 
 class BootstrapEvidenceTests(unittest.TestCase):
@@ -75,6 +79,39 @@ class BootstrapEvidenceTests(unittest.TestCase):
             return self.responses[tool]
         with self.assertRaisesRegex(ValueError, "não foi copiado"):
             check(33, 31, 36, CERT, no_copy)
+
+    def test_candidate_verifies_signature_hash_and_floor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            self.responses["aapt"] = "package: name='com.bevans.app' versionCode='37'"
+            result = inspect_candidate(candidate, self.probe(), CERT, self.command)
+            self.assertEqual(result["candidateVersionCode"], 37)
+            self.assertEqual(result["candidateSha256"], hashlib.sha256(candidate.read_bytes()).hexdigest())
+
+    def test_candidate_downgrade_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            with self.assertRaisesRegex(ValueError, "não supera"):
+                inspect_candidate(candidate, self.probe(), CERT, self.command)
+
+    def test_candidate_wrong_signer_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            self.responses["apksigner"] = "Signer #1 certificate SHA-256 digest: " + "b" * 64
+            with self.assertRaisesRegex(ValueError, "Certificado"):
+                inspect_candidate(candidate, self.probe(expected="b"*64), CERT, self.command)
+
+    def test_candidate_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            original = Path(temp) / "bootstrap.apk"
+            original.write_bytes(b"synthetic candidate")
+            link = Path(temp) / "link.apk"
+            link.symlink_to(original)
+            with self.assertRaisesRegex(ValueError, "ausente ou inválido"):
+                inspect_candidate(link, {"bootstrapMinimum": 37}, CERT, self.command)
 
     def test_no_install_or_device_mutation(self):
         self.probe()
