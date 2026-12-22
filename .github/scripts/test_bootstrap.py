@@ -105,6 +105,18 @@ class BootstrapEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Certificado"):
                 inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
 
+    def test_candidate_mutation_during_verification_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            self.responses["aapt"] = "package: name='com.bevans.app' versionCode='37'"
+            def mutating_command(tool, *args):
+                if tool == "aapt":
+                    candidate.write_bytes(b"changed apk candidate")
+                return self.responses[tool]
+            with self.assertRaisesRegex(ValueError, "alterado"):
+                inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, mutating_command)
+
     def test_candidate_symlink_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             original = Path(temp) / "bootstrap.apk"
