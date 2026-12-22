@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createUpdateController} from '../updates/controller.ts';
-import {CERT,PACKAGE,ABIS,artifactUrl} from '../updates/index.ts';
-const m={schema:1,channel:'stable',packageName:PACKAGE,certificateSha256:CERT,versionName:'1.1.0',versionCode:12,commitSha:'a'.repeat(40),releasedAt:'2026-12-14T12:00:00.000Z',runtimeId:'b'.repeat(64),minAndroidSdk:28,minInstalledVersionCode:1,notes:'Fixture',artifacts:['arm64','universal'].map(variant=>({variant,abis:[...ABIS[variant]],url:artifactUrl('1.1.0',12,variant),bytes:1000,sha256:'c'.repeat(64)}))};
+import {CERT,PACKAGE,ABIS,privateArtifactPath} from '../updates/index.ts';
+const m={schema:2,channel:'stable',packageName:PACKAGE,certificateSha256:CERT,versionName:'1.1.0',versionCode:12,commitSha:'a'.repeat(40),releasedAt:'2026-12-14T12:00:00.000Z',runtimeId:'b'.repeat(64),minAndroidSdk:28,minInstalledVersionCode:1,notes:'Fixture',artifacts:['arm64','universal'].map(variant=>({variant,abis:[...ABIS[variant]],url:privateArtifactPath('stable',12,variant),bytes:1000,sha256:'c'.repeat(64)}))};
 const native=(overrides={})=>{let calls=0,cancels=0;return {get calls(){return calls},get cancels(){return cancels},installed:async()=>({configured:true,versionCode:11,versionName:'1.0.0',packageName:PACKAGE,certificateSha256:CERT,androidSdk:35,abis:['arm64-v8a']}),consultar:async()=>{calls++;return JSON.stringify(m)},baixar:async()=>({bytes:1000,sha256:m.artifacts[0].sha256,packageName:PACKAGE,certificateSha256:CERT,versionCode:12,versionName:'1.1.0'}),cancelar(){cancels++},addListener:()=>({remove(){}}),...overrides}};
 test('atualizador consulta com limite, prepara APK e nunca lança instalador',async()=>{
  const n=native(),c=createUpdateController(n,()=>123456);
@@ -78,4 +78,13 @@ test('consulta Wi-Fi de sessão anterior não inicia download na conta nova',asy
  const c=createUpdateController(native({preferencias:async()=>({channel:'stable',wifiAuto:true}),wifi:()=>{started();return new Promise(r=>finish=r);},baixar:async()=>{downloads++;throw Error('unexpected');}}));
  c.session('a');await c.preferences();await c.check();const work=c.auto();await begin;
  c.session('b');await c.preferences();await c.check();finish(true);await work;assert.equal(downloads,0);
+});
+
+test('controlador recusa manifesto legado schema 1 e não libera APK público',async()=>{
+ const legacy={...m,schema:1};
+ const c=createUpdateController(native({consultar:async()=>JSON.stringify(legacy)}));
+ await c.check();
+ assert.equal(c.snapshot().phase,'error');
+ assert.equal(c.snapshot().decision,null);
+ assert.equal(c.snapshot().manifest,null);
 });
