@@ -34,6 +34,7 @@ def inspect_device(remote, distributed, highwater, expected, command=run):
             raise ValueError("APK instalado não foi copiado integralmente")
         if base() != source:
             raise ValueError("Instalação mudou durante leitura")
+        before = pulled.stat()
         verify = command("apksigner", "verify", "--print-certs", target)
         signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", verify, re.M)
         if [s.lower() for s in signers] != [expected.lower()]:
@@ -43,6 +44,9 @@ def inspect_device(remote, distributed, highwater, expected, command=run):
         if not match:
             raise ValueError("Identidade Android inválida")
         installed = int(match[1])
+        after = pulled.stat()
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+            raise ValueError("APK instalado alterado durante validação")
     if remote is None and distributed is None and highwater is None:
         return dict(installed=installed, certificateSha256=expected)
     if any(type(v) is not int for v in (remote, distributed, highwater)) or min(remote, distributed, installed) < 1 or highwater < 0:
