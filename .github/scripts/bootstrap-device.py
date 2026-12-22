@@ -59,12 +59,12 @@ def inspect_candidate(candidate, evidence, expected, command=run):
         raise ValueError("APK candidato ausente ou inválido")
     before = path.stat()
     verification = command("apksigner", "verify", "--print-certs", str(path))
-    signers = re.findall(r"^Signer #\\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
                          verification, re.M)
     if [s.lower() for s in signers] != [expected.lower()]:
         raise ValueError("Certificado candidato incompatível")
     badging = command("aapt", "dump", "badging", str(path))
-    match = re.match(r"package: name='com\\.bevans\\.app' versionCode='([1-9][0-9]*)'", badging)
+    match = re.match(r"package: name='com\.bevans\.app' versionCode='([1-9][0-9]*)'", badging)
     if not match:
         raise ValueError("Pacote candidato inválido")
     code = int(match[1])
