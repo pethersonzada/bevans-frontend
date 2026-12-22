@@ -102,7 +102,7 @@ class BootstrapEvidenceTests(unittest.TestCase):
             candidate.write_bytes(b"synthetic candidate")
             self.responses["apksigner"] = "Signer #1 certificate SHA-256 digest: " + "b" * 64
             with self.assertRaisesRegex(ValueError, "Certificado"):
-                inspect_candidate(candidate, self.probe(expected="b"*64), CERT, self.command)
+                inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
 
     def test_candidate_symlink_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
