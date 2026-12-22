@@ -24,6 +24,7 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
           pkg.dependencies['expo-router'] = '57.0.32';
           pkg.overrides.plist = '^5.0.1';
+          pkg.overrides.domutils = '^4.0.3';
           pkg.overrides.expo = {
             'expo-router': {
               '.': '$expo-router',
