@@ -3,6 +3,7 @@ import runpy
 import tempfile
 import hashlib
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 module = runpy.run_path(Path(__file__).with_name("bootstrap-device.py"))
@@ -161,6 +162,14 @@ class BootstrapEvidenceTests(unittest.TestCase):
             link.symlink_to(original)
             with self.assertRaisesRegex(ValueError, "ausente ou inválido"):
                 inspect_candidate(link, {"bootstrapMinimum": 37}, CERT, self.command)
+
+    def test_cli_reports_validation_failure_without_traceback(self):
+        script = Path(__file__).with_name("bootstrap-device.py")
+        with patch("sys.argv", [str(script)]):
+            with patch("subprocess.run") as subprocess_run:
+                subprocess_run.return_value.stdout = ""
+                with self.assertRaisesRegex(SystemExit, "Homologação bloqueada: APK base ausente"):
+                    runpy.run_path(script, run_name="__main__")
 
     def test_no_install_or_device_mutation(self):
         self.probe()
