@@ -57,6 +57,7 @@ def inspect_candidate(candidate, evidence, expected, command=run):
     path = Path(candidate)
     if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size < 2**31:
         raise ValueError("APK candidato ausente ou inválido")
+    before = path.stat()
     verification = command("apksigner", "verify", "--print-certs", str(path))
     signers = re.findall(r"^Signer #\\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
                          verification, re.M)
@@ -73,6 +74,9 @@ def inspect_candidate(candidate, evidence, expected, command=run):
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             h.update(chunk)
+    after = path.stat()
+    if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+        raise ValueError("APK candidato alterado durante validação")
     return {"candidateVersionCode": code, "candidateSha256": h.hexdigest(),
             "certificateSha256": expected, "candidateBytes": path.stat().st_size}
 
