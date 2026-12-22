@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/scripts/bootstrap-device.py'
       - '.github/scripts/test_bootstrap.py'
+      - '.github/scripts/README-bootstrap.md'
       - '.github/workflows/android-bootstrap-evidence.yml'
   workflow_dispatch:
 permissions:
@@ -20,4 +21,6 @@ jobs:
         with:
           python-version: '3.11'
       - name: Regressões sem dispositivo e sem credenciais
-        run: python3 -m unittest discover -s .github/scripts -p test_bootstrap.py -v
+        run: |
+          python3 -m unittest discover -s .github/scripts -p test_bootstrap.py -v
+          python3 .github/scripts/bootstrap-device.py --help
