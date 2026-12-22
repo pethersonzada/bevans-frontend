@@ -114,6 +114,22 @@ class BootstrapEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Certificado"):
                 inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
 
+    def test_candidate_wrong_package_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            self.responses["aapt"] = "package: name='com.other.app' versionCode='37'"
+            with self.assertRaisesRegex(ValueError, "Pacote candidato inválido"):
+                inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
+
+    def test_candidate_multiple_signers_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            candidate = Path(temp) / "bootstrap.apk"
+            candidate.write_bytes(b"synthetic candidate")
+            self.responses["apksigner"] += "\\nSigner #2 certificate SHA-256 digest: " + CERT
+            with self.assertRaisesRegex(ValueError, "Certificado candidato incompatível"):
+                inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
+
     def test_installed_apk_mutation_during_verification_rejected(self):
         def mutating_command(tool, *args):
             if tool == "adb" and args[0] == "pull":
