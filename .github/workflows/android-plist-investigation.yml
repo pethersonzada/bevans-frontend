@@ -1,0 +1,54 @@
+name: Android dependency audit verification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-plist-investigation.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve plist override and audit without changing repository
+        working-directory: apps/mobile
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'package.json';
+          const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+          pkg.dependencies['expo-router'] = '57.0.32';
+          pkg.overrides.plist = '^5.0.1';
+          pkg.overrides.domutils = '^4.0.3';
+          pkg.overrides['css-select'] = '6.0.0';
+          pkg.overrides.expo = {
+            'expo-router': {
+              '.': '$expo-router',
+              'query-string': {
+                '.': '9.5.1',
+                'decode-uri-component': '0.5.1'
+              }
+            }
+          };
+          fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-fund
+          node scripts/patch-expo-router-query-string.cjs
+          npm audit --audit-level=low
+          npm run check
+          npm run bundle:android
+      - name: Upload proposed lockfile and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-plist-resolution
+          path: |
+            apps/mobile/package.json
+            apps/mobile/package-lock.json
+          retention-days: 1
