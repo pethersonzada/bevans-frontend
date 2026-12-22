@@ -84,8 +84,9 @@ class BootstrapEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             candidate = Path(temp) / "bootstrap.apk"
             candidate.write_bytes(b"synthetic candidate")
+            evidence = self.probe()
             self.responses["aapt"] = "package: name='com.bevans.app' versionCode='37'"
-            result = inspect_candidate(candidate, self.probe(), CERT, self.command)
+            result = inspect_candidate(candidate, evidence, CERT, self.command)
             self.assertEqual(result["candidateVersionCode"], 37)
             self.assertEqual(result["candidateSha256"], hashlib.sha256(candidate.read_bytes()).hexdigest())
 
