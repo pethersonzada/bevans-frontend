@@ -50,6 +50,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add apps/mobile/package.json apps/mobile/package-lock.json
           git diff --cached --quiet || git commit -m 'fix(android): resolve plist audit with validated lockfile'
+          git fetch origin fix/android-plist-audit
+          git rebase origin/fix/android-plist-audit
           git push origin HEAD:fix/android-plist-audit
       - name: Upload proposed lockfile and manifest
         if: always()
