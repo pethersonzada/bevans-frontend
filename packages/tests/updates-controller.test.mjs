@@ -88,3 +88,19 @@ test('controlador recusa manifesto legado schema 1 e não libera APK público',a
  assert.equal(c.snapshot().decision,null);
  assert.equal(c.snapshot().manifest,null);
 });
+
+test('controlador recusa caminhos externos e canais trocados antes de permitir download',async()=>{
+ for(const candidate of [
+  {...m,artifacts:[{...m.artifacts[0],url:'https://github.com/example/releases/download/app.apk'},m.artifacts[1]]},
+  {...m,artifacts:[{...m.artifacts[0],url:'//evil.invalid/app.apk'},m.artifacts[1]]},
+  {...m,channel:'experimental'},
+ ]){
+  let downloads=0;
+  const c=createUpdateController(native({consultar:async()=>JSON.stringify(candidate),baixar:async()=>{downloads++;throw Error('download indevido');}}));
+  await c.check();
+  assert.equal(c.snapshot().phase,'error');
+  assert.equal(c.snapshot().decision,null);
+  await c.download();
+  assert.equal(downloads,0);
+ }
+});
