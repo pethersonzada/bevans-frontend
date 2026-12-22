@@ -105,5 +105,7 @@ if __name__ == "__main__":
         if args.candidate_apk:
             evidence["candidate"] = inspect_candidate(args.candidate_apk, evidence, cert)
         print(json.dumps(evidence))
+    except ValueError as error:
+        raise SystemExit(f"Homologação bloqueada: {error}") from None
     except (OSError, subprocess.SubprocessError):
         raise SystemExit("Confira adb, aparelho autorizado e Build Tools. Evidência indisponível.") from None
