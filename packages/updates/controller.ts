@@ -1,4 +1,4 @@
-import {parseManifest,decideUpdate,verifyApk,type Manifest,type Artifact,type Installed,type UpdateDecision,type Channel} from './index.ts';
+import {parsePrivateManifest,decideUpdate,verifyApk,type Manifest,type Artifact,type Installed,type UpdateDecision,type Channel} from './index.ts';
 import type {Maintenance} from './maintenance.ts';
 export type UpdateTransport={
  installed():Promise<Installed & {configured:boolean}>;
@@ -86,7 +86,7 @@ return {
    publish({installed,lastCheck:now()});
    if(!installed.configured){publish({phase:'unconfigured',message:'Canal assinado ainda não configurado.'});return;}
    // O módulo nativo verifica a assinatura destacada com chave pública compilada, antes de devolver bytes.
-   const manifest=parseManifest(JSON.parse(await native.consultar(state.channel)));if(own!==generation)return;
+   const manifest=parsePrivateManifest(JSON.parse(await native.consultar(state.channel)));if(own!==generation)return;
    if(manifest.channel!==state.channel)throw Error('Canal divergente.');
    publish({manifest,decision:decideUpdate(manifest,installed),phase:'idle'});
   }catch(e){if(own===generation)publish({phase:'error',message:errorText(e)});}
