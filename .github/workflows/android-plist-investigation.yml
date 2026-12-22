@@ -22,6 +22,7 @@ jobs:
           const fs = require('node:fs');
           const file = 'package.json';
           const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+          pkg.dependencies['expo-router'] = '57.0.32';
           pkg.overrides.plist = '^5.0.1';
           pkg.overrides.expo = {
             'expo-router': {
