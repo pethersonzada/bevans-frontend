@@ -114,6 +114,17 @@ class BootstrapEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Certificado"):
                 inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
 
+    def test_installed_apk_mutation_during_verification_rejected(self):
+        def mutating_command(tool, *args):
+            if tool == "adb" and args[0] == "pull":
+                Path(args[2]).write_bytes(b"synthetic apk")
+                return "1 file pulled"
+            if tool == "aapt":
+                Path(args[-1]).write_bytes(b"changed apk during validation")
+            return self.responses[tool]
+        with self.assertRaisesRegex(ValueError, "instalado alterado"):
+            check(33, 31, 36, CERT, mutating_command)
+
     def test_candidate_mutation_during_verification_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             candidate = Path(temp) / "bootstrap.apk"
