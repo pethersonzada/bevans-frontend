@@ -7,6 +7,7 @@ test('parser CSS corrigido mantém contrato do css-select',async()=>{
  assert.equal(css.stringify(css.parse(selector)),selector);
  const {Element}=require('domhandler');
  const node=new Element('path',{class:'active'},[]);
- assert.equal(select.is(node,'path.active'),true);
- assert.equal(select.is(node,'path.inactive'),false);
+ const adapter={...require('domutils'),isTag:require('domhandler').isTag};
+ assert.equal(select.is(node,'path.active',{adapter}),true);
+ assert.equal(select.is(node,'path.inactive',{adapter}),false);
 });
