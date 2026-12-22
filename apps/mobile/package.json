@@ -31,7 +31,7 @@
     "expo-linking": "~57.0.13",
     "expo-location": "~57.0.24",
     "expo-notifications": "~57.0.26",
-    "expo-router": "~57.0.30",
+    "expo-router": "57.0.32",
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
@@ -72,6 +72,18 @@
         "decode-uri-component": "0.5.1"
       }
     },
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "plist": "^5.0.1",
+    "domutils": "^4.0.3",
+    "css-select": "6.0.0",
+    "expo": {
+      "expo-router": {
+        ".": "$expo-router",
+        "query-string": {
+          ".": "9.5.1",
+          "decode-uri-component": "0.5.1"
+        }
+      }
+    }
   }
 }
