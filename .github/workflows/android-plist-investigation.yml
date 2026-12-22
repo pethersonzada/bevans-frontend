@@ -1,0 +1,33 @@
+name: Android plist lockfile investigation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-plist-investigation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve plist override and audit without changing repository
+        working-directory: apps/mobile
+        run: |
+          npm pkg set 'overrides.plist=^5.0.1'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=low
+      - name: Upload proposed lockfile and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-plist-resolution
+          path: |
+            apps/mobile/package.json
+            apps/mobile/package-lock.json
+          retention-days: 1
