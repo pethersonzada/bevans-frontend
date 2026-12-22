@@ -28,18 +28,21 @@ def inspect_device(remote, distributed, highwater, expected, command=run):
     with tempfile.TemporaryDirectory() as temp:
         target = str(Path(temp) / "installed.apk")
         command("adb", "pull", source, target)
+        pulled = Path(target)
+        if not pulled.is_file() or pulled.is_symlink() or pulled.stat().st_size == 0:
+            raise ValueError("APK instalado não foi copiado integralmente")
         if base() != source:
             raise ValueError("Instalação mudou durante leitura")
         verify = command("apksigner", "verify", "--print-certs", target)
         signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", verify, re.M)
-        if [s.lower() for s in signers] != [expected]:
+        if [s.lower() for s in signers] != [expected.lower()]:
             raise ValueError("Assinatura instalada incompatível")
         package = command("aapt", "dump", "badging", target)
         match = re.match(r"package: name='com\.bevans\.app' versionCode='([1-9][0-9]*)'", package)
         if not match:
             raise ValueError("Identidade Android inválida")
         installed = int(match[1])
-    if min(remote, distributed, installed) < 1 or highwater < 0:
+    if any(type(v) is not int for v in (remote, distributed, highwater)) or min(remote, distributed, installed) < 1 or highwater < 0:
         raise ValueError("Versionamento inválido")
     baseline = max(installed, remote, distributed, highwater)
     if baseline + 2 > LIMIT:
