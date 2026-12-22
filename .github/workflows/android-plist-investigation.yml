@@ -32,7 +32,7 @@ jobs:
               }
             }
           };
-          fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\\n');
+          fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-fund
