@@ -43,6 +43,8 @@ def inspect_device(remote, distributed, highwater, expected, command=run):
         if not match:
             raise ValueError("Identidade Android inválida")
         installed = int(match[1])
+    if remote is None and distributed is None and highwater is None:
+        return dict(installed=installed, certificateSha256=expected)
     if any(type(v) is not int for v in (remote, distributed, highwater)) or min(remote, distributed, installed) < 1 or highwater < 0:
         raise ValueError("Versionamento inválido")
     baseline = max(installed, remote, distributed, highwater)
@@ -84,9 +86,14 @@ def inspect_candidate(candidate, evidence, expected, command=run):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("remote", "distributed", "highwater"):
-        parser.add_argument("--" + field, type=int, required=True)
+        parser.add_argument("--" + field, type=int)
     parser.add_argument("--candidate-apk", help="APK de homologação local, sem instalar")
     args = parser.parse_args()
+    supplied = [getattr(args, key) is not None for key in ("remote", "distributed", "highwater")]
+    if any(supplied) and not all(supplied):
+        parser.error("--remote, --distributed e --highwater devem ser fornecidos juntos")
+    if args.candidate_apk and not all(supplied):
+        parser.error("--candidate-apk exige --remote, --distributed e --highwater")
     contract = Path(__file__).resolve().parents[2] / "packages/updates/index.ts"
     cert, = re.findall(r"export const CERT\s*=\s*['\"]([a-f0-9]{64})['\"]", contract.read_text())
     try:
