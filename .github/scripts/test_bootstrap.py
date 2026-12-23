@@ -127,7 +127,7 @@ class BootstrapEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             candidate = Path(temp) / "bootstrap.apk"
             candidate.write_bytes(b"synthetic candidate")
-            self.responses["apksigner"] += "\\nSigner #2 certificate SHA-256 digest: " + CERT
+            self.responses["apksigner"] += "\nSigner #2 certificate SHA-256 digest: " + CERT
             with self.assertRaisesRegex(ValueError, "Certificado candidato incompatível"):
                 inspect_candidate(candidate, {"bootstrapMinimum": 37}, CERT, self.command)
 
