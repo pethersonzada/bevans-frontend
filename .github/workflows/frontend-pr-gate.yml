@@ -96,6 +96,7 @@ jobs:
           .github/workflows/excursion-passenger-contract.yml
           .github/workflows/update-native-validation.yml
           .github/workflows/update-release-dry-run.yml
+          .github/workflows/bevans-update-release.yml
           .github/workflows/update-reservation-contract.yml
           .github/workflows/assistente-publico.yml
   gate:
