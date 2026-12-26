@@ -24,11 +24,13 @@ export type MaintenanceDeps={
 };
 export type Maintenance={
  acquire():Promise<LeaseProof|null>;
+ failureReason?():string;
  confirm(id:string):Promise<LeaseProof|null>;
  reconcile(status:NativeInstallState):Promise<void>;
 };
 const ROOT='/atualizacoes/reserva';
 export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
+ let failure='';
  let guard:LocalGuard|null=null;
  let heldUid:string|null=null;
  let holdDeadline=0;
@@ -46,17 +48,20 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
   return parseLease(raw,record.id,phase,Math.max(0,d.now()-start));
  }
  return {
+  failureReason:()=>failure,
   acquire:()=>serial(async()=>{
-   const s=d.session();if(!s||!s.current()||!await d.localIdle(s))return null;
+   failure='';
+   const s=d.session();if(!s||!s.current()){failure='Entre novamente para verificar a segurança da instalação.';return null;}
+   if(!await d.localIdle(s)){failure='Encerre viagens e navegação, volte ao aplicativo e tente novamente.';return null;}
    if(heldUid&&heldUid!==s.uid)unlock();
    // The controller must first prove native session idle. Never reuse a prior pending session for a new install.
    const prior=await d.read();
    if(prior){
-    if(prior.uid===s.uid){if(!await release(s,prior)){unlock();return null;}}
+    if(prior.uid===s.uid){if(!await release(s,prior)){failure='Não foi possível liberar a tentativa anterior. Confira a conexão e tente novamente.';unlock();return null;}}
     else {await d.write(null);unlock();} // previous account's lease expires server-side
    }
-   if(!s.current()||!await d.localIdle(s))return null;
-   guard=d.freeze();if(!guard)return null;heldUid=s.uid;
+   if(!s.current()||!await d.localIdle(s)){failure='A operação mudou. Encerre viagens e navegação e tente novamente.';return null;}
+   guard=d.freeze();if(!guard){failure='Aguarde as alterações em andamento e tente novamente.';return null;}heldUid=s.uid;
    let record:MaintenanceRecord|null=null;
    try{
     record={id:d.newId(),uid:s.uid};
@@ -65,7 +70,7 @@ export function createMaintenanceCoordinator(d:MaintenanceDeps):Maintenance{
     const proof=await grant(s,record,'PREPARACAO','POST','');
     if(!s.current()||!await d.localIdle(s)||!guard.acknowledge(true))throw Error('Estado operacional alterado.');
     holdDeadline=d.now()+proof.validForMs;return proof;
-   }catch{if(record)await release(s,record);unlock();return null;}
+   }catch(error){const status=(error as {status?:unknown})?.status;failure=status===409?'Há uma viagem ou operação em andamento. Encerre-a e tente novamente.':'Não foi possível confirmar a segurança no servidor. Confira a conexão e tente novamente.';if(record)await release(s,record);unlock();return null;}
   }),
   confirm:(id)=>serial(async()=>{
    const s=d.session(),record=await d.read();

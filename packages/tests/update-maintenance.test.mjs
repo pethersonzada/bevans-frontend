@@ -38,3 +38,10 @@ test('cancelamento não confirmado mantém reserva; não confunde falha com term
  const x=fixture();await x.c.acquire();x.setNet(false);x.setCanCancel(false);await x.c.reconcile({sessionId:1,leaseId:id,state:'pending'});assert.equal(x.cancelled,1);assert.ok(x.lease&&x.record&&x.held);
  x.setNet(true);await x.c.reconcile({sessionId:-1,state:'idle'});assert.equal(x.lease,false);assert.equal(x.held,false);
 });
+test('explica bloqueio local e indisponibilidade ou conflito da reserva sem liberar instalação',async()=>{
+ const local=fixture();local.setIdle(false);assert.equal(await local.c.acquire(),null);assert.match(local.c.failureReason(),/viagens e navegação/);assert.equal(local.calls.length,0);
+ for(const status of [409,500]){
+  const x=fixture(),original=x.d.request;x.d.request=async(s,path,method,...args)=>{if(method==='POST')throw Object.assign(new Error('erro'),{status});return original(s,path,method,...args);};
+  assert.equal(await x.c.acquire(),null);assert.match(x.c.failureReason(),status===409?/viagem ou operação/:/servidor/);assert.equal(x.held,false);
+ }
+});
