@@ -6,7 +6,7 @@
 2. No Google Cloud/Firebase, cadastrar SHA-1 e SHA-256 da **chave que assina o APK efetivamente instalado** para o pacote `com.bevans.app`. Não confundir certificado debug, upload e release.
 3. Definir `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` como o **OAuth client ID de tipo Web**, associado ao projeto Firebase. É identificador público, não client secret. Injetar no build, não codificar credenciais no repositório.
 4. Gerar novo APK nativo: o APK 1.0.0 existente não contém o módulo Google Sign-In. Expo Go não substitui o build nativo.
-5. Confirmar que o backend autoriza exclusivamente o UID do Firebase do token autenticado. **Nunca** associar perfis antigos pelo e-mail do Google. Para contas já existentes com UID distinto, implementar vinculação explícita com reautenticação antes de habilitar o acesso.
+5. Confirmar que o backend autoriza exclusivamente o UID do Firebase do token autenticado. **Nunca** associar perfis antigos pelo e-mail do Google. Para contas existentes, usar Perfil > Conta > Vincular Google. A operação exige a senha atual e vincula a credencial Google ao mesmo UID Firebase; credenciais vinculadas a outro UID são recusadas.
 
 ## Testes antes de liberar
 
@@ -30,7 +30,7 @@ Com `GOOGLE_SERVICES_JSON` apontando para o arquivo do projeto `bevans-auth` e `
 
 Opcionalmente, defina `BEVANS_VERIFY_APK` para executar `apksigner verify --print-certs` e comparar o SHA-1 do certificado assinado com o cliente OAuth Android no `google-services.json`. O APK `BeVans-1.0.0-arm64.apk` existente foi verificado com sucesso em 26/12/2026, mas **não inclui o novo login Google**. Repetir a verificação no APK reconstruído.
 
-Conta Google autenticada sem perfil existente retorna erro controlado e exige cadastro ou vinculação explícita; o fluxo não cria perfil automaticamente.
+Conta Google autenticada sem perfil existente retorna erro controlado; o fluxo não cria perfil automaticamente. Para vincular uma conta existente, entre primeiro com senha e use a opção no perfil.
 
 ### Limites da validação
 
