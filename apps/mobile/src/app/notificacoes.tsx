@@ -220,6 +220,7 @@ export function Central({
 
     const abrirDestino=(n:Notificacao)=>void run(async()=>{
         const route=await destinoAutorizadoNotificacao(n,motorista,usuarioId);
+        if (!n.lidaEm) await lerNotificacao(n.id);
         if(mounted.current)router.push(route);
     });
     const marcarTodas = () => void run(marcarTodasComoLidas);

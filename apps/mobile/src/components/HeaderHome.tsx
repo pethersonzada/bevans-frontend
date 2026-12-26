@@ -14,7 +14,7 @@ export function HeaderHome({ nome }: { nome: string }) {
     const [agora, setAgora] = useState(() => new Date());
     useFocusedPolling(async () => setAgora(new Date()), 60000, 'header:data');
     return <View style={[styles.header, {
-        paddingTop: insets.top + theme.spacing.md,
+        paddingTop: insets.top + theme.spacing.sm,
         paddingHorizontal: margem,
     }]}>
         <View style={[styles.headerContent, { maxWidth: (theme.layout?.contentMaxWidth ?? 600) - margem * 2 }]}>
@@ -28,11 +28,11 @@ export function HeaderHome({ nome }: { nome: string }) {
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-    header: { paddingBottom: theme.spacing.lg, alignItems: 'center',
+    header: { paddingBottom: theme.spacing.sm, alignItems: 'center',
         backgroundColor: theme.colors.surface, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
     headerContent: { width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
     textGroup: { flex: 1, minWidth: 0, gap: 2 },
     dateText: { fontSize: theme.typography.size.small, color: theme.colors.textLight,
         textTransform: 'uppercase', fontWeight: '600', letterSpacing: 0.5 },
-    welcome: { fontSize: 22, fontWeight: theme.typography.weight.bold, color: theme.colors.text, flexShrink: 1 },
+    welcome: { fontSize: 19, fontWeight: theme.typography.weight.bold, color: theme.colors.text, flexShrink: 1 },
 }));

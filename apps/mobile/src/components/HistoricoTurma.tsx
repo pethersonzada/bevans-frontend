@@ -8,9 +8,9 @@ import { consultarHistoricoTurma, dataRegistroHistorico, rotuloHistoricoPassagei
 import { theme } from '../styles/theme';
 import { themedStyles } from '../styles/themedStyles';
 
-export function HistoricoTurma({turmaId,owner,motorista=false}:{turmaId:number;owner:string;motorista?:boolean}){
+export function HistoricoTurma({turmaId,owner,motorista=false,initialOpen=false}:{turmaId:number;owner:string;motorista?:boolean;initialOpen?:boolean}){
     useThemeRevision();
-    const [aberto,setAberto]=useState(false);
+    const [aberto,setAberto]=useState(initialOpen);
     const [cursores,setCursores]=useState<(number|null)[]>([null]);
     const cursor=cursores.at(-1)??null;
     const {data,error,reload,lastUpdatedAt,isFetching}=useRemoteResource(
@@ -31,7 +31,7 @@ export function HistoricoTurma({turmaId,owner,motorista=false}:{turmaId:number;o
                 <AsyncState status="empty" title="Histórico indisponível" message="Não há viagens concluídas disponíveis para esta conta." onAction={reload} actionLabel="Atualizar"/>:lista.length===0?
                 <AsyncState status="empty" title="Nenhuma viagem nesta página"/>:lista.map(r=>
                     <View key={r.viagemId} style={styles.registro}>
-                        <Text style={styles.nome}>{r.sentido==='IDA'?'Ida':'Volta'} · {r.modalidade==='PRIVADA'?'Privada':r.modalidade==='PUBLICA'?'Pública':r.modalidade}</Text>
+                        <Text style={styles.nome}>{r.sentido==='IDA'?'Ida':'Volta'} · {r.modalidade==='PRIVADA'?'Privada':r.modalidade==='PUBLICA'?'Pública':r.modalidade??'Modalidade não informada'}</Text>
                         <Text style={styles.detalhe}>Registro: {dataRegistroHistorico(r.dataCriacao)}</Text>
                         <Text style={styles.detalhe}>{motorista?'Viagem concluída':rotuloHistoricoPassageiro(r.estadoPassageiro)}</Text>
                     </View>

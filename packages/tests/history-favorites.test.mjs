@@ -9,6 +9,8 @@ test('histórico autorizado usa cursor estrito, projeção mínima e 404 indisti
  assert.equal(first.registros[0].gps,undefined);assert.equal(first.registros[0].telefone,undefined);
  assert.equal(dataRegistroHistorico(first.registros[0].dataCriacao),'14/12/2026 às 07:30');
  assert.equal(rotuloHistoricoPassageiro(first.registros[0].estadoPassageiro),'Desembarque registrado');
+ const legados=await consultarHistoricoTurma(async()=>[{...r(100),modalidade:null},{...r(99),modalidade:'PRIVADA'}],7,null);assert.equal(legados.registros[0].modalidade,null);assert.equal(legados.registros[1].modalidade,'PRIVADA');
+ await assert.rejects(()=>consultarHistoricoTurma(async()=>[{...r(100),modalidade:7}],7,null),/formato inválido/);
  const second=await consultarHistoricoTurma(async p=>{assert.equal(p,'/turmas/7/historico?antes=99');return [r(98)]},7,99);assert.equal(second.registros[0].viagemId,98);
  assert.deepEqual(await consultarHistoricoTurma(async()=>{throw Object.assign(Error('Recurso indisponível.'),{status:404})},7,null),{registros:[],indisponivel:true});
  await assert.rejects(()=>consultarHistoricoTurma(async()=>{throw Object.assign(Error('Sessão'),{status:401})},7,null),/Sessão/);

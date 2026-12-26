@@ -1,11 +1,11 @@
-import { getThemeMode, type ThemeMode } from './theme';
+import { getThemeKey } from './theme';
 
 // Evaluate each stylesheet once per palette. Reading a style follows the active
 // palette without remounting the component or recreating styles on every render.
 export function themedStyles<T extends object>(factory: () => T): T {
-    const cache = new Map<ThemeMode, T>();
+    const cache = new Map<string, T>();
     const current = () => {
-        const mode = getThemeMode();
+        const mode = getThemeKey();
         let value = cache.get(mode);
         if (!value) { value = factory(); cache.set(mode, value); }
         return value;
