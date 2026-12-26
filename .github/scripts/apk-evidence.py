@@ -8,7 +8,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-CERT = "5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8"
+CERT = "94acc46be73096c265c93ad15a1f3fafc673cfc3e8d7647ab7cd19f0a7abcaa8"
 PACKAGE = "com.bevans.app"
 ABIS = {"universal": {"armeabi-v7a", "arm64-v8a", "x86", "x86_64"}, "arm64": {"arm64-v8a"}}
 
