@@ -190,7 +190,8 @@ jobs:
           export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/bevans-release-google-services.json"
           printf '%s' "$FIREBASE_CONFIG" > "$GOOGLE_SERVICES_JSON"
           trap 'rm -f "$GOOGLE_SERVICES_JSON"' EXIT
-          node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.GOOGLE_SERVICES_JSON)); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")) throw Error("Firebase incompatível")'
+          export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID="$(node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.GOOGLE_SERVICES_JSON)); const a=c.client?.filter(x=>x.client_info?.android_client_info?.package_name==="com.bevans.app")||[]; const ids=[...new Set(a.flatMap(x=>x.oauth_client||[]).filter(x=>x.client_type===3).map(x=>x.client_id).filter(Boolean))]; if(ids.length!==1)throw Error("Cliente OAuth Web ausente ou ambíguo"); process.stdout.write(ids[0])')"
+          node scripts/validar-google-oauth.cjs
           npx expo prebuild --platform android --no-install
           cd android
           case "$VARIANT" in arm64) abis=arm64-v8a;; universal) abis=armeabi-v7a,arm64-v8a,x86,x86_64;; *) exit 1;; esac

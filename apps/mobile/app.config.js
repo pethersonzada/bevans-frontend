@@ -56,6 +56,7 @@ export default {
       "expo-splash-screen",
       "expo-status-bar",
       "expo-web-browser",
+      "@react-native-google-signin/google-signin",
       [
         "@rnmapbox/maps",
         {
