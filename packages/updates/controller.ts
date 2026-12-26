@@ -18,7 +18,7 @@ export type UpdateTransport={
  addListener(name:'progresso',listener:(p:{bytes:number;total:number})=>void):{remove():void};
 };
 export type InstallationStatus={state:string;sessionId:number;leaseId?:string;canConfirm:boolean;permission:boolean;history:string};
-type State={installation:InstallationStatus|null;channel:Channel;wifiAuto:boolean;installed:Installed|null;manifest:Manifest|null;decision:UpdateDecision|null;lastCheck:number|null;phase:'idle'|'checking'|'downloading'|'ready'|'error'|'unconfigured';progress:number;message:string;operation:'install'|'confirm'|null};
+type State={installation:InstallationStatus|null;channel:Channel;wifiAuto:boolean;installed:Installed|null;manifest:Manifest|null;decision:UpdateDecision|null;lastCheck:number|null;phase:'idle'|'checking'|'downloading'|'paused'|'ready'|'error'|'unconfigured';progress:number;message:string;operation:'install'|'confirm'|'pausing'|null};
 const initial:State={installation:null,channel:'stable',wifiAuto:false,installed:null,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0,message:'',operation:null};
 export function createUpdateController(native:UpdateTransport|null,now:()=>number=Date.now,maintenance?:Maintenance){
 let state=initial,generation=0,pending=false,scope='';
@@ -79,7 +79,7 @@ return {
  async preferences(){if(!native?.preferencias)return;const own=generation;try{const p=await native.preferencias();if(own===generation&&['stable','experimental'].includes(p.channel))publish(p);}catch{}},
  async prefer(channel:Channel,wifiAuto:boolean){if(pending||(state.installation?.sessionId??-1)>=0||!native?.preferir)return;pending=true;const own=generation;try{const saved=await native.preferir(channel,wifiAuto);if(own!==generation)return;if(!saved)throw Error('Preferências não salvas.');native.cancelar();generation++;publish({channel,wifiAuto,manifest:null,decision:null,lastCheck:null,phase:'idle',progress:0});}catch{if(own===generation)publish({message:'Não foi possível salvar as preferências.'});}finally{pending=false;}},
  async check(force=false){
-  if(pending||(state.installation?.sessionId??-1)>=0||(!force&&state.phase==='ready')||(!force&&state.lastCheck!==null&&now()-state.lastCheck<(state.phase==='error'?15*60*1000:6*60*60*1000)))return;
+  if(pending||(state.installation?.sessionId??-1)>=0||(!force&&(state.phase==='ready'||state.phase==='paused'))||(!force&&state.lastCheck!==null&&now()-state.lastCheck<(state.phase==='error'?15*60*1000:6*60*60*1000)))return;
   if(!native){publish({phase:'unconfigured',message:'Atualizador nativo indisponível nesta versão.'});return;}
   pending=true;const own=++generation;publish({phase:'checking',message:'',progress:0,manifest:null,decision:null});
   try{
@@ -103,14 +103,14 @@ return {
    verifyApk(manifest,artifact,actual);
    publish({phase:'ready',progress:1,message:'APK verificado. Pronto para solicitar instalação quando a proteção operacional permitir.'});
   }catch(e){if(own===generation){native.cancelar();publish({phase:'error',manifest:null,decision:null,lastCheck:null,message:errorText(e)});}}
-  finally{sub.remove();pending=false;}
+  finally{sub.remove();pending=false;if(state.operation==='pausing')publish({operation:null});}
  },
  async auto(){
-  if(pending||!state.wifiAuto||state.decision?.state!=='available'||state.phase==='ready'||!native?.wifi)return;
+  if(pending||!state.wifiAuto||state.decision?.state!=='available'||(state.phase==='ready'||state.phase==='paused')||!native?.wifi)return;
   const own=generation;
   try{const connected=await native.wifi();if(connected&&own===generation&&state.wifiAuto&&!pending)await this.download(true);}catch{/* Automatic checks must not fail the foreground monitor. */}
  },
- cancel(){generation++;native?.cancelar();publish({phase:'idle',progress:0,manifest:null,decision:null,lastCheck:null,message:'Download pausado. Pode ser retomado.'});},
+ cancel(){const downloading=state.phase==='downloading';generation++;native?.cancelar();if(downloading)publish({phase:'paused',operation:'pausing',message:'Download pausado. Pode ser retomado.'});else publish({phase:'idle',progress:0,manifest:null,decision:null,lastCheck:null,message:'Download pausado. Pode ser retomado.'});},
  async discard(){if(pending||(state.installation?.sessionId??-1)>=0)return;this.cancel();pending=true;const own=generation;try{const discarded=await native?.descartar?.();if(own===generation)publish({message:discarded?'Download descartado.':'Não foi possível descartar o download.'});}catch{if(own===generation)publish({message:'Não foi possível descartar o download.'});}finally{pending=false;}}
 };
 
