@@ -42,7 +42,7 @@ test('release exige impacto Android real, inclusive contratos compartilhados',()
 
 
 test('homologação exige autorização própria, identidade instalada e proíbe publicação',()=>{
- const h={...e,PURPOSE:'homologation',CHANNEL:'experimental',PUBLISH_REQUESTED:'false',RELEASE_ENABLED:'false',APPROVED_SHA:'',SAFETY_APPROVED_SHA:'',BACKEND_APPROVED_SHA:'',HOMOLOGATION_ENABLED:'true',HOMOLOGATION_APPROVED_SHA:sha,HOMOLOGATION_APPROVED_CODE:'12',HOMOLOGATION_APPROVED_CHANNEL:'experimental',INSTALLED_CERT_SHA256:'5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8'};
+ const h={...e,PURPOSE:'homologation',CHANNEL:'experimental',PUBLISH_REQUESTED:'false',RELEASE_ENABLED:'false',APPROVED_SHA:'',SAFETY_APPROVED_SHA:'',BACKEND_APPROVED_SHA:'',HOMOLOGATION_ENABLED:'true',HOMOLOGATION_APPROVED_SHA:sha,HOMOLOGATION_APPROVED_CODE:'12',HOMOLOGATION_APPROVED_CHANNEL:'experimental',INSTALLED_CERT_SHA256:'94acc46be73096c265c93ad15a1f3fafc673cfc3e8d7647ab7cd19f0a7abcaa8'};
  assert.equal(authorizeHomologation(h,sha,[]).code,12);
  assert.equal(authorizeHomologation({...h,CHANNEL:'stable',HOMOLOGATION_APPROVED_CHANNEL:'stable'},sha,[]).channel,'stable');
  for(const patch of [{PURPOSE:'release'},{CHANNEL:'stable'},{HOMOLOGATION_APPROVED_CHANNEL:'stable'},{PUBLISH_REQUESTED:'true'},{PUBLISH_REQUESTED:''},{HOMOLOGATION_ENABLED:'false'},{HOMOLOGATION_APPROVED_SHA:''},{HOMOLOGATION_APPROVED_CODE:'13'},{INSTALLED_CERT_SHA256:''},{INSTALLED_CERT_SHA256:'b'.repeat(64)},{LOCAL_ONLY:'false'},{GITHUB_REF:'refs/heads/ci/candidate'},{BASELINE_CODE:'12'}])assert.throws(()=>authorizeHomologation({...h,...patch},sha,[]));

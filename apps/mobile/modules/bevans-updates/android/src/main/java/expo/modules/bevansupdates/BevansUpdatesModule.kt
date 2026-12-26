@@ -26,7 +26,7 @@ import java.util.zip.ZipFile
 import org.json.JSONObject
 
 private const val PKG="com.bevans.app"
-private const val CERT="5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8"
+private const val CERT="94acc46be73096c265c93ad15a1f3fafc673cfc3e8d7647ab7cd19f0a7abcaa8"
 private const val PREFIX="/atualizacoes/distribuicao/"
 private val ARM=setOf("arm64-v8a")
 private val UNIVERSAL=setOf("arm64-v8a","armeabi-v7a","x86","x86_64")
