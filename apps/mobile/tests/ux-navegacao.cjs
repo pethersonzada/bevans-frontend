@@ -81,7 +81,7 @@ test('notification bell routes to the central with an accessible unread count',(
 test('profile keeps commercial contact driver-only and logout behind confirmation without notification shortcuts',()=>{
     for(const role of ['MOTORISTA','PASSAGEIRO']){
         let loggedOut=0;
-        const h=harness('src/app/(tabs)/perfil.tsx',{'../contexts/AuthContext':{useAuth:()=>({user:{id:'1',tipo:role,nome:'Pessoa de teste'},signOut:()=>{loggedOut++;}})},'../contexts/AppAlertContext':{useAppAlert:()=>({alert(){}})},'../components/AppModal':{AppModal:'Modal'},'../services/conta':{},'../components/FormFeedback':{FormFeedback:'Feedback'},'../components/LogoutConfirmation':{LogoutConfirmation:'Logout'},'../config/firebase':{auth:{currentUser:{email:'test@example.test'}}},'firebase/auth':{}});
+        const h=harness('src/app/(tabs)/perfil.tsx',{'../contexts/AuthContext':{useAuth:()=>({user:{id:'1',tipo:role,nome:'Pessoa de teste'},signOut:()=>{loggedOut++;}})},'../contexts/AppAlertContext':{useAppAlert:()=>({alert(){}})},'../components/AppModal':{AppModal:'Modal'},'../services/conta':{},'../components/FormFeedback':{FormFeedback:'Feedback'},'../services/vincularGoogle':{vincularGoogle:async()=>true},'../components/LogoutConfirmation':{LogoutConfirmation:'Logout'},'../config/firebase':{auth:{currentUser:{email:'test@example.test'}}},'firebase/auth':{}});
         let t=h.render();assert.equal(nodes(t).some(n=>n.props?.title==='Contato comercial'),role==='MOTORISTA');
         assert.ok(!JSON.stringify(t).includes('Preferências de notificações'));
         if(role==='MOTORISTA'){nodes(t).find(n=>n.props?.title==='Contato comercial').props.onPress();assert.equal(h.paths.at(-1),'/contato-comercial');}
