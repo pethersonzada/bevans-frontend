@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '../../config/api';
 import { alterarEmailConta, excluirContaServidor, accountErrorMessage } from '../../services/conta';
 import { FormFeedback } from '../../components/FormFeedback';
+import { vincularGoogle } from '../../services/vincularGoogle';
 import { LogoutConfirmation } from '../../components/LogoutConfirmation';
 import { auth } from '../../config/firebase';
 import { globalStyles } from '../../styles/globalStyles';
@@ -51,6 +52,9 @@ export default function Perfil() {
     const [modalDeletarVisivel, setModalDeletarVisivel] = useState(false);
     const [modalEmailVisivel, setModalEmailVisivel] = useState(false);
     const [modalSenhaVisivel, setModalSenhaVisivel] = useState(false);
+    const [modalGoogleVisivel, setModalGoogleVisivel] = useState(false);
+    const [erroGoogle, setErroGoogle] = useState<string | null>(null);
+    const [vinculandoGoogle, setVinculandoGoogle] = useState(false);
     const [confirmarSaida, setConfirmarSaida] = useState(false);
     const cancelarSaida = useCallback(() => setConfirmarSaida(false), []);
     useFocusEffect(useCallback(() => cancelarSaida, [cancelarSaida]));
@@ -101,6 +105,8 @@ export default function Perfil() {
         setMostrarSenha(false);
 
         setModalSenhaVisivel(false);
+        setModalGoogleVisivel(false);
+        setErroGoogle(null);
     };
 
     const fecharModais = () => {
@@ -134,6 +140,34 @@ export default function Perfil() {
         } finally {
             contaPendente.current = false;
             setCarregandoEmail(false);
+        }
+    };
+
+    const handleVincularGoogle = async () => {
+        if (contaPendente.current) return;
+        if (!senhaAtual) { setErroGoogle('Informe sua senha atual.'); return; }
+        contaPendente.current = true;
+        setVinculandoGoogle(true);
+        setErroGoogle(null);
+        try {
+            const vinculou = await vincularGoogle(senhaAtual);
+            if (vinculou) {
+                limparModais();
+                Alert.alert('Conta vinculada', 'Agora você também pode entrar com Google.');
+            }
+        } catch (error: unknown) {
+            const code = (error as { code?: string })?.code;
+            if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+                setErroGoogle('Esta conta Google já está vinculada a outra identidade. Procure o suporte.');
+            } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+                setErroGoogle('Senha incorreta. Confira e tente novamente.');
+            } else {
+                setErroGoogle('Não foi possível vincular. Confira sua conexão e tente novamente.');
+            }
+        } finally {
+            setSenhaAtual('');
+            contaPendente.current = false;
+            setVinculandoGoogle(false);
         }
     };
 
@@ -227,7 +261,7 @@ export default function Perfil() {
 
 
                 <Section title="Dados pessoais"><Text style={styles.menuText}>{nome}</Text><Text style={styles.subtituloEmail}>{emailUsuario||'E-mail não informado'}</Text></Section>
-                <Section title="Conta"><MenuRow title="Alterar e-mail" description="Atualize seu acesso com confirmação de senha." icon="mail-outline" onPress={()=>setModalEmailVisivel(true)}/></Section>
+                <Section title="Conta"><MenuRow title="Alterar e-mail" description="Atualize seu acesso com confirmação de senha." icon="mail-outline" onPress={()=>setModalEmailVisivel(true)}/>{Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID && !auth.currentUser?.providerData.some(p => p.providerId === 'google.com') && <MenuRow title="Vincular Google" description="Use o Google para acessar esta conta." icon="logo-google" onPress={()=>setModalGoogleVisivel(true)}/>}</Section>
                 {ehPassageiro&&<Section title="Endereços"><MenuRow title="Meus endereços" description="Locais de embarque e desembarque." icon="location-outline" onPress={()=>router.push('/gerenciar-enderecos')}/></Section>}
                 {user.tipo==='MOTORISTA'&&<Section title="Seu trabalho"><MenuRow title="Contato comercial" description="Número de atendimento e autorização de divulgação." icon="call-outline" onPress={()=>router.push('/contato-comercial')}/></Section>}
                 <Section title="Segurança"><MenuRow title="Redefinir senha" description="Receba um link no e-mail da sua conta." icon="lock-closed-outline" onPress={()=>setModalSenhaVisivel(true)}/><MenuRow title="Excluir conta" description="Revise as consequências antes de confirmar." icon="trash-outline" onPress={()=>setModalDeletarVisivel(true)}/></Section>
@@ -238,6 +272,21 @@ export default function Perfil() {
             </ScrollView>
 
             {confirmarSaida && <LogoutConfirmation onConfirm={signOut} onCancel={cancelarSaida} />}
+
+            <Modal animationType="fade" transparent visible={modalGoogleVisivel} onRequestClose={fecharModais}>
+                <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                    <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalScroll} contentContainerStyle={[globalStyles.card, styles.modalContent]}>
+                        <Text style={globalStyles.title}>Vincular Google</Text>
+                        <Text style={styles.modalTexto}>Confirme sua senha e escolha a conta Google para vincular a este perfil.</Text>
+                        <FormFeedback message={erroGoogle} />
+                        <TextInput style={globalStyles.input} placeholder="Senha atual" placeholderTextColor={theme.colors.textLight} secureTextEntry value={senhaAtual} onChangeText={setSenhaAtual} editable={!vinculandoGoogle} autoCapitalize="none" />
+                        <View style={styles.modalBotoes}>
+                            <Pressable style={[styles.botaoModal, styles.botaoCancelar]} onPress={fecharModais} disabled={vinculandoGoogle}><Text style={styles.textoBotaoCancelar}>Cancelar</Text></Pressable>
+                            <Pressable style={[styles.botaoModal, styles.botaoConfirmarPadrao]} onPress={handleVincularGoogle} disabled={vinculandoGoogle}>{vinculandoGoogle ? <ActivityIndicator color={theme.colors.surface} /> : <Text style={styles.textoBotaoConfirmarPadrao}>Continuar</Text>}</Pressable>
+                        </View>
+                    </ScrollView>
+                </KeyboardAvoidingView>
+            </Modal>
 
             {/* Modal Alterar Email */}
             <Modal animationType="fade" transparent visible={modalEmailVisivel} onRequestClose={fecharModais}>
