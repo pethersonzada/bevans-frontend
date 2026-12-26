@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { getThemeMode, subscribeTheme } from '../styles/theme';
+import { getThemeMode, getThemeKey, subscribeTheme } from '../styles/theme';
 
 export function useThemeRevision() {
-    return useSyncExternalStore(subscribeTheme, getThemeMode, () => 'light' as const);
+    useSyncExternalStore(subscribeTheme, getThemeKey, () => 'light:blue');
+    return getThemeMode();
 }

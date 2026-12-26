@@ -35,6 +35,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="controle-viagem" />
                 <Stack.Screen name="notificacoes" />
                 <Stack.Screen name="atualizacoes" />
+                <Stack.Screen name="aparencia" />
                 <Stack.Screen name="solicitacoes" />
                 <Stack.Screen name="configuracoes-notificacoes" />
                 <Stack.Screen name="coleta-privada" />
@@ -50,6 +51,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="rotas-publicas" />
                 <Stack.Screen name="editar-rota-publica" />
                 <Stack.Screen name="home-motorista" />
+                <Stack.Screen name="historico-motorista" />
                 <Stack.Screen name="cadastro-turma" />
                 <Stack.Screen name="editar-turma" />
                 <Stack.Screen name="configuracoes-turma" />

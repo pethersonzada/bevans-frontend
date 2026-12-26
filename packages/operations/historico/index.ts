@@ -3,7 +3,7 @@ type Request=(path:string,options?:RequestInit)=>Promise<unknown>;
 
 export const TAMANHO_HISTORICO=50;
 export type RegistroHistorico={
-    viagemId:number;sentido:'IDA'|'VOLTA';dataCriacao:string;modalidade:string;status:'FINALIZADA';estadoPassageiro:string|null;
+    viagemId:number;sentido:'IDA'|'VOLTA';dataCriacao:string;modalidade:string|null;status:'FINALIZADA';estadoPassageiro:string|null;
 };
 export type PaginaHistorico={registros:RegistroHistorico[];indisponivel:boolean};
 export async function consultarHistoricoTurma(request:Request,turmaId:number,antes:number|null,signal?:AbortSignal):Promise<PaginaHistorico>{
@@ -18,13 +18,13 @@ export async function consultarHistoricoTurma(request:Request,turmaId:number,ant
     for(const r of lista){
         if(!r||!Number.isSafeInteger(r.viagemId)||r.viagemId<=0||r.viagemId>=limite||
             !['IDA','VOLTA'].includes(r.sentido)||r.status!=='FINALIZADA'||
-            typeof r.modalidade!=='string'||!r.modalidade||
+            (!('modalidade' in r)||r.modalidade!=null&&(typeof r.modalidade!=='string'||!r.modalidade))||
             typeof r.dataCriacao!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(r.dataCriacao)||
             (r.estadoPassageiro!=null&&typeof r.estadoPassageiro!=='string'))
             throw new Error('Histórico retornado em formato inválido.');
         limite=r.viagemId;
     }
-    return {registros:lista.map(({viagemId,sentido,dataCriacao,modalidade,status,estadoPassageiro})=>({viagemId,sentido,dataCriacao,modalidade,status,estadoPassageiro:estadoPassageiro??null})),indisponivel:false};
+    return {registros:lista.map(({viagemId,sentido,dataCriacao,modalidade,status,estadoPassageiro})=>({viagemId,sentido,dataCriacao,modalidade:modalidade??null,status,estadoPassageiro:estadoPassageiro??null})),indisponivel:false};
 }
 export function dataRegistroHistorico(value:string){
     // O contrato LocalDateTime não fornece fuso; preserve a data registrada, sem conversão.
