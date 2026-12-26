@@ -8,7 +8,7 @@ test('atualizador consulta com limite, prepara APK e nunca lança instalador',as
  const n=native(),c=createUpdateController(n,()=>123456);
  c.session('a');await c.check();await c.check();assert.equal(n.calls,1);assert.equal(c.snapshot().decision.state,'available');
  await c.download();assert.equal(c.snapshot().phase,'ready');assert.equal(c.snapshot().progress,1);
- await c.install();assert.match(c.snapshot().message,/Pronto/);await c.check();assert.equal(n.calls,1);
+ await c.install();assert.match(c.snapshot().message,/Baixe a atualização/);await c.check();assert.equal(n.calls,1);
  c.cancel();assert.equal(c.snapshot().phase,'idle');assert.equal(c.snapshot().manifest,null);
 });
 test('troca de conta durante download descarta resposta tardia e cancela arquivo',async()=>{
@@ -103,4 +103,18 @@ test('controlador recusa caminhos externos e canais trocados antes de permitir d
   await c.download();
   assert.equal(downloads,0);
  }
+});
+test('preparação comunica atividade e termina sem iniciar instalação se reserva falhar',async()=>{
+ let finish; const awaiting=new Promise(r=>finish=r);let prepared=0;
+ const n=native({installStatus:async()=>({state:'idle',sessionId:-1,canConfirm:false,permission:true,history:'[]'}),prepareInstall:async()=>{prepared++;return 1;}});
+ const c=createUpdateController(n,Date.now,{acquire:()=>awaiting,reconcile:async()=>{},confirm:async()=>null});
+ await c.check();await c.download();const install=c.install();await new Promise(r=>setImmediate(r));
+ assert.equal(c.snapshot().operation,'install');assert.match(c.snapshot().message,/Verificando/);
+ finish(null);await install;assert.equal(c.snapshot().operation,null);assert.match(c.snapshot().message,/segurança operacional/);assert.equal(prepared,0);
+});
+test('pausa não retoma sozinha e mantém progresso até o cancelamento terminar',async()=>{
+ let fail,started,listener;const begin=new Promise(r=>started=r);
+ const n=native({addListener:(_name,fn)=>{listener=fn;return {remove(){}}},baixar:()=>{started();return new Promise((_,reject)=>fail=reject);},wifi:async()=>true,preferencias:async()=>({channel:'stable',wifiAuto:true})});
+ const c=createUpdateController(n);await c.preferences();await c.check();const work=c.download();await begin;listener({bytes:500,total:1000});c.cancel();assert.equal(c.snapshot().phase,'paused');assert.equal(c.snapshot().progress,.5);assert.equal(c.snapshot().operation,'pausing');
+ fail(Error('cancelado'));await work;assert.equal(c.snapshot().operation,null);await c.check();await c.auto();assert.equal(c.snapshot().phase,'paused');assert.equal(n.calls,1);
 });

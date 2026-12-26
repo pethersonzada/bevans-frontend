@@ -1,6 +1,5 @@
 import { themedStyles } from '../../styles/themedStyles';
 import { useThemeRevision } from '../../hooks/useThemeRevision';
-import {AtualizacaoAndroid} from '../../components/AtualizacaoAndroid';
 import { PreferenciaAparencia } from '../../components/PreferenciaAparencia';
 import { Section, MenuRow, ActionButton } from '../../components/ui/Primitives';
 import { useAppAlert } from '../../contexts/AppAlertContext';
@@ -266,7 +265,7 @@ export default function Perfil() {
                 {user.tipo==='MOTORISTA'&&<Section title="Seu trabalho"><MenuRow title="Contato comercial" description="Número de atendimento e autorização de divulgação." icon="call-outline" onPress={()=>router.push('/contato-comercial')}/></Section>}
                 <Section title="Segurança"><MenuRow title="Redefinir senha" description="Receba um link no e-mail da sua conta." icon="lock-closed-outline" onPress={()=>setModalSenhaVisivel(true)}/><MenuRow title="Excluir conta" description="Revise as consequências antes de confirmar." icon="trash-outline" onPress={()=>setModalDeletarVisivel(true)}/></Section>
                 <PreferenciaAparencia/>
-                <AtualizacaoAndroid/>
+                {Platform.OS === 'android' && <Section title="Aplicativo"><MenuRow title="Atualizações" description="Versão, novidades e preferências." icon="download-outline" onPress={()=>router.push('/atualizacoes')}/></Section>}
                 <Section title="Suporte"><MenuRow title="Central de ajuda" description="Fale com o atendimento pelo WhatsApp." icon="headset-outline" onPress={()=>void abrirWhatsApp()}/></Section>
                 <ActionButton title="Sair da conta" variant="danger" icon="log-out-outline" onPress={sair}/>
             </ScrollView>
