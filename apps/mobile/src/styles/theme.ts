@@ -115,13 +115,29 @@ const darkColors: typeof lightColors = {
 
   brand: '#F5F5F5',
 };
+export type ThemePalette = 'blue' | 'violet' | 'green' | 'terracotta' | 'graphite';
+export const palettes: Record<ThemePalette, { label:string; light:string; dark:string; swatch:string }> = {
+  blue:{label:'Azul original',light:'#14253A',dark:'#D4E4FF',swatch:'#14253A'},
+  violet:{label:'Violeta',light:'#563494',dark:'#DFCCFF',swatch:'#6544AD'},
+  green:{label:'Verde',light:'#1C6049',dark:'#A6E8C5',swatch:'#267154'},
+  terracotta:{label:'Terracota',light:'#8A3E28',dark:'#FFCDBA',swatch:'#A04D32'},
+  graphite:{label:'Grafite',light:'#414D5B',dark:'#D5DFEA',swatch:'#55616E'},
+};
 let currentMode: ThemeMode = 'light';
+let currentPalette: ThemePalette = 'blue';
 const listeners = new Set<() => void>();
-Object.defineProperty(theme, 'colors', { get: () => currentMode === 'dark' ? darkColors : lightColors });
+const schemes = new Map<string, typeof lightColors>();
+function colorsFor(mode: ThemeMode, palette: ThemePalette) {
+  const key=mode+':'+palette;let colors=schemes.get(key);
+  if(!colors){const base=mode==='dark'?darkColors:lightColors;const accent=palettes[palette][mode];colors={...base,primary:accent,primaryDark:accent,brand:accent};schemes.set(key,colors);}
+  return colors;
+}
+Object.defineProperty(theme, 'colors', { get: () => colorsFor(currentMode,currentPalette) });
 export function getThemeMode() { return currentMode; }
+export function getThemeKey() { return currentMode+':'+currentPalette; }
 export function subscribeTheme(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
-export function applyTheme(mode: ThemeMode) {
-  if (currentMode === mode) return;
-  currentMode = mode;
+export function applyTheme(mode: ThemeMode, palette: ThemePalette = 'blue') {
+  if (currentMode === mode && currentPalette === palette) return;
+  currentMode = mode;currentPalette=palette;
   listeners.forEach(listener => listener());
 }

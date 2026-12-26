@@ -154,3 +154,16 @@ test('resposta direta malformada ou com ID divergente não abre aviso nem percor
   await assert.rejects(m.localizarNotificacaoComPagina('8'));assert.equal(calls,1);
  }
 });
+test('abrir destino autorizado marca aviso como lido antes de navegar',async()=>{
+ const calls=[];const n=notice();const element=(type,props)=>({type,props});
+ const m=load('src/app/notificacoes.tsx',{
+  react:{useEffect(){},useRef:v=>({current:v}),useState:v=>[v,()=>{}]},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+  'react-native':{Pressable:'Pressable',StyleSheet:{create:s=>s,hairlineWidth:1},Text:'Text',View:'View'},'@expo/vector-icons':{Ionicons:'Icon'},'@react-native-community/netinfo':{useNetInfo:()=>({isConnected:true})},
+  'expo-router':{useRouter:()=>({push:()=>calls.push('navegar'),back(){}})},'../contexts/AuthContext':{},'../contexts/AppAlertContext':{useAppAlert:()=>({alert(){}})},
+  '../components/AsyncState':{AsyncState:'Async'},'../components/PedidosNaCentral':{PedidosNaCentral:'Pedidos'},'../components/ui/Primitives':{IconButton:'IconButton',Pagination:'Pagination',Screen:'Screen',ui:{}},
+  '../hooks/useNotificacoesRevision':{useNotificacoesRevision:()=>0},'../hooks/useRemoteResource':{useRemoteResource:key=>({data:key&&key.startsWith('notificacoes:')?{itens:[n],total:1,totalPaginas:1}:key?1:null,error:'',reload(){}})},'../styles/theme':{theme:{colors:{}}},
+  '../services/notificacoes':{tituloEvento:x=>x.titulo,destinoAutorizadoNotificacao:async()=>{calls.push('autorizar');return '/solicitacoes'},lerNotificacao:async()=>calls.push('ler'),mensagemErroNotificacao:e=>String(e)},
+ });
+ const tree=m.Central({motorista:true,usuarioId:'25'});const nodes=t=>!t||typeof t!=='object'?[]:[t,...[t.props?.children].flat(Infinity).flatMap(nodes)];
+ const button=nodes(tree).find(x=>x.type==='Pressable'&&JSON.stringify(x.props?.children).includes('Abrir destino do aviso'));assert.ok(button);button.props.onPress();await new Promise(setImmediate);assert.deepEqual(calls,['autorizar','ler','navegar']);
+});

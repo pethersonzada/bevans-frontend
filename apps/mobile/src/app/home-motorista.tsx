@@ -1,4 +1,3 @@
-import {HistoricoTurma} from '../components/HistoricoTurma';
 import { OnboardingPermissoes } from '../components/OnboardingPermissoes';
 import { LembretesHome } from '../components/LembretesHome';
 import { registrarPartidaLembrete } from '../services/lembretesLocais';
@@ -996,7 +995,7 @@ export default function HomeMotorista() {
                                     <Ionicons
                                         name="chevron-down"
                                         size={17}
-                                        color={theme.colors.background}
+                                        color={theme.colors.primary}
                                     />
                                 </Pressable>
 
@@ -1018,8 +1017,6 @@ export default function HomeMotorista() {
                                 </Pressable>
                             </View>
                         </View>
-
-                        {user.id && <LembretesHome key={user.id+':'+turmaSelecionada.id} owner={user.id} turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista" concluidos={estadoViagem?.status==='ATIVA' && (estadoViagem.sentido==='IDA'||estadoViagem.sentido==='VOLTA')?[estadoViagem.sentido]:[]} ready={!!estadoViagem} permissionRevision={permissionRevision}/>}
 
 
                         <View style={styles.dayHeading}>
@@ -1348,27 +1345,10 @@ export default function HomeMotorista() {
                                 </Text>
                             )}
 
-                        {user.id&&<HistoricoTurma key={user.id+':'+turmaSelecionada.id} owner={user.id} turmaId={turmaSelecionada.id} motorista/>}
-                        <PainelTurmaSelecionada
-                            turma={turmaSelecionada}
-                            onAtualizarTurma={t => {
-                                if (
-                                    turmaSelecionadaRef.current?.id !==
-                                    t.id
-                                ) return;
+                        <Pressable accessibilityRole="button" style={styles.menuRow} onPress={()=>router.push({pathname:'/historico-motorista',params:{turmaId:String(turmaSelecionada.id)}})}>
+                            <Ionicons name="time-outline" size={22} color={theme.colors.primary}/><Text style={[styles.menuTitle,styles.flex]}>Histórico de viagens</Text><Ionicons name="chevron-forward" size={18} color={theme.colors.textLight}/>
+                        </Pressable>
 
-                                turmaSelecionadaRef.current = t;
-                                setTurmaSelecionada(t);
-
-                                setTurmas(lista =>
-                                    lista.map(item =>
-                                        item.id === t.id
-                                            ? t
-                                            : item
-                                    )
-                                );
-                            }}
-                        />
 
                         <View style={styles.flatMenu}>
                             {viagemAtiva && (
@@ -1389,8 +1369,68 @@ export default function HomeMotorista() {
                             )}
                             <Pressable
                                 accessibilityRole="button"
+                                accessibilityState={{
+                                    expanded: gestaoAberta,
+                                }}
                                 onPress={() =>
-                                    abrirPassageiros('TODOS')
+                                    setGestaoAberta(v => !v)
+                                }
+                                style={styles.menuRow}
+                            >
+                                <Ionicons
+                                    name="settings-outline"
+                                    size={24}
+                                    color={theme.colors.primary}
+                                />
+
+                                <Text
+                                    style={[
+                                        styles.menuTitle,
+                                        styles.flex,
+                                    ]}
+                                >
+                                    Gerenciar turma
+                                </Text>
+
+                                <Ionicons
+                                    name={
+                                        gestaoAberta
+                                            ? 'chevron-up'
+                                            : 'chevron-down'
+                                    }
+                                    size={19}
+                                    color={theme.colors.textLight}
+                                />
+                            </Pressable>
+                        </View>
+
+                        {gestaoAberta && (
+                            <>
+                        <PainelTurmaSelecionada
+                            turma={turmaSelecionada}
+                            onAtualizarTurma={t => {
+                                if (
+                                    turmaSelecionadaRef.current?.id !==
+                                    t.id
+                                ) return;
+
+                                turmaSelecionadaRef.current = t;
+                                setTurmaSelecionada(t);
+
+                                setTurmas(lista =>
+                                    lista.map(item =>
+                                        item.id === t.id
+                                            ? t
+                                            : item
+                                    )
+                                );
+                            }}
+                        />
+                                <View style={styles.flatMenu}>
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={() =>
+                                    abrirPassageiros('TODOS', true)
                                 }
                                 style={styles.menuRow}
                             >
@@ -1467,82 +1507,8 @@ export default function HomeMotorista() {
 
                             <View style={styles.divider} />
 
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityState={{
-                                    expanded: gestaoAberta,
-                                }}
-                                onPress={() =>
-                                    setGestaoAberta(v => !v)
-                                }
-                                style={styles.menuRow}
-                            >
-                                <Ionicons
-                                    name="settings-outline"
-                                    size={24}
-                                    color={theme.colors.primary}
-                                />
-
-                                <Text
-                                    style={[
-                                        styles.menuTitle,
-                                        styles.flex,
-                                    ]}
-                                >
-                                    Gerenciar turma
-                                </Text>
-
-                                <Ionicons
-                                    name={
-                                        gestaoAberta
-                                            ? 'chevron-up'
-                                            : 'chevron-down'
-                                    }
-                                    size={19}
-                                    color={theme.colors.textLight}
-                                />
-                            </Pressable>
-                        </View>
-
-                        {gestaoAberta && (
-                            <>
+                                </View>
                                 <View style={styles.card}>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        onPress={() =>
-                                            abrirPassageiros(
-                                                'TODOS',
-                                                true
-                                            )
-                                        }
-                                        style={styles.menuRow}
-                                    >
-                                        <Ionicons
-                                            name="people-outline"
-                                            size={24}
-                                            color={theme.colors.primary}
-                                        />
-
-                                        <Text
-                                            style={[
-                                                styles.menuTitle,
-                                                styles.flex,
-                                            ]}
-                                        >
-                                            Gerenciar passageiros
-                                        </Text>
-
-                                        <Ionicons
-                                            name="chevron-forward"
-                                            size={20}
-                                            color={
-                                                theme.colors.textLight
-                                            }
-                                        />
-                                    </Pressable>
-
-                                    <View style={styles.divider} />
-
                                     <Pressable
                                         accessibilityRole="button"
                                         onPress={() =>
@@ -1585,6 +1551,7 @@ export default function HomeMotorista() {
                                 </View>
                             </>
                         )}
+                        {user.id && <LembretesHome key={user.id+':'+turmaSelecionada.id} owner={user.id} turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista" concluidos={estadoViagem?.status==='ATIVA' && (estadoViagem.sentido==='IDA'||estadoViagem.sentido==='VOLTA')?[estadoViagem.sentido]:[]} ready={!!estadoViagem} permissionRevision={permissionRevision}/>}
                     </>
                 )}
             </ScrollView>
@@ -2048,9 +2015,9 @@ const styles = themedStyles(() =>
         },
 
         content: {
-            padding: 20,
+            padding: 16,
             paddingBottom: 24,
-            gap: 14,
+            gap: 10,
             width: '100%', maxWidth: (theme.layout?.contentMaxWidth ?? 600), alignSelf: 'center',
         },
 
@@ -2243,7 +2210,7 @@ const styles = themedStyles(() =>
         },
 
         turmaBar: {
-            gap: 14,
+            gap: 6,
             paddingVertical: 4,
             paddingBottom: 12,
         },
@@ -2255,7 +2222,7 @@ const styles = themedStyles(() =>
         },
 
         turmaNomeAtual: {
-            fontSize: 23,
+            fontSize: 19,
             fontWeight: '700',
             color: theme.colors.text,
             marginTop: 5,
@@ -2280,13 +2247,13 @@ const styles = themedStyles(() =>
             justifyContent: 'center',
             gap: 8,
             borderRadius: 12,
-            backgroundColor: theme.colors.primary,
+            backgroundColor: theme.colors.subtle,
         },
 
         turmaTrocarTexto: {
             fontSize: 14,
             fontWeight: '600',
-            color: theme.colors.background,
+            color: theme.colors.primary,
         },
 
         turmaCriar: {
@@ -2339,7 +2306,7 @@ const styles = themedStyles(() =>
 
         dayTitle: {
             color: theme.colors.text,
-            fontSize: 23,
+            fontSize: 20,
             fontWeight: '700',
         },
 
@@ -2370,8 +2337,8 @@ const styles = themedStyles(() =>
             borderWidth: 1,
             borderColor: theme.colors.border,
             borderRadius: 18,
-            padding: 14,
-            gap: 6,
+            padding: 12,
+            gap: 4,
         },
 
         tripTop: {
@@ -2404,13 +2371,13 @@ const styles = themedStyles(() =>
 
         tripInfo: {
             flex: 1,
-            minHeight: 78,
+            minHeight: 48,
             justifyContent: 'center',
             paddingVertical: 6,
         },
 
         tripNumber: {
-            fontSize: 42,
+            fontSize: 28,
             fontWeight: '700',
             color: theme.colors.text,
             fontVariant: ['tabular-nums'],

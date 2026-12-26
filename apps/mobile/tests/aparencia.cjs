@@ -28,5 +28,10 @@ test('falha no armazenamento mantém escolha anterior e apresenta erro recuperá
 test('cores de texto, seleção e ações têm contraste mínimo nos dois temas',()=>{
  const h=harness('src/styles/theme.ts');const luminance=hex=>{const rgb=hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;};
  const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+0.05)/(values[1]+0.05);};
- for(const mode of ['light','dark']){h.mod.applyTheme(mode);const c=h.mod.theme.colors;for(const [fg,bg] of [[c.text,c.surface],[c.textLight,c.surface],[c.textLight,c.background],[c.textLight,c.subtle],[c.primary,c.surface],[c.surface,c.primary],[c.danger,c.surface],[c.success,c.surface]])assert.ok(ratio(fg,bg)>=4.5,`${mode}: ${fg} em ${bg}`);}
+ for(const mode of ['light','dark'])for(const palette of ['blue','violet','green','terracotta','graphite']){h.mod.applyTheme(mode,palette);const c=h.mod.theme.colors;for(const [fg,bg] of [[c.text,c.surface],[c.textLight,c.surface],[c.textLight,c.background],[c.textLight,c.subtle],[c.primary,c.surface],[c.surface,c.primary],[c.danger,c.surface],[c.success,c.surface]])assert.ok(ratio(fg,bg)>=4.5,`${mode}: ${fg} em ${bg}`);}
+});
+
+test('paleta persiste e invalida os estilos sem remontar',async()=>{
+ const memory=new Map();const h=harness('src/contexts/ThemeContext.tsx',{extras:{'react-native':{useColorScheme:()=>null},'@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async k=>memory.get(k),setItem:async(k,v)=>memory.set(k,v)}}}});
+ const tree=()=>h.render('ThemeProvider',{children:'dados'});tree();await tick();let t=tree();assert.equal(t.props.value.palette,'blue');await t.props.value.setPalette('green');t=tree();assert.equal(memory.get('@bevans:paleta:v1'),'green');assert.equal(t.props.value.palette,'green');assert.equal(h.load('src/styles/theme.ts').getThemeKey(),'light:green');h.unmount();
 });

@@ -4,6 +4,7 @@ import { useAppAlert } from '../../contexts/AppAlertContext';
 import { useLocalSearchParams,useRouter } from 'expo-router';
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
 import { entrarComGoogle } from '../../services/loginGoogle';
+import { GoogleSigninButton } from '@react-native-google-signin/google-signin';
 import { useCallback, useRef, useState } from 'react';
 import {
     Image,
@@ -154,7 +155,7 @@ export default function Login() {
     return (
         <KeyboardAvoidingView
             style={[globalStyles.container, { padding: 0 }]}
-            behavior="padding"
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} backgroundColor="transparent" translucent />
 
@@ -188,7 +189,7 @@ export default function Login() {
                     {exclusao==='pendente'&&<Text style={{ color: theme.colors.text }} accessibilityLiveRegion="polite">Solicitação de exclusão registrada. A exclusão da identidade de acesso ainda está pendente de processamento.</Text>}
                     <FormFeedback message={erroFormulario} />
                     <FormLogin
-                        compact={lateral}
+                        compact
                         email={email}
                         setEmail={setEmail}
                         senha={senha}
@@ -198,17 +199,17 @@ export default function Login() {
                         onEsqueciSenha={handleEsqueciSenha}
                         carregandoSenha={carregandoSenha}
                     />
-                    {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID && <TouchableOpacity
+                    {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID && <GoogleSigninButton
                         accessibilityRole="button"
-                        accessibilityLabel="Entrar com Google"
+                        accessibilityLabel="Continuar com Google"
+                        accessibilityState={{disabled:loading || carregandoGoogle || carregandoSenha, busy:carregandoGoogle}}
                         disabled={loading || carregandoGoogle || carregandoSenha}
                         onPress={handleGoogle}
-                        style={{ marginTop: 16, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, alignItems: 'center', opacity: loading || carregandoGoogle ? 0.6 : 1 }}
-                    >
-                        <Text style={{ color: theme.colors.text, fontWeight: '700' }}>
-                            {carregandoGoogle ? 'Conectando ao Google...' : 'Continuar com Google'}
-                        </Text>
-                    </TouchableOpacity>}
+                        size={GoogleSigninButton.Size.Wide}
+                        color={GoogleSigninButton.Color.Light}
+                        style={{alignSelf:'center',marginTop:10,width:'100%',height:48}}
+                    />}
+
                 </View>
 
                 <View style={[styles.registerContainer, lateral && { marginTop: 10 }]}>
@@ -250,25 +251,20 @@ const styles = themedStyles(() => StyleSheet.create({
     formLateral: { flex: 1.4, minWidth: 0, width: 'auto' },
     headerArea: {
         alignItems: 'center',
-        marginBottom: theme.spacing.xl,
+        marginBottom: theme.spacing.md,
     },
     logoContainer: {
         alignItems: 'center',
-        marginBottom: theme.spacing.lg,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 5,
+        marginBottom: theme.spacing.sm,
     },
     logoImage: {
         width: '100%',
-        maxWidth: 240,
+        maxWidth: 160,
         aspectRatio: 534 / 228,
         resizeMode: 'contain',
     },
     title: {
-        fontSize: 28,
+        fontSize: 23,
         fontWeight: '800',
         color: theme.colors.text,
         textAlign: 'center',
@@ -282,19 +278,14 @@ const styles = themedStyles(() => StyleSheet.create({
     },
     formCard: {
         backgroundColor: theme.colors.surface,
-        padding: theme.spacing.xl,
-        borderRadius: 24,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.05,
-        shadowRadius: 20,
-        elevation: 3,
+        padding: theme.spacing.md,
+        borderRadius: 16,
         borderWidth: 1,
         borderColor: theme.colors.border,
     },
     registerContainer: {
         alignItems: 'center',
-        marginTop: theme.spacing.xl + theme.spacing.md,
+        marginTop: theme.spacing.lg,
         gap: theme.spacing.xs,
     },
     row: {
