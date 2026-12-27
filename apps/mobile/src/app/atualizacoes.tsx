@@ -31,8 +31,8 @@ export default function Atualizacoes(){
  else if(installing&&s.installation?.canConfirm)action={label:'Confirmar instalação',disabled:offline,press:()=>{void atualizacoes.confirm();}};
  else if(installing)action={label:'Aguardando Android',disabled:true,press:()=>{}};
  else if(s.phase==='ready'&&s.installation&&!s.installation.permission)action={label:'Permitir instalação',disabled:false,press:()=>{void atualizacoes.permission();}};
- else if(s.phase==='ready')action={label:'Instalar atualização',disabled:offline,press:()=>Alert.alert('Instalar atualização?','O Android solicitará confirmação. Finalize viagens e navegação antes de instalar.',[{text:'Agora não',style:'cancel'},{text:'Continuar',onPress:()=>{void atualizacoes.install();}}])};
- else if(available)action={label:'Baixar atualização',disabled:offline||busy,press:()=>{void atualizacoes.download();}};
+ else if(s.phase==='ready')action={label:'Instalar atualização',disabled:offline,press:()=>{void atualizacoes.install();}};
+ else if(available)action={label:'Baixar e instalar',disabled:offline||busy,press:()=>{void (async()=>{await atualizacoes.download();if(atualizacoes.snapshot().phase==='ready')await atualizacoes.install();})();}};
  return <Screen title="Atualizações" onBack={()=>router.back()}>
   <View style={{paddingVertical:16,gap:12}}>
    <View style={{width:52,height:52,borderRadius:26,alignItems:'center',justifyContent:'center',backgroundColor:theme.colors.subtle}}><Ionicons name={available||s.phase==='ready'?'cloud-download-outline':'checkmark-circle-outline'} size={27} color={theme.colors.primary}/></View>
@@ -43,6 +43,7 @@ export default function Atualizacoes(){
    {s.decision?.state==='incompatible'&&<Text style={{color:theme.colors.textLight}}>{s.decision.reason} Entre em contato com o suporte.</Text>}
    {s.decision?.state==='downgrade'&&<Text style={{color:theme.colors.textLight}}>O canal selecionado oferece uma versão anterior. O Android não permite downgrade.</Text>}
    {offline&&<Text accessibilityLiveRegion="polite" style={{color:theme.colors.danger}}>Sem conexão. Conecte-se à internet para continuar.</Text>}
+   {available&&<Text style={{color:theme.colors.textLight,lineHeight:20}}>Uma ação inicia o download e a instalação. O Android ainda solicitará sua confirmação, e viagens ativas continuam protegidas.</Text>}
    {!!s.message&&<Text accessibilityLiveRegion="polite" style={{color:theme.colors.textLight,lineHeight:21}}>{s.message}</Text>}
    {installing&&!s.installation?.canConfirm&&<Text style={{color:theme.colors.textLight}}>Aguarde a confirmação do Android ou cancele a instalação pendente.</Text>}
    <ActionButton title={action.label} onPress={action.press} disabled={action.disabled} busy={busy} variant="primary"/>
