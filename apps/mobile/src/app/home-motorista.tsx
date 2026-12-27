@@ -942,82 +942,17 @@ export default function HomeMotorista() {
                 ) : (
                     <>
                         <View style={styles.turmaBar}>
-                            <View style={styles.turmaCabecalho}>
+                            <Pressable accessibilityRole="button" accessibilityLabel={`Trocar turma, atual ${nomeTurma(turmaSelecionada)}`} disabled={iniciando} onPress={() => {setPesquisa('');setModalTurmas(true);}} style={styles.turmaCompacta}>
                                 <View style={styles.flex}>
-                                    <Text style={styles.label}>
-                                        TURMA ATUAL
-                                    </Text>
-
-                                    <Text style={styles.turmaNomeAtual}>
-                                        {nomeTurma(turmaSelecionada)}
-                                    </Text>
-
-                                    <Text style={styles.turmaTurno}>
-                                        {turmaSelecionada.turno || 'Turno geral'}
-                                    </Text>
+                                    <Text style={styles.turmaNomeAtual} numberOfLines={1}>{nomeTurma(turmaSelecionada)}</Text>
+                                    <Text style={styles.turmaTurno}>{turmaSelecionada.turno || 'Turno geral'} · Trocar turma</Text>
                                 </View>
-
-                                <Pressable
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Atualizar informações"
-                                    onPress={refresh}
-                                    disabled={refreshing}
-                                    style={styles.iconButton}
-                                >
-                                    {refreshing ? (
-                                        <ActivityIndicator
-                                            color={theme.colors.primary}
-                                        />
-                                    ) : (
-                                        <Ionicons
-                                            name="refresh-outline"
-                                            size={22}
-                                            color={theme.colors.primary}
-                                        />
-                                    )}
-                                </Pressable>
-                            </View>
-
-                            <View style={styles.turmaAcoes}>
-                                <Pressable
-                                    accessibilityRole="button"
-                                    disabled={iniciando}
-                                    style={styles.turmaTrocar}
-                                    onPress={() => {
-                                        setPesquisa('');
-                                        setModalTurmas(true);
-                                    }}
-                                >
-                                    <Text style={styles.turmaTrocarTexto}>
-                                        Trocar turma
-                                    </Text>
-
-                                    <Ionicons
-                                        name="chevron-down"
-                                        size={17}
-                                        color={theme.colors.primary}
-                                    />
-                                </Pressable>
-
-                                <Pressable
-                                    accessibilityRole="button"
-                                    disabled={iniciando}
-                                    style={styles.turmaCriar}
-                                    onPress={() => router.push('/cadastro-turma')}
-                                >
-                                    <Ionicons
-                                        name="add"
-                                        size={21}
-                                        color={theme.colors.primary}
-                                    />
-
-                                    <Text style={styles.turmaCriarTexto}>
-                                        Nova turma
-                                    </Text>
-                                </Pressable>
-                            </View>
+                                <Ionicons name="chevron-down" size={19} color={theme.colors.primary}/>
+                            </Pressable>
+                            <Pressable accessibilityRole="button" accessibilityLabel="Criar turma" disabled={iniciando} onPress={() => router.push('/cadastro-turma')} style={styles.iconButton}>
+                                <Ionicons name="add" size={23} color={theme.colors.primary}/>
+                            </Pressable>
                         </View>
-
 
                         <View style={styles.dayHeading}>
                             <Text
@@ -2210,9 +2145,12 @@ const styles = themedStyles(() =>
         },
 
         turmaBar: {
-            gap: 6,
-            paddingVertical: 4,
-            paddingBottom: 12,
+            flexDirection: 'row', alignItems: 'center', gap: 8,
+            paddingVertical: 4, paddingBottom: 6,
+        },
+        turmaCompacta: {
+            flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center',
+            paddingHorizontal: 12, borderRadius: 12, backgroundColor: theme.colors.subtle,
         },
 
         turmaCabecalho: {
@@ -2323,22 +2261,18 @@ const styles = themedStyles(() =>
         },
 
         tripList: {
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 12,
+            flexDirection: 'column',
+            gap: 0,
         },
 
         tripTile: {
-            flexGrow: 1,
-            flexShrink: 1,
-            flexBasis: 138,
             minWidth: 0,
             backgroundColor: theme.colors.surface,
-            borderWidth: 1,
+            borderBottomWidth: 1,
             borderColor: theme.colors.border,
-            borderRadius: 18,
-            padding: 12,
-            gap: 4,
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+            gap: 3,
         },
 
         tripTop: {
@@ -2377,7 +2311,7 @@ const styles = themedStyles(() =>
         },
 
         tripNumber: {
-            fontSize: 28,
+            fontSize: 22,
             fontWeight: '700',
             color: theme.colors.text,
             fontVariant: ['tabular-nums'],
@@ -2397,9 +2331,9 @@ const styles = themedStyles(() =>
         },
 
         startButton: {
-            minHeight: 48,
+            minHeight: 42,
             paddingHorizontal: 8,
-            paddingVertical: 10,
+            paddingVertical: 6,
             flexDirection: 'row',
             justifyContent: 'center',
             alignItems: 'center',
