@@ -32,3 +32,15 @@ test('Encerramento preserva trava durante operação e protege troca de conta ou
  assert.match(handler,/finally \{/);
  assert.match(handler,/inicioPendente\.current = false/);
 });
+test('Ação acessível informa operação em andamento e mantém cancelamento separado',()=>{
+ assert.match(source,/accessibilityHint="Finaliza a viagem confirmada pelo servidor sem cancelar o histórico"/);
+ assert.match(source,/accessibilityState=\{\{ disabled: iniciando, busy: iniciando \}\}/);
+ assert.match(source,/accessibilityLabel="Cancelar viagem"/);
+});
+test('Encerramento interrompe GPS somente pela confirmação compartilhada',()=>{
+ const service=fs.readFileSync('src/services/viagens.ts','utf8');
+ const shared=fs.readFileSync('../../packages/operations/viagens/index.ts','utf8');
+ assert.match(service,/encerrarViagemConferida=viagensCompartilhadas\.encerrarViagemConferida/);
+ assert.match(shared,/if\(finalizadaEsperada\(confirmada,viagemEsperada\)\)\{await onFinish\(viagemEsperada\);return;\}/);
+ assert.match(shared,/if\(atual\.status!=='ATIVA'\|\|atual\.viagemId!==viagemEsperada\)throw/);
+});
