@@ -62,7 +62,7 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
     return <View style={styles.container}>
         {!!resource.error && !acao && <>
             <Text style={styles.caption}>{resource.error}</Text>
-            <ActionButton title="Tentar novamente" onPress={resource.reload}/>
+            <ActionButton title="Tentar novamente" disabled={busy} onPress={resource.reload}/>
         </>}
         {!resource.data && !resource.error && <ActivityIndicator accessibilityLabel="Consultando presença" color={theme.colors.primary}/>}
         {resource.data && !data && <Text style={styles.caption}>Alteração indisponível nesta viagem.</Text>}
@@ -85,7 +85,7 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
                 <View style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom + 8) }]}>
                     <Text accessibilityRole="header" style={styles.title}>{acao === 'cancelar' ? 'Não vai na ' + sentido + '?' : acao === 'volta' ? 'Endereço da volta' : sentido === 'ida' ? 'Endereço de embarque' : 'Endereço de desembarque'}</Text>
                     <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-                        {!!resource.error && <><Text style={styles.caption}>{resource.error}</Text><ActionButton title="Tentar novamente" onPress={resource.reload}/></>}
+                        {!!resource.error && <><Text style={styles.caption}>{resource.error}</Text><ActionButton title="Tentar novamente" disabled={busy} onPress={resource.reload}/></>}
                         {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.caption}>{feedback}</Text>}
                         {acao === 'cancelar' ? <>
                             <Text style={styles.caption}>O motorista precisa aprovar. A presença do outro sentido será mantida.</Text>
