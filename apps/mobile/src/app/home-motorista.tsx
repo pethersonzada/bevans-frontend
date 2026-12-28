@@ -45,6 +45,7 @@ import {
 
 import {
     cancelarViagemConferida,
+    encerrarViagemConferida,
     consultarEstadoViagem,
     iniciarViagem,
     type EstadoViagem,
@@ -562,6 +563,45 @@ export default function HomeMotorista() {
             inicioPendente.current = false;
             setIniciando(false);
         }
+    }
+
+    function solicitarEncerramentoViagem() {
+        const turma = turmaSelecionada;
+        const viagemId = estadoViagem?.status === 'ATIVA' ? estadoViagem.viagemId : undefined;
+        const owner = conta.current;
+        if (!turma || !viagemId || !user?.id || inicioPendente.current ||
+            viagemConfirmadaRef.current?.turmaId !== turma.id || viagemConfirmadaRef.current.viagemId !== viagemId) return;
+        const vigente = () => emFoco.current && conta.current === owner &&
+            turmaSelecionadaRef.current?.id === turma.id && !owner.terminais.has(turma.id);
+        Alert.alert('Encerrar viagem ativa?',
+            'O acompanhamento e o envio de localização serão interrompidos. O servidor pode bloquear o encerramento se houver passageiros embarcados.', [
+                { text: 'Voltar', style: 'cancel' },
+                { text: 'Encerrar viagem', style: 'destructive', onPress: async () => {
+                    if (!vigente() || inicioPendente.current ||
+                        viagemConfirmadaRef.current?.viagemId !== viagemId) return;
+                    inicioPendente.current = true;
+                    inicioExecutando.current = true;
+                    setIniciando(true);
+                    ++viagemRequest.current;
+                    try {
+                        await encerrarViagemConferida(turma.id, viagemId);
+                        if (!vigente()) return;
+                        const confirmado = await checarAmnesia(turma.id);
+                        if (vigente() && confirmado && viagemConfirmadaRef.current?.viagemId !== viagemId)
+                            Alert.alert('Viagem encerrada', 'O acompanhamento foi finalizado.');
+                        else if (vigente()) Alert.alert('Estado indisponível', 'Atualize a viagem para confirmar o encerramento.');
+                    } catch (error) {
+                        if (vigente()) {
+                            await checarAmnesia(turma.id);
+                            if (vigente()) Alert.alert('Encerramento não confirmado', errorMessage(error));
+                        }
+                    } finally {
+                        inicioExecutando.current = false;
+                        inicioPendente.current = false;
+                        setIniciando(false);
+                    }
+                } },
+            ]);
     }
 
     function solicitarCancelamentoViagem() {
@@ -1297,6 +1337,16 @@ export default function HomeMotorista() {
                                     >
                                         <Ionicons name="close-circle-outline" size={24} color={theme.colors.danger} />
                                         <Text style={[styles.menuTitle, styles.flex, { color: theme.colors.danger }]}>Cancelar viagem</Text>
+                                        <Ionicons name="chevron-forward" size={19} color={theme.colors.textLight} />
+                                    </Pressable>
+                                    <View style={styles.divider} />
+                                    <Pressable accessibilityRole="button" accessibilityLabel="Encerrar viagem ativa"
+                                        accessibilityHint="Finaliza a viagem confirmada pelo servidor sem cancelar o histórico"
+                                        accessibilityState={{ disabled: iniciando, busy: iniciando }}
+                                        disabled={iniciando} onPress={solicitarEncerramentoViagem}
+                                        style={[styles.menuRow, iniciando && styles.disabled]}>
+                                        <Ionicons name="checkmark-circle-outline" size={24} color={theme.colors.primary} />
+                                        <Text style={[styles.menuTitle, styles.flex]}>Encerrar viagem ativa</Text>
                                         <Ionicons name="chevron-forward" size={19} color={theme.colors.textLight} />
                                     </Pressable>
                                     <View style={styles.divider} />
