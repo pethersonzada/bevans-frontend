@@ -22,6 +22,7 @@ export default function ConfiguracoesTurma() {
             <Section title="Organização"><MenuRow title="Dados e capacidade" description="Nome, turno e quantidade de assentos." icon="people-outline" onPress={() => router.push({ pathname: '/editar-turma', params: { id: turmaId } })} />
                 <MenuRow title="Coleta e trajetos" description="Modo de coleta, paradas e sentidos de ida e volta." icon="map-outline" onPress={() => router.push({ pathname: '/coleta-privada', params: { turmaId } })} />
             </Section>
+            <Section title="Lembretes"><MenuRow title="Lembretes da turma" description="Configure horários e avisos de ida e volta." icon="notifications-outline" onPress={() => router.push({ pathname: '/lembretes-turma', params: { turmaId } })} /></Section>
             <Notice>As configurações pertencem à turma privada. Alterações durante uma viagem ou incompatíveis com os vínculos podem ser recusadas.</Notice>
         </>}
     </Screen>;
