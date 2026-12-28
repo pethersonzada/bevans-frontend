@@ -1341,6 +1341,8 @@ export default function HomeMotorista() {
                                     </Pressable>
                                     <View style={styles.divider} />
                                     <Pressable accessibilityRole="button" accessibilityLabel="Encerrar viagem ativa"
+                                        accessibilityHint="Finaliza a viagem confirmada pelo servidor sem cancelar o histórico"
+                                        accessibilityState={{ disabled: iniciando, busy: iniciando }}
                                         disabled={iniciando} onPress={solicitarEncerramentoViagem}
                                         style={[styles.menuRow, iniciando && styles.disabled]}>
                                         <Ionicons name="checkmark-circle-outline" size={24} color={theme.colors.primary} />
