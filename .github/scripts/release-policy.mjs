@@ -1,7 +1,7 @@
 import {releaseTag,CERT} from '../../packages/updates/index.ts';
 import {classifyChanges} from '../../packages/updates/classify.ts';
 // Revisão da API fixada no contrato de reserva; atualizar junto da matriz e CI.
-export const RESERVATION_BACKEND_SHA='ffea409cfbf86a3670793b70fb938492056a4713';
+export const RESERVATION_BACKEND_SHA='0e84b62427d0f0390d5b67e644cac99131829d3d';
 export function verifyAndroidImpact(paths){
  ensure(Array.isArray(paths)&&paths.every(p=>typeof p==='string'&&p.length>0),'Lista de alterações inválida.');
  ensure(classifyChanges(paths).android,'Sem alterações Android/compartilhadas desde a última versão distribuída.');
