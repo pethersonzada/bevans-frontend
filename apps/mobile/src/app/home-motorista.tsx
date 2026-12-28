@@ -989,6 +989,11 @@ export default function HomeMotorista() {
                                 </View>
                                 <Ionicons name="chevron-down" size={19} color={theme.colors.primary}/>
                             </Pressable>
+                            <Pressable accessibilityRole="button" accessibilityLabel="Configurações da turma" disabled={iniciando}
+                                onPress={() => router.push({ pathname: '/configuracoes-turma', params: { turmaId: String(turmaSelecionada.id) } })}
+                                style={styles.iconButton}>
+                                <Ionicons name="settings-outline" size={22} color={theme.colors.primary}/>
+                            </Pressable>
                             <Pressable accessibilityRole="button" accessibilityLabel="Criar turma" disabled={iniciando} onPress={() => router.push('/cadastro-turma')} style={styles.iconButton}>
                                 <Ionicons name="add" size={23} color={theme.colors.primary}/>
                             </Pressable>
@@ -1320,11 +1325,6 @@ export default function HomeMotorista() {
                                 </Text>
                             )}
 
-                        <Pressable accessibilityRole="button" style={styles.menuRow} onPress={()=>router.push({pathname:'/historico-motorista',params:{turmaId:String(turmaSelecionada.id)}})}>
-                            <Ionicons name="time-outline" size={22} color={theme.colors.primary}/><Text style={[styles.menuTitle,styles.flex]}>Histórico de viagens</Text><Ionicons name="chevron-forward" size={18} color={theme.colors.textLight}/>
-                        </Pressable>
-
-
                         <View style={styles.flatMenu}>
                             {viagemAtiva && (
                                 <>
@@ -1374,7 +1374,7 @@ export default function HomeMotorista() {
                                         styles.flex,
                                     ]}
                                 >
-                                    Gerenciar turma
+                                    Mais opções da turma
                                 </Text>
 
                                 <Ionicons
@@ -1389,8 +1389,19 @@ export default function HomeMotorista() {
                             </Pressable>
                         </View>
 
+                        {user.id && <View style={{ display: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                            <LembretesHome key={`${user.id}:${turmaSelecionada.id}`} owner={user.id}
+                                turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista"
+                                concluidos={estadoViagem?.status === 'ATIVA' && (estadoViagem.sentido === 'IDA' || estadoViagem.sentido === 'VOLTA') ? [estadoViagem.sentido] : []}
+                                ready={!!estadoViagem} permissionRevision={permissionRevision} />
+                        </View>}
                         {gestaoAberta && (
                             <>
+                        <Pressable accessibilityRole="button" style={styles.menuRow} onPress={()=>router.push({pathname:'/historico-motorista',params:{turmaId:String(turmaSelecionada.id)}})}>
+                            <Ionicons name="time-outline" size={22} color={theme.colors.primary}/><Text style={[styles.menuTitle,styles.flex]}>Histórico de viagens</Text><Ionicons name="chevron-forward" size={18} color={theme.colors.textLight}/>
+                        </Pressable>
+
+
                         <PainelTurmaSelecionada
                             turma={turmaSelecionada}
                             onAtualizarTurma={t => {
@@ -1536,7 +1547,7 @@ export default function HomeMotorista() {
                                 </View>
                             </>
                         )}
-                        {user.id && <LembretesHome key={user.id+':'+turmaSelecionada.id} owner={user.id} turma={turmaSelecionada.id} turno={turmaSelecionada.turno} perfil="motorista" concluidos={estadoViagem?.status==='ATIVA' && (estadoViagem.sentido==='IDA'||estadoViagem.sentido==='VOLTA')?[estadoViagem.sentido]:[]} ready={!!estadoViagem} permissionRevision={permissionRevision}/>}
+
                     </>
                 )}
             </ScrollView>
@@ -2311,14 +2322,16 @@ const styles = themedStyles(() =>
         },
 
         tripList: {
-            flexDirection: 'column',
-            gap: 0,
+            flexDirection: 'row',
+            gap: 10,
         },
 
         tripTile: {
+            flex: 1,
             minWidth: 0,
             backgroundColor: theme.colors.surface,
-            borderBottomWidth: 1,
+            borderWidth: 1,
+            borderRadius: 14,
             borderColor: theme.colors.border,
             paddingVertical: 10,
             paddingHorizontal: 12,
