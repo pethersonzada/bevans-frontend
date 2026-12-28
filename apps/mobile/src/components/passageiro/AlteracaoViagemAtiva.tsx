@@ -53,7 +53,7 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
         finally { pending.current = false; if (mounted.current) { setBusy(false); resource.reload(); } }
     };
     const link = (titulo: string, destino: Acao) => (
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: bloqueado }} disabled={bloqueado}
+        <Pressable accessibilityRole="button" accessibilityLabel={titulo} accessibilityState={{ disabled: bloqueado }} disabled={bloqueado}
             onPress={() => abrir(destino)} style={styles.link}>
             <Text style={[styles.linkText, bloqueado && styles.disabled]}>{titulo}</Text>
         </Pressable>
