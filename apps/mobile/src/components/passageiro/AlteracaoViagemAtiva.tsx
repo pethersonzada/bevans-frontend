@@ -29,7 +29,7 @@ export function AlteracaoViagemAtiva({ viagemId, enderecos }: { viagemId: number
     const sentido = data?.sentido === 'VOLTA' ? 'volta' : 'ida';
     const podeCancelar = data?.podeCancelarPresenca === true && !pendente;
     const podeAlterar = data?.habilitada === true && !pendente;
-    const podePlanejar = data?.podePlanejarVolta === true;
+    const podePlanejar = data?.podePlanejarVolta === true && !pendente;
     const bloqueado = busy || !!resource.error || !data;
     const status = pendente
         ? pedido.cancelamento ? 'Cancelamento aguardando motorista.' : 'Pedido aguardando motorista.'
