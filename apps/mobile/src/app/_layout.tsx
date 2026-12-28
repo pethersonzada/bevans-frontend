@@ -55,6 +55,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="cadastro-turma" />
                 <Stack.Screen name="editar-turma" />
                 <Stack.Screen name="configuracoes-turma" />
+                <Stack.Screen name="lembretes-turma" />
                 <Stack.Screen name="selecionar-rota-mapa" />
                 <Stack.Screen name="mapa" options={{freezeOnBlur:false}} />
             </Stack.Protected>
