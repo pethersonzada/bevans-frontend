@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import tempfile
 from urllib.request import Request, urlopen
@@ -39,6 +38,18 @@ def select_artifact(items, run_id):
     return candidates[0]
 
 
+def copy_bounded(source, dest, limit):
+    total = 0
+    while True:
+        chunk = source.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise ValueError('Download ou entrada acima do limite')
+        dest.write(chunk)
+
+
 def extract_encrypted(zip_path, output):
     with ZipFile(zip_path) as archive:
         infos = archive.infolist()
@@ -48,10 +59,10 @@ def extract_encrypted(zip_path, output):
         if sum(i.file_size for i in infos) > MAX_ZIP:
             raise ValueError('Artifact acima do limite')
         for info in infos:
-            if info.is_dir() or info.file_size <= 0 or (info.external_attr >> 16) & stat.S_IFMT(stat.S_IFLNK):
+            if info.is_dir() or info.file_size <= 0 or stat.S_IFMT(info.external_attr >> 16) == stat.S_IFLNK:
                 raise ValueError('Entrada inválida')
             with archive.open(info) as source, open(output / info.filename, 'xb') as dest:
-                shutil.copyfileobj(source, dest)
+                copy_bounded(source, dest, info.file_size)
             os.chmod(output / info.filename, 0o600)
 
 
@@ -81,7 +92,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='.bevans-encrypted-', dir=args.destination.parent) as tmp:
         tmp = Path(tmp)
         with request(artifact['archive_download_url'], token) as response, open(tmp / 'artifact.zip', 'wb') as dest:
-            shutil.copyfileobj(response, dest)
+            copy_bounded(response, dest, MAX_ZIP)
         if (tmp / 'artifact.zip').stat().st_size > MAX_ZIP:
             raise ValueError('ZIP acima do limite')
         stage = tmp / 'encrypted'
