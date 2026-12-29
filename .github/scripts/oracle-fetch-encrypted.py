@@ -124,7 +124,10 @@ def main():
         if (tmp / 'artifact.zip').stat().st_size > MAX_ZIP:
             raise ValueError('ZIP acima do limite')
         with open(tmp / 'artifact.zip', 'rb') as archive:
-            if 'sha256:' + hashlib.file_digest(archive, 'sha256').hexdigest() != digest:
+            sha = hashlib.sha256()
+            for chunk in iter(lambda: archive.read(1024 * 1024), b''):
+                sha.update(chunk)
+            if 'sha256:' + sha.hexdigest() != digest:
                 raise ValueError('Digest do artifact divergente')
         stage = tmp / 'encrypted'
         stage.mkdir(mode=0o700)
