@@ -1,8 +1,5 @@
 name: Atualizações - classificação e preparação sem publicação
 on:
-  pull_request:
-    branches: [main]
-    paths: ['packages/**','apps/**','.github/scripts/*release*','.github/workflows/update-release-dry-run.yml','.github/scripts/*gradle*']
   workflow_dispatch:
     inputs:
       base_sha:
