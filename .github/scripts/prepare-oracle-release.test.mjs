@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {localIdentity,verifyLocalIdentity,approvePair} from './prepare-oracle-release.mjs';
+import {localIdentity,verifyLocalIdentity,approvePair,validatePublicationInputs} from './prepare-oracle-release.mjs';
 test('identidade local deriva do checkout limpo e não inventa CI',()=>{
  const dir=mkdtempSync(join(tmpdir(),'bevans-oracle-test-'));
  try{
@@ -25,4 +25,10 @@ test('aprovação liga exatamente o par e rejeita campos CI',()=>{
  approvePair(a,{...a});
  assert.throws(()=>approvePair(a,{...a,arm64Sha256:'d'.repeat(64)}));
  assert.throws(()=>approvePair(a,{...a,runId:'1'}));
+});
+
+test('a preparação exige confirmação e parâmetros de publicação válidos',()=>{
+ validatePublicationInputs('PUBLICAR','experimental','1.0.5','6');
+ validatePublicationInputs('PUBLICAR','stable','1.0.5','6');
+ for(const args of [['','experimental','1.0.5','6'],['PUBLICAR','outro','1.0.5','6'],['PUBLICAR','stable','1.0.5-beta.1','6'],['PUBLICAR','stable','1.0.5','0'],['PUBLICAR','stable','1.0.5','2147483648']])assert.throws(()=>validatePublicationInputs(...args));
 });
