@@ -38,21 +38,9 @@ test('private release artifacts: authenticated encryption rejects tampering, sub
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test('prévia experimental só publica evidência, não APK aberto',()=>{
- const preview=readFileSync(new URL('../../.github/workflows/android-preview.yml',import.meta.url),'utf8');
- const uploads=[...preview.matchAll(/^[ \t]*(?:-[ \t]+)?uses:[ \t]*['"]?actions\/upload-artifact@([^ \t\r\n#'"]+)['"]?[ \t]*(?:#[^\r\n]*)?\r?$/gm)];
- assert.equal(uploads.length,1);
- assert.match(uploads[0][1],/^[a-f0-9]{40}$/);
- const step=preview.slice(uploads[0].index).split('if-no-files-found:')[0];
- assert.match(step,/bevans-preview-evidence/);
- const paths=step.match(/^[ \t]*path:[ \t]*\|[ \t]*\r?\n([\s\S]*)$/m);
- assert.ok(paths,'Upload deve declarar uma lista explicita de evidencias');
- assert.deepEqual(paths[1].split(/\r?\n/).map(line=>line.trim()).filter(Boolean),[
-  '${{ runner.temp }}/bevans-preview.apk.sha256',
-  '${{ runner.temp }}/bevans-preview.revision',
-  '${{ runner.temp }}/bevans-apk-metadata.json'
- ]);
- const pair=readFileSync(new URL('../../.github/workflows/android-release-pair.yml',import.meta.url),'utf8');
- assert.match(pair,/pattern: bevans-preview-evidence\*/);
- assert.match(pair,/evidencias\/bevans-preview-evidence-arm64\/bevans-apk-metadata\.json/);
+test('publicação e prévia de APK pelo GitHub permanecem desativadas',()=>{
+ for(const name of ['android-preview.yml','android-release-pair.yml','bevans-update-release.yml']){
+  const workflow=fileURLToPath(new URL('../../.github/workflows/'+name,import.meta.url));
+  assert.equal(existsSync(workflow),false,name);
+ }
 });
