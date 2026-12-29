@@ -1,4 +1,4 @@
-import {readFileSync,statSync} from 'node:fs';
+import {readFileSync,statSync,createReadStream} from 'node:fs';
 import {createHash,createPublicKey,verify} from 'node:crypto';
 import {join} from 'node:path';
 import {verifyManifest,releaseTag} from '../../packages/updates/index.ts';
@@ -14,7 +14,9 @@ verifyPromotedManifest(m,approvedArtifacts(env));
 for(const a of m.artifacts){
  const path=join(dir,'bevans-'+a.variant+'.apk');
  requireValid(statSync(path).size===a.bytes,'Tamanho incorreto.');
- const hash=createHash('sha256').update(readFileSync(path)).digest('hex');
+ const digest=createHash('sha256');
+ for await(const chunk of createReadStream(path))digest.update(chunk);
+ const hash=digest.digest('hex');
  requireValid(hash===a.sha256,'Checksum incorreto.');
 }
 requireValid(readFileSync(join(dir,'release-notes.md'),'utf8')===m.notes,'Notas divergentes.');
