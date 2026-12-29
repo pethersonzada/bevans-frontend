@@ -16,6 +16,8 @@ jobs:
           node-version: '22'
       - name: Testar parser antes da consulta
         run: bash .github/scripts/test-audit-eas-android-version.sh
+      - name: Instalar dependências do projeto para carregar app.config.js
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Consultar versionCode remoto sem alterar o Expo
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
