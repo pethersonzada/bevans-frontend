@@ -46,6 +46,7 @@ env:
 jobs:
   authorize:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       previous: ${{ steps.auth.outputs.previous }}
       tag: ${{ steps.auth.outputs.tag }}
@@ -104,6 +105,7 @@ jobs:
   shared-check:
     needs: authorize
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         tz: [UTC, America/Recife]
@@ -291,6 +293,7 @@ jobs:
     if: inputs.purpose == 'release'
     environment: android-release-manifest
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -340,6 +343,7 @@ jobs:
     needs: [authorize, prepare]
     if: inputs.purpose == 'release' && inputs.publish == true && vars.BEVANS_RELEASE_PUBLISH_ENABLED == 'true'
     environment: android-release-publish
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
