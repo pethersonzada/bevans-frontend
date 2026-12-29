@@ -9,3 +9,7 @@ Nenhum workflow de auditoria autoriza compilação, homologação física ou pub
 ## Diagnóstico
 
 A execução inicial de 29/12/2026 falhou na CLI após os testes passarem. O projeto usa `dotenv` no `app.config.js`, portanto a rotina instala as dependências do lockfile antes da consulta. Erros da CLI são classificados em dependências, autenticação, argumentos e rede; a saída original permanece oculta para evitar vazamento de dados de conta. O comando de leitura e a credencial não foram alterados.
+
+## Correção do contexto npm
+
+O repositório contém um `package-lock.json` mínimo na raiz e um lockfile independente em `apps/mobile`. O comando `npm ci` executado na raiz não instala `dotenv` e demais dependências importadas por `apps/mobile/app.config.js`. A auditoria agora instala com `working-directory: apps/mobile`, confirma a resolução de `dotenv` e só depois consulta o EAS. O teste de shell também executa a partir de outra pasta para validar o caminho absoluto do aplicativo.
