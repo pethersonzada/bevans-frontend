@@ -53,7 +53,7 @@ O merge inicial `50a23f16edd55252eaec507d6ec6b9e5eb4b48b9` contém as árvores o
 
 **Preparação:** aprovar o commit exato da `main`, versão e `versionCode` crescentes, certificados e variantes ARM64/universal; verificar compatibilidade com backend, Firebase, Mapbox, manifesto e chave do atualizador. Nunca copiar secrets para o repositório ou substituir o certificado usado por instalações anteriores.
 
-**Actions:** [BeVans - release Android autorizada](https://github.com/pethersonzada/bevans-frontend/actions/workflows/bevans-update-release.yml) recebe `purpose`, `channel`, `version_name`, `version_code`, `approved_sha` e `publish`. Homologação e publicação possuem autorizações independentes por variáveis/ambientes; não habilitar `publish` sem aprovação explícita e evidências completas. Consulte o runbook antes de acionar, pois um modo de publicação pode produzir efeitos externos.
+**Actions:** os workflows restantes validam código, contratos e preparação sem publicação. A compilação, assinatura e distribuição do APK ocorrem exclusivamente na VM Oracle, conforme o runbook. Não executar o workflow de release Android removido.
 
 **Produção privada:** conferir estado da VM e serviços, compilar a partir do SHA aprovado, assinar com a chave existente, validar `apksigner`, `aapt`, checksum e atualização sobre a versão anterior, publicar pelo atualizador privado, testar download/manifesto e instalação em dispositivo. Preservar a versão anterior até validação completa. Registrar SHA, versão, certificado, checksum, URL privada e resultado do smoke test, sem expor credenciais.
 

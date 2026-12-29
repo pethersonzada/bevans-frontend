@@ -22,7 +22,7 @@ class Evidence(unittest.TestCase):
         self.out=self.root/"meta.json"
         self.remote.write_text('{"versionCode":1}')
         self.make_zip(["arm64-v8a"])
-        self.sig="certificate SHA-256 digest: "+e.CERT
+        self.sig="Signer #1 certificate SHA-256 digest: "+e.CERT
         self.badging="package: name='com.bevans.app' versionCode='1' versionName='1.0.0'"
     def make_zip(self,abis,mapbox=True):
         with zipfile.ZipFile(self.apk,"w") as z:
@@ -35,7 +35,7 @@ class Evidence(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(self.verify()["abis"],["arm64-v8a"])
     def test_wrong_cert(self):
-        self.sig="certificate SHA-256 digest: "+"0"*64
+        self.sig="Signer #1 certificate SHA-256 digest: "+"0"*64
         with self.assertRaises(ValueError):self.verify()
     def test_wrong_package(self):
         self.badging=self.badging.replace("com.bevans.app","com.example.invalid")

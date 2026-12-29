@@ -1,8 +1,5 @@
 name: Contrato individual de excursões com backend fixado
 on:
-  pull_request:
-    branches: [integracao/monorepo-frontend]
-    paths: ['packages/operations/excursoes/**','apps/mobile/src/components/excursoes/**','apps/web/app/painel/**','.github/workflows/excursion-passenger-contract.yml','.github/scripts/excursion-passenger-contract.mjs']
   workflow_dispatch:
   workflow_call:
     inputs:

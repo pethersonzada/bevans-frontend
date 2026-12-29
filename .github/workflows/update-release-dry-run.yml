@@ -1,8 +1,5 @@
 name: Atualizações - classificação e preparação sem publicação
 on:
-  pull_request:
-    branches: [integracao/monorepo-frontend]
-    paths: ['packages/**','apps/**','.github/scripts/*release*','.github/workflows/update-release-dry-run.yml','.github/workflows/bevans-update-release.yml','.github/scripts/*gradle*']
   workflow_dispatch:
     inputs:
       base_sha:
@@ -47,7 +44,7 @@ jobs:
       - name: Reproduzir e validar tratamento de resolução Foojay sem mascarar compilação
         run: bash .github/scripts/test-gradle-retry.sh
       - name: Validar sintaxe e contratos dos workflows sem dispatch ou secrets
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes= .github/workflows/bevans-update-release.yml .github/workflows/update-native-validation.yml .github/workflows/update-release-dry-run.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes= .github/workflows/update-native-validation.yml .github/workflows/update-release-dry-run.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-classification
