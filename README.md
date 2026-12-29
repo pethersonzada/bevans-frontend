@@ -45,3 +45,16 @@ A migração por árvore Git preserva os dois históricos como ancestrais do mer
 
 O merge inicial `50a23f16edd55252eaec507d6ec6b9e5eb4b48b9` contém as árvores originais byte a byte. A execução inicial é https://github.com/pethersonzada/bevans-frontend/actions/runs/49158752286. O APK anterior foi produzido com versionCode 1 e certificado SHA-256 `5d048d46ef4d3c205e94fbde64656192307f70f655f36bb704a8f602142006f8`. A validação da assinatura não equivale a instalar sobre um APK existente. A variante ARM64 reutiliza o verificador da branch melhorias/apk-arm64; o workflow permite universal e ARM64 e verifica pacote, ABIs e certificado. Não há upload para loja. As evidências Playwright usam dados fictícios em 1440x900 e 390x844. O smoke HTTP do deployment permanece manual; staging continua exigindo configuração e confirmação de dados descartáveis. Não copiar valores de segredos entre repositórios.
 
+
+
+## Publicação Android padronizada: distribuição privada
+
+**Destino exclusivo:** atualizador privado hospedado na Oracle. **Não publicar APK no GitHub Releases.** O procedimento de produção da versão 1.0.5 permanece baseado na compilação, assinatura e publicação na VM, conforme [runbook de atualizações](docs/runbook-atualizacoes.md) e [arquitetura da distribuição](docs/distribuicao-privada-atualizacoes.md). Os workflows de Actions são verificações e caminhos de homologação/autorização; sua existência não substitui o procedimento operacional na Oracle.
+
+**Preparação:** aprovar o commit exato da `main`, versão e `versionCode` crescentes, certificados e variantes ARM64/universal; verificar compatibilidade com backend, Firebase, Mapbox, manifesto e chave do atualizador. Nunca copiar secrets para o repositório ou substituir o certificado usado por instalações anteriores.
+
+**Actions:** os workflows restantes validam código, contratos e preparação sem publicação. A compilação, assinatura e distribuição do APK ocorrem exclusivamente na VM Oracle, conforme o runbook. Não executar o workflow de release Android removido.
+
+**Produção privada:** conferir estado da VM e serviços, compilar a partir do SHA aprovado, assinar com a chave existente, validar `apksigner`, `aapt`, checksum e atualização sobre a versão anterior, publicar pelo atualizador privado, testar download/manifesto e instalação em dispositivo. Preservar a versão anterior até validação completa. Registrar SHA, versão, certificado, checksum, URL privada e resultado do smoke test, sem expor credenciais.
+
+**Recuperação:** interromper distribuição se a validação falhar, manter a versão anterior disponível e seguir o runbook; não assumir rollback automático. Mudanças de CI e documentação por PR, sem commits de bots, force-push ou reescrita de histórico.
