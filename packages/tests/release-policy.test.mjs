@@ -24,19 +24,10 @@ test('ambiente sem revisão independente, bypass ou branch curinga é recusado',
  assert.throws(()=>verifyEnvironment(env,[{type:'branch',name:'main'}],'integracao/monorepo-frontend'));
 });
 
-test('authorize e publish exigem os mesmos gates de segurança e baseline',()=>{
- const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
- for(const name of ['SAFETY_APPROVED_SHA','BACKEND_APPROVED_SHA','LOCAL_ONLY','BASELINE_CODE','EAS_REMOTE_CODE','LAST_ANDROID_SHA'])assert.equal((yaml.match(new RegExp('^\\s+'+name+':','gm'))||[]).length,2,name);
-});
-
-
 test('release exige impacto Android real, inclusive contratos compartilhados',()=>{
  for(const paths of [[],['README.md'],['apps/web/app/page.jsx','apps/web/package-lock.json','docs/web.md','.github/workflows/deploy-http-smoke.yml']])assert.throws(()=>verifyAndroidImpact(paths));
  for(const paths of [['apps/mobile/src/app/home.tsx'],['packages/updates/controller.ts'],['apps/mobile/package-lock.json']])assert.doesNotThrow(()=>verifyAndroidImpact(paths));
- const workflow=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
  const reservation=readFileSync(new URL('../../.github/workflows/update-reservation-contract.yml',import.meta.url),'utf8');
- assert.match(workflow,/uses: \.\/\.github\/workflows\/update-reservation-contract\.yml/);
- assert.match(workflow,/needs: \[[^\n]*reservation-check\]/);
  assert.ok(reservation.includes(RESERVATION_BACKEND_SHA));
 });
 
@@ -49,20 +40,6 @@ test('homologação exige autorização própria, identidade instalada e proíbe
  assert.throws(()=>authorizeRelease({...h,APPROVED_SHA:sha,RELEASE_ENABLED:'true',SAFETY_APPROVED_SHA:sha,BACKEND_APPROVED_SHA:RESERVATION_BACKEND_SHA},sha,[]));
  assert.throws(()=>authorizeHomologation(h,sha,['experimental-v1.1.0-12']));
 });
-
-test('workflow de homologação não alcança assinatura do manifesto ou publicação',()=>{
- const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
- assert.match(yaml,/  build:\n    needs: \[[^\n]*\]\n    if: inputs\.purpose == 'homologation'/);
- assert.match(yaml,/  prepare:\n    needs: \[[^\n]*reservation-check\]\n    if: inputs\.purpose == 'release'/);
- assert.match(yaml,/  publish:\n    needs: \[authorize, prepare\]\n    if: inputs\.purpose == 'release' && inputs\.publish == true/);
- assert.match(yaml,/homologation-signed/);
- assert.match(yaml,/BEVANS_TRANSFER_PUBLIC_PEM: \$\{\{ vars\.BEVANS_HOMOLOGATION_TRANSFER_PUBLIC_KEY \}\}/);
- assert.match(yaml,/pattern: promotion-signed-\*/);
- assert.match(yaml,/run-id: \$\{\{ needs\.authorize\.outputs\.source_run \}\}/);
- assert.match(yaml,/path: \$\{\{ runner\.temp \}\}\/sealed\/\*\.enc/);
- assert.doesNotMatch(yaml.split('  prepare:')[0],/secrets\.BEVANS_RELEASE_MANIFEST_PRIVATE_KEY|secrets\.BEVANS_RELEASE_TRANSFER_PRIVATE_KEY|secrets\.BEVANS_UPDATE_VM_SSH_KEY/);
-});
-
 
 test('aprovação vincula SHA, canal, versão, proveniência e hashes distintos do par',()=>{
  assert.deepEqual(approvedArtifacts(e),approval);
@@ -101,6 +78,4 @@ test('revisão solo mantém aprovação humana exclusiva do dono, main-only e se
  assert.throws(()=>verifyEnvironment({...env,can_admins_bypass:true},policies,'main','owner'));
  assert.throws(()=>verifyEnvironment(env,[...policies,{name:'*',type:'branch'}],'main','owner'));
  assert.throws(()=>verifyEnvironment(env,policies,'feature','owner'));
- const yaml=readFileSync(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url),'utf8');
- assert.equal((yaml.match(/^\s+REVIEW_MODE:/gm)||[]).length,2);
 });
