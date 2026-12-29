@@ -65,12 +65,16 @@ python3 .github/scripts/oracle-fetch-encrypted.py \
 
 O downloader exige workflow manual aprovado na main, SHA, tentativa, digest e conjunto fechado de seis arquivos .enc. Não encaminha o token GitHub para o host de download. Não publica nem modifica ponteiros. Usar diretório de staging privado (0700), fora da raiz HTTP.
 
-A abertura autenticada está implementada em `.github/scripts/oracle-open-encrypted.mjs`. Com a chave de transporte, a chave pública pinada, o JSON de aprovação exato e os valores EXPECTED_SHA, CHANNEL, RELEASE_NAME e RELEASE_CODE injetados no ambiente autorizado:
+A abertura autenticada na Oracle usa Python 3.10 com cryptography e os verificadores já existentes `/usr/local/sbin/bevans-publish-update`, `/usr/bin/apksigner` e `/usr/bin/aapt`. Não depende de Node nem compila APK. A chave privada de transporte e a aprovação exata ficam em arquivos privados, sem conteúdo em logs ou argumentos:
 
 ```bash
-node --experimental-strip-types .github/scripts/oracle-open-encrypted.mjs PUBLICAR ORIGEM_CRIPTOGRAFADA DESTINO_PRIVADO_NOVO
+python3 .github/scripts/oracle-open-encrypted.py PUBLICAR \
+  --source ORIGEM_CRIPTOGRAFADA \
+  --destination DESTINO_PRIVADO_NOVO \
+  --key-file CHAVE_PRIVADA_DE_TRANSPORTE \
+  --approval-file JSON_APROVADO
 ```
 
-A abertura usa AES-GCM/RSA, verifica assinatura do manifesto, proveniência, versão, hashes, pacote, assinatura Android e ABIs. Requer Android SDK build-tools e Node compatíveis. Arquivos parcialmente abertos são descartados após erro. O script não troca current, não publica nem instala APK. Os testes usam dados sintéticos, não releases reais.
+O script valida criptografia autenticada, manifesto, proveniência, versão, hashes, pacote, assinatura Android e ABIs em streaming. Abre somente em staging privado e remove arquivos parciais se houver falha. O publicador instalado já possui verificação do bundle, trava, retenção, highwater, promoção e rollback; a etapa futura deve usar esse mecanismo local, nunca criar outro ponteiro sem suas proteções. A chamada ao publicador para ativar uma release exige autorização separada e não é realizada neste PR. A versão 1.0.4 permanece preservada.
 
-**Bloqueios:** validar o preparo na VM real com as ferramentas, permissões e distribuição existentes; homologar promoção atômica e rollback com autorização separada. Preservar 1.0.4 e não executar uma publicação real neste PR. 
+A implementação Node `oracle-open-encrypted.mjs` permanece como alternativa de validação fora da VM com SDK compatível. Testes sintéticos Python e Node não substituem homologação do APK assinado real.
