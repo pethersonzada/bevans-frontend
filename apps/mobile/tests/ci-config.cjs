@@ -6,10 +6,12 @@ test('normal local configuration preserves dotenv loading and HTTPS release beha
 
 test('geocoding ships without direct provider endpoints or a Geoapify build secret', () => {
     const service = fs.readFileSync('src/services/enderecoSearch.ts', 'utf8');
-    const workflow = fs.readFileSync('../../.github/workflows/android-preview.yml', 'utf8');
     assert.match(service, /apiFetch\('\/geocoding\/search'/);
     assert.doesNotMatch(service, /api\.mapbox\.com|api\.geoapify\.com|permanent=true|EXPO_PUBLIC_GEOAPIFY_API_KEY/);
-    assert.doesNotMatch(workflow, /EXPO_PUBLIC_GEOAPIFY_API_KEY/);
+    const workflows = require('node:path').resolve(__dirname, '../../../.github/workflows');
+    for (const name of fs.readdirSync(workflows).filter(name => name.endsWith('.yml'))) {
+        assert.doesNotMatch(fs.readFileSync(require('node:path').join(workflows, name), 'utf8'), /EXPO_PUBLIC_GEOAPIFY_API_KEY/, name);
+    }
 });
 
 test('GPS headless usa entry própria e plugin Android com serviço de localização em segundo plano',()=>{
@@ -26,7 +28,8 @@ test('GPS headless usa entry própria e plugin Android com serviço de localiza�
 // No monorepo, somente workflows na raiz são executáveis pelo GitHub Actions.
 test('workflows canônicos da raiz e ausência das cópias antigas',()=>{
  const root=require('node:path').resolve(__dirname,'../../..');
- for(const name of ['android-preview','frontend','assistente-publico','web-browser','deploy-http-smoke','jornadas-reais-staging','web-quality','staging-readonly'])assert.ok(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),name);
+ for(const name of ['frontend','assistente-publico','web-browser','deploy-http-smoke','jornadas-reais-staging','web-quality','staging-readonly'])assert.ok(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),name);
+ for(const name of ['android-preview','android-release-pair','bevans-update-release'])assert.equal(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),false,name);
  assert.equal(fs.existsSync(require('node:path').join(root,'apps/mobile/.github/workflows/android-preview.yml')),false);
  assert.equal(fs.existsSync(require('node:path').join(root,'apps/web/.github/workflows/quality.yml')),false);
 });
