@@ -38,9 +38,17 @@ test('private release artifacts: authenticated encryption rejects tampering, sub
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test('publicação e prévia de APK pelo GitHub permanecem desativadas',()=>{
- for(const name of ['android-preview.yml','android-release-pair.yml','bevans-update-release.yml']){
+test('Actions prepara somente artefatos criptografados e a VM mantém a distribuição',()=>{
+ for(const name of ['android-preview.yml','android-release-pair.yml']){
   const workflow=fileURLToPath(new URL('../../.github/workflows/'+name,import.meta.url));
   assert.equal(existsSync(workflow),false,name);
  }
+ const workflow=readFileSync(fileURLToPath(new URL('../../.github/workflows/bevans-update-release.yml',import.meta.url)),'utf8');
+ assert.match(workflow,/workflow_dispatch:/);
+ assert.match(workflow,/confirmation:[\s\S]*?channel:[\s\S]*?version_name:[\s\S]*?version_code:/);
+ assert.match(workflow,/test "\$CONFIRMATION" = PUBLICAR/);
+ assert.doesNotMatch(workflow,/^  publish:|gh release create|\bscp\b|\bssh\b|contents: write/m);
+ const artifacts=workflow.split('uses: actions/upload-artifact@').slice(1).map(block=>block.split('\n      - ')[0]);
+ assert.equal(artifacts.length,3);
+ for(const artifact of artifacts)assert.match(artifact,/path: .*\/\*\.enc\s*$/m);
 });
