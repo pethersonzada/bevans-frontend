@@ -20,6 +20,9 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: apps/mobile
         timeout-minutes: 6
+      - name: Validar carregamento das dependências da configuração
+        working-directory: apps/mobile
+        run: node -e "import('dotenv').then(() => console.log('dotenv disponível'))"
       - name: Consultar versionCode remoto sem alterar o Expo
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
