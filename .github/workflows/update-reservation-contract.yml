@@ -1,7 +1,7 @@
 name: Reserva de atualização - backend fixado
 on:
   pull_request:
-    branches: [integracao/monorepo-frontend]
+    branches: [main]
     paths: ['packages/updates/**', 'packages/tests/update*.test.mjs', 'apps/mobile/modules/bevans-updates/**', '.github/workflows/update-reservation-contract.yml']
   workflow_dispatch:
   workflow_call:
