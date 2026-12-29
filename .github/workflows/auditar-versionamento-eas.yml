@@ -18,6 +18,7 @@ jobs:
         run: bash .github/scripts/test-audit-eas-android-version.sh
       - name: Instalar dependências do projeto para carregar app.config.js
         run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 6
       - name: Consultar versionCode remoto sem alterar o Expo
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
