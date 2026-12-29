@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from zipfile import ZipFile
+from urllib.request import Request
 
 MODULE = Path(__file__).with_name('oracle-fetch-encrypted.py')
 spec = importlib.util.spec_from_file_location('oracle_fetch', MODULE)
@@ -12,6 +13,19 @@ spec.loader.exec_module(mod)
 
 
 class FetchEncryptedTests(unittest.TestCase):
+    def test_redirect_never_forwards_authorization(self):
+        source = Request(mod.API + '/repos/' + mod.REPO + '/actions/artifacts/123/zip',
+                         headers={'Authorization': 'Bearer fixture'})
+        handler = mod.ArtifactRedirect()
+        safe = handler.redirect_request(source, None, 302, 'Found', {},
+                                        'https://example.blob.core.windows.net/fixture')
+        self.assertIsNone(safe.get_header('Authorization'))
+        for url in ('http://example.blob.core.windows.net/fixture',
+                    'https://example.invalid/fixture',
+                    'https://name@example.blob.core.windows.net/fixture'):
+            with self.assertRaises(ValueError):
+                handler.redirect_request(source, None, 302, 'Found', {}, url)
+
     def test_selects_only_exact_run_and_unexpired_artifact(self):
         item = {'name': 'bevans-release-prepared', 'expired': False,
                 'workflow_run': {'id': 42}}
