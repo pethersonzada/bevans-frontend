@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${EXPO_TOKEN:?EXPO_TOKEN não configurado}"
-cd apps/mobile
+cd "$(dirname "$0")/../../apps/mobile"
 output="$(CI=1 NO_COLOR=1 npx --yes eas-cli@latest build:version:get --platform android --profile production --non-interactive 2>&1)" || {
   if grep -Eqi 'Cannot find package|Cannot find module|ERR_MODULE_NOT_FOUND' <<< "$output"; then
     echo 'Erro: dependências da configuração Expo ausentes.' >&2
