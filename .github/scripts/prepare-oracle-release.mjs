@@ -50,8 +50,23 @@ function inspect(source,work,identity,code,name,key){
  check(approval.arm64Sha256!==approval.universalSha256,'Hashes das variantes iguais.');
  return {evidence,identities,approval};
 }
+export function validatePublicationInputs(confirmation,channel,name,versionCode){
+ check(confirmation==='PUBLICAR','Confirmação inválida. Digite PUBLICAR.');
+ check(['stable','experimental'].includes(channel),'Canal inválido.');
+ check(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(name||''),'VersionName inválido.');
+ check(/^[1-9]\d*$/.test(versionCode||'')&&Number.isSafeInteger(Number(versionCode))&&Number(versionCode)<=2147483647,'VersionCode inválido.');
+}
 async function main(){
- const [mode,checkout,sha,channel,publicPath,...args]=process.argv.slice(2);
+ const [mode,...raw]=process.argv.slice(2);
+ let checkout,sha,channel,publicPath,args;
+ if(mode==='prepare'){
+  const [confirmation,selectedChannel,name,versionCode,buildCheckout,approvedSha,keyPath,source,out,previous,notesPath,approvedPath,privatePath,...extra]=raw;
+  check(!extra.length&&raw.length===13,'Uso: prepare PUBLICAR canal version_name version_code checkout sha chave-publica source out previous notes approval chave-privada');
+  validatePublicationInputs(confirmation,selectedChannel,name,versionCode);
+  [checkout,sha,channel,publicPath,args]=[buildCheckout,approvedSha,selectedChannel,keyPath,[source,out,versionCode,name,previous,notesPath,approvedPath,privatePath]];
+ }else{
+  [checkout,sha,channel,publicPath,...args]=raw;
+ }
  const key=createPublicKey(readFileSync(publicPath)),identity=localIdentity(checkout,sha,channel,key);
  if(mode==='identity'){
   const [asset]=args;
