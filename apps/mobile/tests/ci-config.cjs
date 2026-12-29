@@ -28,8 +28,8 @@ test('GPS headless usa entry própria e plugin Android com serviço de localiza�
 // No monorepo, somente workflows na raiz são executáveis pelo GitHub Actions.
 test('workflows canônicos da raiz e ausência das cópias antigas',()=>{
  const root=require('node:path').resolve(__dirname,'../../..');
- for(const name of ['frontend','assistente-publico','web-browser','deploy-http-smoke','jornadas-reais-staging','web-quality','staging-readonly'])assert.ok(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),name);
- for(const name of ['android-preview','android-release-pair','bevans-update-release'])assert.equal(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),false,name);
+ for(const name of ['frontend','assistente-publico','web-browser','deploy-http-smoke','jornadas-reais-staging','web-quality','staging-readonly','bevans-update-release'])assert.ok(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),name);
+ for(const name of ['android-preview','android-release-pair'])assert.equal(fs.existsSync(require('node:path').join(root,'.github/workflows',name+'.yml')),false,name);
  assert.equal(fs.existsSync(require('node:path').join(root,'apps/mobile/.github/workflows/android-preview.yml')),false);
  assert.equal(fs.existsSync(require('node:path').join(root,'apps/web/.github/workflows/quality.yml')),false);
 });
