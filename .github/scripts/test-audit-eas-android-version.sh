@@ -12,4 +12,7 @@ result="$(cd "$root" && PATH="$tmp:$PATH" EXPO_TOKEN=fake-for-test MOCK_EAS_RESP
 if (cd "$root" && PATH="$tmp:$PATH" EXPO_TOKEN=fake-for-test MOCK_EAS_RESPONSE='No version available' bash .github/scripts/audit-eas-android-version.sh >/dev/null 2>&1); then
   echo 'Consulta sem versão foi aceita indevidamente' >&2; exit 1
 fi
+if (cd "$root" && PATH="$tmp:$PATH" EXPO_TOKEN=fake-for-test MOCK_EAS_RESPONSE=$'versionCode: 5\nversionCode: 6' bash .github/scripts/audit-eas-android-version.sh >/dev/null 2>&1); then
+  echo 'Consulta com versões conflitantes foi aceita indevidamente' >&2; exit 1
+fi
 echo 'Auditoria EAS: casos de sucesso e ausência de versão validados.'
