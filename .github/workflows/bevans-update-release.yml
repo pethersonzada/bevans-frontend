@@ -8,6 +8,24 @@ on:
         options: [release, homologation]
         default: homologation
         required: true
+      channel:
+        description: Canal de distribuição
+        type: choice
+        options: [experimental, stable]
+        default: experimental
+        required: true
+      version_name:
+        description: Versão Android (ex. 1.0.5)
+        type: string
+        required: true
+      version_code:
+        description: Código Android (ex. 6)
+        type: string
+        required: true
+      approved_sha:
+        description: SHA completo aprovado da main
+        type: string
+        required: true
       publish:
         description: Publicar após aprovações (somente release)
         type: boolean
@@ -21,10 +39,10 @@ concurrency:
   cancel-in-progress: false
 env:
   PURPOSE: ${{ inputs.purpose }}
-  EXPECTED_SHA: ${{ github.sha }}
-  CHANNEL: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_CHANNEL || vars.BEVANS_RELEASE_CHANNEL }}
-  RELEASE_NAME: ${{ vars.BEVANS_RELEASE_VERSION_NAME }}
-  RELEASE_CODE: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_CODE || vars.BEVANS_RELEASE_VERSION_CODE }}
+  EXPECTED_SHA: ${{ inputs.approved_sha }}
+  CHANNEL: ${{ inputs.channel }}
+  RELEASE_NAME: ${{ inputs.version_name }}
+  RELEASE_CODE: ${{ inputs.version_code }}
 jobs:
   authorize:
     runs-on: ubuntu-latest
@@ -51,7 +69,8 @@ jobs:
           HOMOLOGATION_APPROVED_CHANNEL: ${{ vars.BEVANS_HOMOLOGATION_APPROVED_CHANNEL }}
           APPROVED_ARTIFACTS: ${{ vars.BEVANS_RELEASE_APPROVED_ARTIFACTS }}
           INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
-          APPROVED_SHA: ${{ vars.BEVANS_RELEASE_APPROVED_SHA }}
+          # O SHA informado não substitui a aprovação independente do candidato.
+          APPROVED_SHA: ${{ inputs.approved_sha == vars.BEVANS_RELEASE_APPROVED_SHA && inputs.approved_sha || '' }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           LAST_ANDROID_SHA: ${{ env.CHANNEL == 'stable' && vars.BEVANS_RELEASE_LAST_STABLE_SHA || env.CHANNEL == 'experimental' && vars.BEVANS_RELEASE_LAST_EXPERIMENTAL_SHA || '' }}
           BASELINE_CODE: ${{ vars.BEVANS_RELEASE_BASELINE_CODE }}
@@ -124,9 +143,9 @@ jobs:
       CI: 'true'
       EXPO_NO_DOTENV: '1'
       EXPO_NO_TELEMETRY: '1'
-      BEVANS_RELEASE_CHANNEL: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_CHANNEL || vars.BEVANS_RELEASE_CHANNEL }}
-      BEVANS_RELEASE_VERSION_NAME: ${{ vars.BEVANS_RELEASE_VERSION_NAME }}
-      BEVANS_RELEASE_VERSION_CODE: ${{ inputs.purpose == 'homologation' && vars.BEVANS_HOMOLOGATION_APPROVED_CODE || vars.BEVANS_RELEASE_VERSION_CODE }}
+      BEVANS_RELEASE_CHANNEL: ${{ inputs.channel }}
+      BEVANS_RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+      BEVANS_RELEASE_VERSION_CODE: ${{ inputs.version_code }}
       BEVANS_BUILD_SHA: ${{ github.sha }}
       BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BEVANS_UPDATE_PUBLIC_KEY_DER_BASE64 }}
       EXPO_PUBLIC_APP_ENV: production
@@ -346,7 +365,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEW_MODE: ${{ vars.BEVANS_RELEASE_REVIEW_MODE }}
-          APPROVED_SHA: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA }}
+          # A publicação continua exigindo sua aprovação final independente.
+          APPROVED_SHA: ${{ inputs.approved_sha == vars.BEVANS_RELEASE_PUBLISH_APPROVED_SHA && inputs.approved_sha || '' }}
           APPROVED_ARTIFACTS: ${{ vars.BEVANS_RELEASE_PUBLISH_APPROVED_ARTIFACTS }}
           RELEASE_ENABLED: ${{ vars.BEVANS_RELEASE_ENABLED }}
           LAST_ANDROID_SHA: ${{ env.CHANNEL == 'stable' && vars.BEVANS_RELEASE_LAST_STABLE_SHA || env.CHANNEL == 'experimental' && vars.BEVANS_RELEASE_LAST_EXPERIMENTAL_SHA || '' }}
