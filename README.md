@@ -58,3 +58,10 @@ O merge inicial `50a23f16edd55252eaec507d6ec6b9e5eb4b48b9` contém as árvores o
 **Produção privada:** conferir estado da VM e serviços, compilar a partir do SHA aprovado, assinar com a chave existente, validar `apksigner`, `aapt`, checksum e atualização sobre a versão anterior, publicar pelo atualizador privado, testar download/manifesto e instalação em dispositivo. Preservar a versão anterior até validação completa. Registrar SHA, versão, certificado, checksum, URL privada e resultado do smoke test, sem expor credenciais.
 
 **Recuperação:** interromper distribuição se a validação falhar, manter a versão anterior disponível e seguir o runbook; não assumir rollback automático. Mudanças de CI e documentação por PR, sem commits de bots, force-push ou reescrita de histórico.
+
+
+### Cofre e parâmetros de publicação
+
+Preservar a identidade Android atualmente instalada (validar SHA-256 do certificado), a chave de assinatura dos manifestos, chaves de transferência, configurações Firebase/Mapbox e credenciais da API. As chaves da VM e as dos ambientes Actions podem ter funções e identidades distintas. Não copiar indiscriminadamente entre elas. O backup privado inclui os arquivos de origem, senhas, aliases, certificados e metadados de origem; testar a restauração em ambiente isolado. Nenhuma chave de produção deve aparecer no Git.
+
+A preparação por Actions exige `confirmation=PUBLICAR`, `channel`, `version_name`, `version_code`, `approved_sha`, `purpose` e `publish`. O SHA deve coincidir com a main selecionada. Para homologação usar `purpose=homologation` e `publish=false`. Publicar no atualizador da Oracle é uma operação separada, segundo o runbook. Não confundir build criptografado, publicação privada e ativação de canal. O gate de PR central chama os workflows reutilizáveis; não excluir esses arquivos enquanto houver dependências.

@@ -1,4 +1,4 @@
-name: BeVans - build Android criptografado e preparo controlado
+name: Publicar Android (preparação privada)
 on:
   workflow_dispatch:
     inputs:
@@ -59,8 +59,13 @@ jobs:
       - name: Validar confirmação manual
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
+          REQUESTED_SHA: ${{ inputs.approved_sha }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
           set -euo pipefail
+          test "$GITHUB_ACTOR" = pethersonzada
+          test "$TRIGGERING_ACTOR" = pethersonzada
+          [[ "$REQUESTED_SHA" =~ ^[[:xdigit:]]{40}$ && "$REQUESTED_SHA" = "$GITHUB_SHA" ]]
           test "$CONFIRMATION" = PUBLICAR || { echo "::error::Confirmação inválida"; exit 1; }
           test "$GITHUB_REF" = refs/heads/main
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
