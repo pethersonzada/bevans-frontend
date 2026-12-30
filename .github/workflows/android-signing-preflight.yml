@@ -15,11 +15,12 @@ jobs:
     steps:
       - name: Conferir certificado, alias e senhas
         env:
-          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          KEYSTORE_B64: ${{ secrets.BEVANS_ANDROID_KEYSTORE_BASE64 || secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_ANDROID_KEYSTORE_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_ANDROID_KEY_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_ANDROID_KEY_ALIAS || secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
           INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
+          CANONICAL_CERT_SHA256: ${{ vars.BEVANS_ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
           umask 077
@@ -38,6 +39,9 @@ jobs:
           keytool -certreq -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -file "$csr" >/dev/null
           test -s "$csr"
           actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
+          if [[ -n "$CANONICAL_CERT_SHA256" ]]; then
+            [[ "$CANONICAL_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ && "${actual,,}" == "${CANONICAL_CERT_SHA256,,}" ]] || { echo "::error::Certificado Android divergente da variável de confiança."; exit 1; }
+          fi
           expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
           if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
             echo '::error::Impressão digital esperada inválida.'
