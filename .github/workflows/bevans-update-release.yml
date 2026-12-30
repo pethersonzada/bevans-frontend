@@ -270,14 +270,17 @@ jobs:
           umask 077
           for key in KEYSTORE_B64 STORE_PASS KEY_PASS KEY_ALIAS; do test -n "${!key}"; done
           ks="$RUNNER_TEMP/bevans-existing.jks"
-          trap 'rm -f "$ks" "$RUNNER_TEMP/aligned.apk"' EXIT
+          trap 'rm -f "$ks" "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
           mapfile -t apks < <(find apps/mobile/android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f)
           test "${#apks[@]}" = 1
+          cp "${apks[0]}" "$RUNNER_TEMP/unsigned.apk"
+          zip -d "$RUNNER_TEMP/unsigned.apk" "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
           tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
-          "$tools/zipalign" -P 16 -f 4 "${apks[0]}" "$RUNNER_TEMP/aligned.apk"
+          "$tools/zipalign" -P 16 -f 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
           mkdir -p "$RUNNER_TEMP/signed"
-          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/signed/bevans-$VARIANT.apk"
           printf '{"versionCode":%s}\n' "$RELEASE_CODE" > "$RUNNER_TEMP/approved-code.json"
           python3 .github/scripts/apk-evidence.py "$RUNNER_TEMP/signed/bevans-$VARIANT.apk" "$VARIANT" "$EXPECTED_SHA" "$RUNNER_TEMP/approved-code.json" "$RUNNER_TEMP/signed/evidence-$VARIANT.json"
       - name: Conferir identidade e chave pública dentro do APK assinado
