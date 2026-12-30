@@ -198,6 +198,29 @@ jobs:
           EOF
           echo "BEVANS_RUNTIME_ID=$(git ls-tree -r HEAD apps/mobile packages | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+      - name: Conferir certificado de assinatura antes do Gradle
+        env:
+          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for key in KEYSTORE_B64 STORE_PASS KEY_PASS KEY_ALIAS INSTALLED_CERT_SHA256; do test -n "${!key}"; done
+          ks="$RUNNER_TEMP/bevans-signing-preflight.jks"
+          cert="$RUNNER_TEMP/bevans-signing-preflight.der"
+          trap 'rm -f "$ks" "$cert"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          keytool -exportcert -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -file "$cert" >/dev/null
+          actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
+          expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if [ "$actual" != "$expected" ]; then
+            echo '::error::Certificado Android incompatível com a versão instalada; compilação bloqueada.'
+            exit 1
+          fi
+          echo 'Certificado Android compatível com a versão instalada.'
       - name: Instalar dependências sem chave de assinatura
         working-directory: apps/mobile
         run: npm ci
