@@ -1,8 +1,5 @@
 name: Contrato de navegação com backend independente
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/navigation-contract-integration.yml', 'apps/mobile/src/services/**', 'apps/mobile/src/config/api.ts', 'packages/**']
   workflow_dispatch:
   workflow_call:
     inputs:

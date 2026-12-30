@@ -1,9 +1,6 @@
 name: Validação do frontend
 
 on:
-  push:
-    branches: [main]
-    paths: ['apps/mobile/**', 'packages/**', '.github/workflows/frontend.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:
   workflow_call:
     inputs:

@@ -1,9 +1,6 @@
 name: Browser smoke (isolated mocks)
 
 on:
-  push:
-    branches: [main]
-    paths: ['apps/web/**', 'packages/**', '.github/workflows/web-browser.yml']
   workflow_dispatch:
   workflow_call:
     inputs:

@@ -1,9 +1,6 @@
 name: Quality checks
 
 on:
-  push:
-    branches: [main]
-    paths: ['apps/web/**', 'packages/**', '.github/workflows/web-quality.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:
   workflow_call:
     inputs:
