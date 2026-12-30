@@ -1,0 +1,50 @@
+name: Verificar assinatura Android sem compilar
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assinatura:
+    name: Validar chave existente sem gerar APK
+    runs-on: ubuntu-latest
+    environment: android-release-build
+    timeout-minutes: 5
+    steps:
+      - name: Conferir certificado, alias e senhas
+        env:
+          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for key in KEYSTORE_B64 STORE_PASS KEY_PASS KEY_ALIAS INSTALLED_CERT_SHA256; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Configuração de assinatura ausente: $key"
+              exit 1
+            fi
+          done
+          ks="$RUNNER_TEMP/bevans-signing-preflight.jks"
+          cert="$RUNNER_TEMP/bevans-signing-preflight.der"
+          csr="$RUNNER_TEMP/bevans-signing-preflight.csr"
+          trap 'rm -f "$ks" "$cert" "$csr"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          keytool -exportcert -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -file "$cert" >/dev/null
+          keytool -certreq -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -file "$csr" >/dev/null
+          test -s "$csr"
+          actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
+          expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::Impressão digital esperada inválida.'
+            exit 1
+          fi
+          if [ "$actual" != "$expected" ]; then
+            echo '::error::Certificado divergente da instalação Android existente.'
+            exit 1
+          fi
+          echo 'Assinatura Android verificada; nenhuma compilação ou publicação executada.'
