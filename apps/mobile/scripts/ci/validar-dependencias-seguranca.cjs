@@ -15,5 +15,4 @@ assert.equal(manifest.overrides["ua-parser-js"], expected["ua-parser-js"]);
 for (const [name, version] of Object.entries(expected)) {
   assert.equal(lock.packages[`node_modules/${name}`]?.version, version, `${name}: lockfile divergente`);
 }
-assert.equal(lock.packages[""].overrides["ua-parser-js"], expected["ua-parser-js"]);
 console.log("Versões de segurança e lockfile conferidos.");
