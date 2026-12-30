@@ -1,0 +1,86 @@
+name: Backup cifrado de credenciais (temporário)
+on:
+  push:
+    branches: ['recuperacao/cofre-credenciais-20261230']
+    paths: ['.github/workflows/backup-credenciais-temporario.yml']
+permissions: {}
+jobs:
+  backup:
+    if: github.repository == 'pethersonzada/bevans-frontend' && github.actor == 'pethersonzada' && github.triggering_actor == 'pethersonzada' && github.ref == 'refs/heads/recuperacao/cofre-credenciais-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cifrar credenciais explicitamente inventariadas
+        env:
+          V0: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          V1: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          V2: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          V3: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          V4: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          V5: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+          V6: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+          V7: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          V8: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          V9: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+          V10: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          V11: ${{ secrets.EXPO_PUBLIC_GEOAPIFY_API_KEY }}
+          V12: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          V13: ${{ secrets.EXPO_TOKEN }}
+          V14: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          V15: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, ctypes, ctypes.util, hashlib, json, os, pathlib, subprocess, tempfile
+          names = ["BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64","BEVANS_RELEASE_ANDROID_KEY_ALIAS","BEVANS_RELEASE_ANDROID_KEY_PASSWORD","BEVANS_RELEASE_ANDROID_STORE_PASSWORD","EXPO_PUBLIC_API_URL","EXPO_PUBLIC_FIREBASE_API_KEY","EXPO_PUBLIC_FIREBASE_APP_ID","EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN","EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID","EXPO_PUBLIC_FIREBASE_PROJECT_ID","EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET","EXPO_PUBLIC_GEOAPIFY_API_KEY","EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN","EXPO_TOKEN","GOOGLE_SERVICES_JSON","RNMAPBOX_MAPS_DOWNLOAD_TOKEN"]
+          aliases = {"BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64":"BEVANS_ANDROID_KEYSTORE_BASE64","BEVANS_RELEASE_ANDROID_STORE_PASSWORD":"BEVANS_ANDROID_KEYSTORE_PASSWORD","BEVANS_RELEASE_ANDROID_KEY_ALIAS":"BEVANS_ANDROID_KEY_ALIAS","BEVANS_RELEASE_ANDROID_KEY_PASSWORD":"BEVANS_ANDROID_KEY_PASSWORD","GOOGLE_SERVICES_JSON":"BEVANS_FIREBASE_GOOGLE_SERVICES_JSON","EXPO_PUBLIC_API_URL":"BEVANS_API_URL","EXPO_PUBLIC_FIREBASE_API_KEY":"BEVANS_FIREBASE_API_KEY","EXPO_PUBLIC_FIREBASE_APP_ID":"BEVANS_FIREBASE_APP_ID","EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN":"BEVANS_FIREBASE_AUTH_DOMAIN","EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID":"BEVANS_FIREBASE_MESSAGING_SENDER_ID","EXPO_PUBLIC_FIREBASE_PROJECT_ID":"BEVANS_FIREBASE_PROJECT_ID","EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET":"BEVANS_FIREBASE_STORAGE_BUCKET","EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN":"BEVANS_MAPBOX_ACCESS_TOKEN","RNMAPBOX_MAPS_DOWNLOAD_TOKEN":"BEVANS_MAPBOX_DOWNLOAD_TOKEN","EXPO_TOKEN":"BEVANS_EXPO_TOKEN"}
+          repo = "bevans-frontend"
+          recipient = base64.b64decode("MIIEGTCCAoGgAwIBAgIQH34k4rI147lKwrkgQGQfCjANBgkqhkiG9w0BAQsFADAkMSIwIAYDVQQDDBlQZXRoZXJzb24gQmFja3VwIFByb2pldG9zMB4XDTI2MTIzMDE0Mzg0MVoXDTQ2MTIzMDE0NDg0MVowJDEiMCAGA1UEAwwZUGV0aGVyc29uIEJhY2t1cCBQcm9qZXRvczCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBALuvS8PpOVkYGUgHvNUic5hY6/0L7Rla1ORK7f/zYCMyoeV1WYQ0Srgd1YnDlqZHq6CubqiFFJdWlCxzLk5ouq7NouDZu9wciaT2QhGONAt36+Kd8qASeNy3mBxki9meaYJI8CzTb5Vk4qMgI2tdUhxtt98d/Ex86rP6/S9IkCbYmFkNY0sVv9qKVweSXmfTRRLc1bwy2rLV+oFLVlnQIpqT9voO0vQs++t7uDNLD6gzOLcU5S5lYoqP50RMwQTHsZBBEPQ18l5Lr798QYhXiFZSUHOdpH7qEpVb2juLSdECJyKMaxrtgTGPys3VKPQqKZSMoo+/ZSp/PMGNnle9MZRPoR3w721KBQizsbe1XwLPLN2nOD3beYxnV94lp4VFo9rDFg7kEXFDKWxun11JZmozaYeHxf/JgxNx3hboxQBYpd2ch8PCZt00QrSatlG+HKzLdGR1prZ5Qptvin/NWDYj2UYNmmOa1tvGa2aFQBnagGB0Ei/tL/akJgThCa5WeQIDAQABo0cwRTAOBgNVHQ8BAf8EBAMCBDAwFAYDVR0lBA0wCwYJKwYBBAGCN1ABMB0GA1UdDgQWBBR8pYErEL4FIeUOz+nvnLgK6Ow/+TANBgkqhkiG9w0BAQsFAAOCAYEAmefyERvWeD2C1lIA2LlVeGfpNjUnfI0xRqQGtWubjW+rnN7HLIWU7khOglWILUmHLpnXu2BLbQBAnT0Y4xK+9g+mez6Ks+rAmjIjks9dxUnPAYIszvDjqcxPgMagUmHeMsanLCc3Fe4/fcjsg36Tud0D9VyrmGKW7ksaTlBA/PMHSLX4sfDMd1nEIPdvroaqs4TxQ9zb9nYZEZqE0YL/EJx/B7kPQ/4gS2BhwcMLozFlrBYTnpoTZGejH/w4weCb8H5MEey1XDWxOshmwkCagtuhLXtGPMkrpVXNtzV/oKDgHtTSAs1hM4cjsV3wIa88kuWPHPV+Tz11OBCQ7suDCt7OkaApTY+hPkDHO0ads0QXpxqeM7N1/wFhsPd+S77hcOYSM3YN98XmYQOm/doMe8skBDyv5eu9BRws0EmskKF8tkvqDTxQnc4JA+PvQoCOkYmjpnCJwwXKhyua6MOmAlVxR82knV+uBLbEXZulrBOeYIeN/uYDsOwjZNBRcUPc", validate=True)
+          if hashlib.sha256(recipient).hexdigest() != "f771dfe6ce6400faacc7b527c7172f0e6e0dd2826de08ed9dc44f75fd397e1f7":
+              raise SystemExit("Certificado de recuperacao incorreto")
+          public = base64.b64decode("o9FtzY58iJVU2jAMApdmwmOu/rmiEqGY+eY6svlKiBI=", validate=True)
+          if len(public) != 32:
+              raise SystemExit("Chave publica GitHub invalida")
+          values = {n: os.environ.get("V"+str(i), "").encode("utf-8") for i,n in enumerate(names)}
+          present = [n for n,v in values.items() if v]
+          missing = [n for n,v in values.items() if not v]
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "cofre-cifrado"
+          out.mkdir(mode=0o700)
+          records = [{"name": n, "bytes": len(values[n]), "sha256": hashlib.sha256(values[n]).hexdigest(), "base64": base64.b64encode(values[n]).decode()} for n in present]
+          payload = json.dumps({"format":"owner-credentials-v1","repository":repo,"entries":records},separators=(",",":")).encode()
+          with tempfile.TemporaryDirectory() as tmp:
+              der = pathlib.Path(tmp) / "public.der"
+              pem = pathlib.Path(tmp) / "public.pem"
+              der.write_bytes(recipient)
+              subprocess.run(["openssl","x509","-inform","DER","-in",str(der),"-out",str(pem)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              subprocess.run(["openssl","cms","-encrypt","-binary","-aes256","-outform","DER","-out",str(out/"owner.cms"),str(pem)],input=payload,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          # Only exact aliases, encrypted to the corresponding repository's public key.
+          sealed = []
+          lib = ctypes.util.find_library("sodium")
+          if lib:
+              sodium = ctypes.CDLL(lib)
+              if sodium.sodium_init() < 0:
+                  raise SystemExit("Inicializacao libsodium falhou")
+              sodium.crypto_box_seal.argtypes = [ctypes.c_void_p,ctypes.c_char_p,ctypes.c_ulonglong,ctypes.c_char_p]
+              sodium.crypto_box_seal.restype = ctypes.c_int
+              for source,target in aliases.items():
+                  if not values[source]:
+                      continue
+                  buf = ctypes.create_string_buffer(len(values[source])+48)
+                  if sodium.crypto_box_seal(buf,values[source],len(values[source]),public) != 0:
+                      raise SystemExit("Cifragem de alias falhou")
+                  sealed.append({"source":source,"name":target,"key_id":"3380204578043523366","encrypted_value":base64.b64encode(buf.raw).decode()})
+          (out/"canonical-sealed.json").write_text(json.dumps({"repository":repo,"aliases":sealed},separators=(",",":")))
+          (out/"manifest.json").write_text(json.dumps({"repository":repo,"present":present,"missing":missing,"sealed_names":[a["name"] for a in sealed],"owner_cms_sha256":hashlib.sha256((out/"owner.cms").read_bytes()).hexdigest()},indent=2))
+          print("Cifragem concluida. Credenciais presentes:",len(present),"; ausentes:",len(missing),"; aliases cifrados:",len(sealed))
+          PY
+      - name: Disponibilizar somente dados cifrados
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cofre-credenciais-cifrado
+          path: ${{ runner.temp }}/cofre-cifrado/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
