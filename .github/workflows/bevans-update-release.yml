@@ -214,6 +214,10 @@ jobs:
           trap 'rm -f "$ks" "$cert"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
           keytool -exportcert -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -file "$cert" >/dev/null
+          csr="$RUNNER_TEMP/bevans-signing-preflight.csr"
+          trap 'rm -f "$ks" "$cert" "$csr"' EXIT
+          keytool -certreq -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -file "$csr" >/dev/null
+          test -s "$csr"
           actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
           expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
           if [ "$actual" != "$expected" ]; then
