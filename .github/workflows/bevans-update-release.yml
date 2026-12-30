@@ -220,6 +220,10 @@ jobs:
           test -s "$csr"
           actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
           expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::Impressão digital esperada inválida.'
+            exit 1
+          fi
           if [ "$actual" != "$expected" ]; then
             echo '::error::Certificado Android incompatível com a versão instalada; compilação bloqueada.'
             exit 1
