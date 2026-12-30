@@ -204,11 +204,12 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
       - name: Conferir certificado de assinatura antes do Gradle
         env:
-          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          KEYSTORE_B64: ${{ secrets.BEVANS_ANDROID_KEYSTORE_BASE64 || secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_ANDROID_KEYSTORE_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_ANDROID_KEY_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_ANDROID_KEY_ALIAS || secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
           INSTALLED_CERT_SHA256: ${{ vars.BEVANS_HOMOLOGATION_INSTALLED_CERT_SHA256 }}
+          CANONICAL_CERT_SHA256: ${{ vars.BEVANS_ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
           umask 077
@@ -223,6 +224,9 @@ jobs:
           keytool -certreq -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -file "$csr" >/dev/null
           test -s "$csr"
           actual="$(sha256sum "$cert" | cut -d ' ' -f1)"
+          if [[ -n "$CANONICAL_CERT_SHA256" ]]; then
+            [[ "$CANONICAL_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ && "${actual,,}" == "${CANONICAL_CERT_SHA256,,}" ]] || { echo "::error::Certificado Android divergente da variável de confiança."; exit 1; }
+          fi
           expected="$(printf '%s' "$INSTALLED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
           if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
             echo '::error::Impressão digital esperada inválida.'
@@ -239,17 +243,17 @@ jobs:
       - name: Gerar e compilar APK local
         working-directory: apps/mobile
         env:
-          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
-          EXPO_PUBLIC_API_URL_PRODUCTION: ${{ secrets.EXPO_PUBLIC_API_URL }}
-          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
-          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
-          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
-          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+          FIREBASE_CONFIG: ${{ secrets.BEVANS_FIREBASE_GOOGLE_SERVICES_JSON || secrets.GOOGLE_SERVICES_JSON }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.BEVANS_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_API_URL_PRODUCTION: ${{ secrets.BEVANS_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BEVANS_FIREBASE_API_KEY || secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BEVANS_FIREBASE_APP_ID || secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BEVANS_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.BEVANS_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.BEVANS_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.BEVANS_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.BEVANS_MAPBOX_ACCESS_TOKEN || secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.BEVANS_MAPBOX_DOWNLOAD_TOKEN || secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
         run: |
           set -euo pipefail
           for key in FIREBASE_CONFIG EXPO_PUBLIC_API_URL EXPO_PUBLIC_FIREBASE_API_KEY EXPO_PUBLIC_FIREBASE_APP_ID EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID EXPO_PUBLIC_FIREBASE_PROJECT_ID EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN RNMAPBOX_MAPS_DOWNLOAD_TOKEN; do test -n "${!key}"; done
@@ -265,10 +269,10 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/scripts/gradle-bevans-retry.sh" --no-daemon --max-workers=2 :bevans-updates:compileReleaseKotlin :app:assembleRelease "-PreactNativeArchitectures=$abis"
       - name: Assinar somente com a chave Android existente e validar certificado
         env:
-          KEYSTORE_B64: ${{ secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
+          KEYSTORE_B64: ${{ secrets.BEVANS_ANDROID_KEYSTORE_BASE64 || secrets.BEVANS_RELEASE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.BEVANS_ANDROID_KEYSTORE_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.BEVANS_ANDROID_KEY_PASSWORD || secrets.BEVANS_RELEASE_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BEVANS_ANDROID_KEY_ALIAS || secrets.BEVANS_RELEASE_ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           umask 077
