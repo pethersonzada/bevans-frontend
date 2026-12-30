@@ -275,7 +275,12 @@ jobs:
           mapfile -t apks < <(find apps/mobile/android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f)
           test "${#apks[@]}" = 1
           cp "${apks[0]}" "$RUNNER_TEMP/unsigned.apk"
-          zip -d "$RUNNER_TEMP/unsigned.apk" "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
+          # O zip retorna 12 quando não encontra entradas; qualquer outro erro bloqueia a assinatura.
+          if zip -d "$RUNNER_TEMP/unsigned.apk" "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF"; then
+            :
+          else
+            test "$?" -eq 12
+          fi
           tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)"
           "$tools/zipalign" -P 16 -f 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/aligned.apk"
           mkdir -p "$RUNNER_TEMP/signed"
